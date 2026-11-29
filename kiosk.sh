@@ -174,8 +174,17 @@ show_update_status() {
   fi
 }
 
+system_stopping() {
+  [ "$(systemctl is-system-running 2>/dev/null)" = "stopping" ]
+}
+
 wait_for_picochess() {
   while ! service_active; do
+    # Started after systemd already signalled the session (e.g. a reboot right
+    # after boot): leave now, or the shutdown waits 90 s for this script.
+    if system_stopping; then
+      exit 0
+    fi
     show_update_status
     /bin/sleep "$STARTUP_POLL_INTERVAL"
   done

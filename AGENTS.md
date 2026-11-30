@@ -705,6 +705,10 @@ instead of continuing the current position and move history. This also applies
 when switching from one MAME engine to another. For standard chess, the board
 returns to the starting position with White to move and the user playing White.
 
+- After a MAME selection resets the game, check the last known physical board
+  placement after four seconds if no scan has started correction. A mismatch
+  on a connected board starts the normal Set Pieces flow. A later engine
+  selection cancels the previous check and clears its correction state.
 - This is expected behavior, not an engine-switch regression. AI agents doing
   manual, browser, or MCP testing must account for this reset and must not flag
   it as a bug or add tests that require the current game to survive selection

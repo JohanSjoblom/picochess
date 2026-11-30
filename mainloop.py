@@ -1480,10 +1480,11 @@ class MainLoop:
         self.state.kings_lifted_fen = ""
 
     def _clear_set_position_ack(self) -> None:
-        """Release any explicit Set Pos physical-board synchronization."""
+        """Release the pending physical-board target."""
         self.state.set_position_ack_pending = False
         self.state.set_position_ack_target_fen = ""
         self.state.set_position_ack_ready = False
+        self.state.set_position_ack_mame_start = False
         self.state.stop_fen_timer()
         self.state.error_fen = None
 
@@ -1504,6 +1505,7 @@ class MainLoop:
         ):
             return
         self.state.set_position_ack_ready = False
+        self.state.set_position_ack_mame_start = False
         self.state.set_position_ack_pending = False
         # Release physical input before announcing OK or yielding to another event.
         self.state.set_position_ack_target_fen = ""
@@ -2147,12 +2149,16 @@ class MainLoop:
         # physical board matches, intermediate placements are setup input,
         # not moves, sliding moves, engine-move completion, or takebacks.
         if self.state.set_position_ack_target_fen:
-            action, new_game_code = pending_set_position_fen_action(
-                fen,
-                self.state.set_position_ack_target_fen,
-                bool(self.engine and self.engine.has_chess960()),
-                self.state.variant,
-            )
+            if self.state.set_position_ack_mame_start:
+                action = "target" if fen == self.state.set_position_ack_target_fen else "wait"
+                new_game_code = None
+            else:
+                action, new_game_code = pending_set_position_fen_action(
+                    fen,
+                    self.state.set_position_ack_target_fen,
+                    bool(self.engine and self.engine.has_chess960()),
+                    self.state.variant,
+                )
             if action == "new_game":
                 logger.info("starting position cancels pending Set Pos")
                 self._clear_set_position_ack()
@@ -3623,10 +3629,11 @@ class MainLoop:
             return
 
         logger.info("MAME start position differs from the physical board")
+        self._begin_set_position_ack(target_fen, physical_fen)
+        self.state.set_position_ack_mame_start = True
+        self.state.set_position_ack_ready = True
         self.state.error_fen = physical_fen
         self.state.position_mode = True
-        self.state.setpieces_switch_anchor_fen = physical_fen
-        self.state.setpieces_switch_armed = False
         await DisplayMsg.show(Message.WRONG_FEN())
 
     # Analysis routing has four main cases.
@@ -4574,6 +4581,9 @@ class MainLoop:
         if l_game_pgn is None:
             logger.warning("No PGN game found in %s", l_filename)
             return
+        if getattr(self.state, "set_position_ack_mame_start", False):
+            self._clear_set_position_ack()
+            self.state.position_mode = False
         engine = self._require_engine()
         picotutor = self._require_picotutor()
         clear_preserved_mame_history(self.shared)

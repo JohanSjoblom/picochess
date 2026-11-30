@@ -37,7 +37,7 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
             game=self.board, get_board_fen=self.board.board_fen,
             get_move_check_board=lambda: self.board, get_variant_board=lambda: None,
             set_position_ack_target_fen=self.target, set_position_ack_pending=True,
-            set_position_ack_ready=True, stop_fen_timer=Mock(), position_mode=False,
+            set_position_ack_mame_start=False, set_position_ack_ready=True, stop_fen_timer=Mock(), position_mode=False,
             position_checkpoint_restore_pending=False, variant="chess", game_started=False,
             last_legal_fens=[], legal_fens=mainloop.compute_legal_fens(self.board),
             done_computer_fen=None, interaction_mode=Mode.NORMAL, game_generation=0,
@@ -210,6 +210,33 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.state.set_position_ack_pending)
         self.assertEqual("", self.state.set_position_ack_target_fen)
 
+    async def test_mame_start_correction_ignores_legal_intermediate_move(self):
+        self.board.reset()
+        old_game = self.board.copy()
+        old_game.push_uci("e2e4")
+        intermediate = old_game.board_fen()
+        old_game.push_uci("e7e5")
+        self.state.legal_fens = mainloop.compute_legal_fens(self.board)
+        self.controller.board_type = EBoard.DGT
+        self.state.legal_fens_after_cmove = []
+        self.state.dgtmenu = SimpleNamespace(get_dgt_fen=old_game.board_fen, get_flip_board=lambda: False)
+        self.controller.dgtboard = SimpleNamespace(is_connected=lambda: True)
+        self.controller.start_fen_timer = Mock()
+        self.controller.user_move = AsyncMock(return_value=True)
+        await mainloop.MainLoop._check_mame_start_board(self.controller, self.board.board_fen())
+
+        with patch.object(mainloop.Observable, "fire", new_callable=AsyncMock) as fire:
+            await self.controller.process_fen(intermediate, self.state)
+            self.controller.user_move.assert_not_awaited()
+            self.assertEqual(intermediate, self.state.error_fen)
+            self.assertTrue(self.state.set_position_ack_pending)
+            await self.controller.process_fen(self.board.board_fen(), self.state)
+            fire.assert_not_awaited()
+        self.assertEqual("POSOK", self.show.await_args.args[0].eval_str)
+        self.assertFalse(self.state.set_position_ack_pending)
+        await self.controller.process_fen(intermediate, self.state)
+        self.controller.user_move.assert_awaited_once()
+
     async def test_old_ack_sleep_does_not_clear_new_setup_for_same_target(self):
         async def during_sleep(delay):
             self.controller._begin_set_position_ack(self.target, chess.STARTING_BOARD_FEN)
@@ -242,7 +269,7 @@ class TestMameStartBoard(unittest.IsolatedAsyncioTestCase):
                 menu = SimpleNamespace(get_dgt_fen=Mock(return_value=previous_game_fen))
                 state = SimpleNamespace(
                     position_mode=False, dgtmenu=menu, get_board_fen=Mock(return_value=start),
-                    error_fen=None, setpieces_switch_anchor_fen="",
+                    error_fen=None, stop_fen_timer=Mock(),
                 )
                 controller.state = state
                 check = partial(controller._check_mame_start_board, start)
@@ -263,7 +290,7 @@ class TestMameStartBoard(unittest.IsolatedAsyncioTestCase):
                     show.assert_awaited_once()
                     self.assertIsInstance(show.await_args.args[0], Message.WRONG_FEN)
                     self.assertEqual(physical_fen, state.error_fen)
-                    self.assertEqual(physical_fen, state.setpieces_switch_anchor_fen)
+                    self.assertEqual(start, state.set_position_ack_target_fen)
                 else:
                     show.assert_not_awaited()
                     self.assertIsNone(state.error_fen)

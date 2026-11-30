@@ -1,6 +1,7 @@
 """Exercise Set Pos acknowledgement interleavings without starting hardware."""
 
 from types import SimpleNamespace
+from functools import partial
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -8,7 +9,7 @@ import chess
 
 import mainloop
 from dgt.util import EBoard, Mode, PlayMode
-from dgt.api import Event
+from dgt.api import Event, Message
 
 
 class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
@@ -63,6 +64,8 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
             raise EngineWorkFailed()
 
         self.controller.get_rid_of_engine_move = AsyncMock(side_effect=engine_work)
+        self.controller.emulation_mode = Mock(return_value=False)
+        self.state.engine_file = "stockfish"
         for event in (Event.NEW_GAME(pos960=518), Event.NEW_ENGINE()):
             with self.subTest(event=type(event).__name__):
                 self.state.set_position_ack_target_fen = self.target
@@ -76,6 +79,28 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual("", self.state.set_position_ack_target_fen)
                 await self.controller._finish_set_position_ack(self.target)
                 self.show.assert_not_awaited()
+
+    async def test_engine_selection_clears_previous_mame_correction_before_engine_work(self):
+        self.state.engine_file = "/engines/mame/ivant"
+        self.state.position_mode = True
+        self.state.fen_error_occured = True
+        self.state.delay_fen_error = 1
+        self.controller.emulation_mode = Mock(return_value=True)
+
+        class EngineWorkStarted(Exception):
+            pass
+
+        async def engine_work():
+            self.state.stop_fen_timer.assert_called_once()
+            self.controller.reset_setpieces_window_switch.assert_called_once()
+            self.assertFalse(self.state.position_mode)
+            self.assertFalse(self.state.fen_error_occured)
+            self.assertEqual(4, self.state.delay_fen_error)
+            raise EngineWorkStarted()
+
+        self.controller.get_rid_of_engine_move = AsyncMock(side_effect=engine_work)
+        with self.assertRaises(EngineWorkStarted):
+            await self.controller.process_main_events(Event.NEW_ENGINE())
 
     async def test_mame_new_game_discards_search_before_force_move_path(self):
         class NewGamePrepared(Exception):
@@ -195,3 +220,50 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.state.set_position_ack_pending)
         self.assertEqual(self.target, self.state.set_position_ack_target_fen)
         self.assertFalse(self.state.set_position_ack_ready)
+
+
+class TestMameStartBoard(unittest.IsolatedAsyncioTestCase):
+    async def test_delayed_check_uses_latest_connected_board_position(self):
+        start = chess.STARTING_BOARD_FEN
+        board = chess.Board()
+        board.push_uci("e2e4")
+        previous_game_fen = board.board_fen()
+        for connected, physical_fen, game_fen, expected in (
+            (True, previous_game_fen, start, True),
+            (True, start, start, False),
+            (False, previous_game_fen, start, False),
+            (True, "", start, False),
+            (True, previous_game_fen, previous_game_fen, False),
+        ):
+            with self.subTest(connected=connected, physical=physical_fen, game=game_fen):
+                controller = object.__new__(mainloop.MainLoop)
+                controller.loop = None
+                controller.dgtboard = SimpleNamespace(is_connected=Mock(return_value=connected))
+                menu = SimpleNamespace(get_dgt_fen=Mock(return_value=previous_game_fen))
+                state = SimpleNamespace(
+                    position_mode=False, dgtmenu=menu, get_board_fen=Mock(return_value=start),
+                    error_fen=None, setpieces_switch_anchor_fen="",
+                )
+                controller.state = state
+                check = partial(controller._check_mame_start_board, start)
+                with patch.object(mainloop, "AsyncRepeatingTimer") as timer, patch.object(
+                    mainloop.DisplayMsg, "show", new_callable=AsyncMock
+                ) as show:
+                    controller.start_fen_timer(check)
+                    timer.assert_called_once_with(4, check, None, repeating=False)
+                    timer.return_value.start.assert_called_once()
+                    self.assertTrue(state.fen_timer_running)
+                    menu.get_dgt_fen.return_value = physical_fen
+                    state.get_board_fen.return_value = game_fen
+                    await timer.call_args.args[1]()
+
+                self.assertFalse(state.fen_timer_running)
+                self.assertEqual(expected, state.position_mode)
+                if expected:
+                    show.assert_awaited_once()
+                    self.assertIsInstance(show.await_args.args[0], Message.WRONG_FEN)
+                    self.assertEqual(physical_fen, state.error_fen)
+                    self.assertEqual(physical_fen, state.setpieces_switch_anchor_fen)
+                else:
+                    show.assert_not_awaited()
+                    self.assertIsNone(state.error_fen)

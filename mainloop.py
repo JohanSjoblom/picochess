@@ -32,6 +32,7 @@ import logging
 import math
 import traceback
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 import asyncio
 from pathlib import Path
@@ -1479,10 +1480,11 @@ class MainLoop:
         self.state.kings_lifted_fen = ""
 
     def _clear_set_position_ack(self) -> None:
-        """Release any explicit Set Pos physical-board synchronization."""
+        """Release the pending physical-board target."""
         self.state.set_position_ack_pending = False
         self.state.set_position_ack_target_fen = ""
         self.state.set_position_ack_ready = False
+        self.state.set_position_ack_mame_start = False
         self.state.stop_fen_timer()
         self.state.error_fen = None
 
@@ -1503,6 +1505,7 @@ class MainLoop:
         ):
             return
         self.state.set_position_ack_ready = False
+        self.state.set_position_ack_mame_start = False
         self.state.set_position_ack_pending = False
         # Release physical input before announcing OK or yielding to another event.
         self.state.set_position_ack_target_fen = ""
@@ -2146,12 +2149,16 @@ class MainLoop:
         # physical board matches, intermediate placements are setup input,
         # not moves, sliding moves, engine-move completion, or takebacks.
         if self.state.set_position_ack_target_fen:
-            action, new_game_code = pending_set_position_fen_action(
-                fen,
-                self.state.set_position_ack_target_fen,
-                bool(self.engine and self.engine.has_chess960()),
-                self.state.variant,
-            )
+            if self.state.set_position_ack_mame_start:
+                action = "target" if fen == self.state.set_position_ack_target_fen else "wait"
+                new_game_code = None
+            else:
+                action, new_game_code = pending_set_position_fen_action(
+                    fen,
+                    self.state.set_position_ack_target_fen,
+                    bool(self.engine and self.engine.has_chess960()),
+                    self.state.variant,
+                )
             if action == "new_game":
                 logger.info("starting position cancels pending Set Pos")
                 self._clear_set_position_ack()
@@ -3595,17 +3602,39 @@ class MainLoop:
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    def start_fen_timer(self):
-        """Start the fen timer in case an unhandled fen string been received from board."""
+    def start_fen_timer(self, callback=None):
+        """Start the board-position correction timer."""
         delay = 0
         if self.state.position_mode:
             delay = self.state.delay_fen_error  # if a fen error already occured don't wait too long for next check
         else:
             delay = 4
             self.state.delay_fen_error = 4
-        self.state.fen_timer = AsyncRepeatingTimer(delay, self.expired_fen_timer, self.loop, repeating=False)
+        self.state.fen_timer = AsyncRepeatingTimer(
+            delay, callback or self.expired_fen_timer, self.loop, repeating=False
+        )
         self.state.fen_timer.start()
         self.state.fen_timer_running = True
+
+    async def _check_mame_start_board(self, target_fen: str):
+        """Check the latest physical placement after an engine-driven MAME reset."""
+        self.state.fen_timer_running = False
+        board_connected = getattr(self.dgtboard, "is_connected", None)
+        if callable(board_connected) and not board_connected():
+            return
+        if self.state.get_board_fen() != target_fen:
+            return
+        physical_fen = self.state.dgtmenu.get_dgt_fen()
+        if not physical_fen or physical_fen == target_fen:
+            return
+
+        logger.info("MAME start position differs from the physical board")
+        self._begin_set_position_ack(target_fen, physical_fen)
+        self.state.set_position_ack_mame_start = True
+        self.state.set_position_ack_ready = True
+        self.state.error_fen = physical_fen
+        self.state.position_mode = True
+        await DisplayMsg.show(Message.WRONG_FEN())
 
     # Analysis routing has four main cases.
     # IMPORTANT: `analyse()` has two outputs:
@@ -4552,6 +4581,9 @@ class MainLoop:
         if l_game_pgn is None:
             logger.warning("No PGN game found in %s", l_filename)
             return
+        if getattr(self.state, "set_position_ack_mame_start", False):
+            self._clear_set_position_ack()
+            self.state.position_mode = False
         engine = self._require_engine()
         picotutor = self._require_picotutor()
         clear_preserved_mame_history(self.shared)
@@ -5439,19 +5471,26 @@ class MainLoop:
             )
 
         elif isinstance(event, Event.NEW_ENGINE):
+            old_file = self.state.engine_file
+            was_emulation = self.emulation_mode()
             # Explicit engine selection is also an escape from pending Set Pos.
             self._clear_set_position_ack()
+            if was_emulation and not self.state.position_checkpoint_restore_pending:
+                # The previous MAME game's correction must end before replacing its engine.
+                self.state.position_mode = False
+                self.state.fen_error_occured = False
+                self.state.delay_fen_error = 4
+                self.reset_setpieces_window_switch()
             # if we are waiting for an engine move, get rid of that first
             await self.get_rid_of_engine_move()
             self.state.best_sent_depth.reset()
             await DisplayMsg.show(Message.WEB_ANALYSIS(analysis={"source": "engine", "clear": True}))
-            old_file = self.state.engine_file
             old_options = {}
             old_options = self.engine.get_pgn_options()
             old_rspeed = self.state.dgtmenu.get_engine_rspeed()
             engine_fallback = False
             # Stop the old engine cleanly
-            if not self.emulation_mode():
+            if not was_emulation:
                 await self.stop_search()
             # Closeout the engine process and threads
 
@@ -5582,6 +5621,7 @@ class MainLoop:
 
             ModeInfo.set_retro_features(self.engine.get_mame_capabilities().retro_info())
 
+            mame_board_target = None
             if self.online_mode():
                 await self.state.stop_clock()
                 await DisplayMsg.show(Message.ONLINE_LOGIN())
@@ -5678,6 +5718,17 @@ class MainLoop:
                 self.state.legal_fens_after_cmove = []
                 starting_fen = RK_STARTING_BOARD_FEN if self.state.variant == "racingkings" else chess.STARTING_BOARD_FEN
                 real_new_game = game_fen != starting_fen
+                if (
+                    not engine_fallback
+                    and self.emulation_mode()
+                    and self.board_type != dgt.util.EBoard.NOEBOARD
+                    and not self.state.position_checkpoint_restore_pending
+                ):
+                    mame_board_target = self.state.get_board_fen()
+                    self.state.stop_fen_timer()
+                    self.state.error_fen = None
+                    self.state.position_mode = False
+                    self.reset_setpieces_window_switch()
                 msg = self.state.new_game_msg(newgame=real_new_game)
                 await DisplayMsg.show(msg)
             else:
@@ -5847,6 +5898,10 @@ class MainLoop:
                 if self.need_engine_analyser():
                     await asyncio.sleep(0.2)
                 await self.analyse(allow_autoplay=False)
+            if mame_board_target is not None and not self.state.fen_timer_running and not self.state.position_mode:
+                # The board may still report the last game's position, with
+                # no changed scan to start the normal correction timer.
+                self.start_fen_timer(partial(self._check_mame_start_board, mame_board_target))
             # end of NEW_ENGINE
 
         elif (

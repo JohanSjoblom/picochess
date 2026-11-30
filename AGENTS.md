@@ -60,6 +60,9 @@ Preserve the current X11 and Wayland split for retro/MAME artwork handling.
   work without changing the default-socket behavior.
 - Raspberry Pi OS Trixie defaults to Wayland with `labwc`, not Sway. Do not
   assume `swaymsg` is the default backend on Raspberry Pi.
+- Every physical or software `Message.DGT_FEN` carries `timestamp`, the local
+  monotonic time in seconds at message creation. Use this for scan intervals
+  so time spent in display queues does not affect gesture detection.
 - Preserve the artwork-switch and coach/evaluation timing split:
   a board-driven switch requires consecutive changed physical scans showing
   one piece lifted and returned to its original square, with the rest of the

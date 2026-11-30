@@ -158,7 +158,7 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
     async def test_standard_start_position_triggers_new_game(self, observable_fire):
         self.display.last_pos_start = False
 
-        await self.display._process_fen(chess.STARTING_BOARD_FEN, raw=False)
+        await self.display._process_fen(Message.DGT_FEN(fen=chess.STARTING_BOARD_FEN, raw=False))
 
         event = observable_fire.await_args.args[0]
         self.assertIsInstance(event, Event.NEW_GAME)
@@ -172,11 +172,11 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
             "rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
             chess.STARTING_BOARD_FEN,
         )
-        with patch("dgt.display.monotonic", side_effect=[0, 1, 2, 3, 4]):
-            await self.display._process_fen(chess.STARTING_BOARD_FEN, raw=True)
+        with patch("dgt.api.monotonic", side_effect=[0, 1, 2, 3, 4]):
+            await self.display._process_fen(Message.DGT_FEN(fen=chess.STARTING_BOARD_FEN, raw=True))
             observable_fire.reset_mock()
             for fen in fens:
-                await self.display._process_fen(fen, raw=True)
+                await self.display._process_fen(Message.DGT_FEN(fen=fen, raw=True))
         events = [call.args[0] for call in observable_fire.await_args_list]
         self.assertEqual(list(fens), [event.fen for event in events if isinstance(event, Event.FEN)])
         self.assertEqual(len(fens), len(events))  # no New Game
@@ -186,9 +186,9 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
     async def test_physical_king_lift_at_start_confirms_one_return(self, observable_fire):
         start = chess.STARTING_BOARD_FEN
         lifted = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR"
-        with patch("dgt.display.monotonic", side_effect=[0, 1, 1.25]):
+        with patch("dgt.api.monotonic", side_effect=[0, 0.1, 1, 1.1, 1.25, 1.3]):
             for fen in (start, start, lifted, lifted, start, start):
-                await self.display._process_fen(fen, raw=True)
+                await self.display._process_fen(Message.DGT_FEN(fen=fen, raw=True))
 
         initial, lift, restored = [call.args[0] for call in observable_fire.await_args_list]
         self.assertIsInstance(initial, Event.NEW_GAME)
@@ -198,27 +198,50 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(restored.artwork_lift_return)
 
     @patch("dgt.display.Observable.fire", new_callable=AsyncMock)
+    async def test_lift_timing_is_independent_of_display_queue_delays(self, observable_fire):
+        start = chess.STARTING_BOARD_FEN
+        lifted = start.replace("RNBQKBNR", "RNBQ1BNR")
+        self.menu.inside_updt_menu = lambda: False
+        for return_time, processing_gap, expected in ((1.01, 0.25, False), (1.25, 0.05, True)):
+            with self.subTest(return_time=return_time), patch("dgt.api.monotonic") as clock:
+                self.display._reset_artwork_lift()
+                self.menu.set_dgt_fen("")
+                messages = []
+                for timestamp, fen in ((0, start), (1, lifted), (return_time, start)):
+                    clock.return_value = timestamp
+                    messages.append(Message.DGT_FEN(fen=fen, raw=True))
+                for index, message in enumerate(messages):
+                    clock.return_value = 20 + index * processing_gap
+                    await self.display._process_message(message)
+                self.assertEqual(observable_fire.await_args.args[0].artwork_lift_return, expected)
+
+    def test_software_fen_has_creation_timestamp(self):
+        with patch("dgt.api.monotonic", return_value=42.5):
+            message = Message.DGT_FEN(fen=chess.STARTING_BOARD_FEN, raw=False)
+        self.assertEqual(message.timestamp, 42.5)
+
+    @patch("dgt.display.Observable.fire", new_callable=AsyncMock)
     async def test_incomplete_physical_gestures_do_not_confirm_a_return(self, observable_fire):
         start = chess.STARTING_BOARD_FEN
         lifted = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR"
         other_piece_removed = "rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR"
         for case in ("short", "expired", "intervening change", "software input", "disconnect"):
-            with self.subTest(case=case), patch("dgt.display.monotonic") as clock:
+            with self.subTest(case=case), patch("dgt.api.monotonic") as clock:
                 self.display._reset_artwork_lift()
                 observable_fire.reset_mock()
                 clock.return_value = 0
-                await self.display._process_fen(start, raw=True)
+                await self.display._process_fen(Message.DGT_FEN(fen=start, raw=True))
                 clock.return_value = 1
-                await self.display._process_fen(lifted, raw=True)
+                await self.display._process_fen(Message.DGT_FEN(fen=lifted, raw=True))
                 clock.return_value = 1.25
                 if case == "intervening change":
-                    await self.display._process_fen(other_piece_removed, raw=True)
+                    await self.display._process_fen(Message.DGT_FEN(fen=other_piece_removed, raw=True))
                 elif case == "software input":
-                    await self.display._process_fen(lifted, raw=False)
+                    await self.display._process_fen(Message.DGT_FEN(fen=lifted, raw=False))
                 elif case == "disconnect":
                     await self.display._process_message(Message.EBOARD_CONNECTION(connected=False))
                 clock.return_value = {"short": 1.1, "expired": 17}.get(case, 1.5)
-                await self.display._process_fen(start, raw=True)
+                await self.display._process_fen(Message.DGT_FEN(fen=start, raw=True))
 
                 event = observable_fire.await_args.args[0]
                 self.assertIsInstance(event, Event.FEN)
@@ -230,7 +253,7 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
         ModeInfo.set_game_ending(result="0-1")
         self.display.last_pos_start = False
 
-        await self.display._process_fen(chess.STARTING_BOARD_FEN, raw=False)
+        await self.display._process_fen(Message.DGT_FEN(fen=chess.STARTING_BOARD_FEN, raw=False))
 
         event = observable_fire.await_args.args[0]
         self.assertIsInstance(event, Event.NEW_GAME)
@@ -242,7 +265,7 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
         self.display.last_pos_start = False
         chess960_fen = chess.Board.from_chess960_pos(0).board_fen()
 
-        await self.display._process_fen(chess960_fen, raw=False)
+        await self.display._process_fen(Message.DGT_FEN(fen=chess960_fen, raw=False))
 
         event = observable_fire.await_args.args[0]
         self.assertIsInstance(event, Event.NEW_GAME)
@@ -252,7 +275,7 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
     async def test_start_position_without_move_history_still_triggers_new_game(self, observable_fire):
         self.display.last_pos_start = False
 
-        await self.display._process_fen(chess.STARTING_BOARD_FEN, raw=False)
+        await self.display._process_fen(Message.DGT_FEN(fen=chess.STARTING_BOARD_FEN, raw=False))
 
         event = observable_fire.await_args.args[0]
         self.assertIsInstance(event, Event.NEW_GAME)
@@ -262,7 +285,7 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
     async def test_early_legal_move_is_retried_after_engine_move(self, observable_fire):
         # dgt.display and mainloop share the Observable class, so one mock sees both.
         early_fen = "r1bqkbnr/pppp1ppp/2n5/3Pp3/4P3/8/PPP2PPP/RNBQKBNR"
-        await self.display._process_fen(early_fen, raw=False)
+        await self.display._process_fen(Message.DGT_FEN(fen=early_fen, raw=False))
         self.assertEqual(1, observable_fire.await_count)
 
         # The board sends the position only once; the retry must not wait for another scan.
@@ -277,7 +300,7 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(event, Event.FEN)
         self.assertEqual(early_fen, event.fen)
         # A repeated scan of the same position is still ignored by the display.
-        await self.display._process_fen(early_fen, raw=False)
+        await self.display._process_fen(Message.DGT_FEN(fen=early_fen, raw=False))
         self.assertEqual(2, observable_fire.await_count)
 
     @patch("mainloop.Observable.fire", new_callable=AsyncMock)
@@ -307,8 +330,8 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
         for move in ("e2e4", "e7e6"):
             game.push_uci(move)
         with patch("dgt.display.Observable.fire", new_callable=AsyncMock):
-            await self.display._process_fen(before_fen, raw=False)
-            await self.display._process_fen(early_fen, raw=False)
+            await self.display._process_fen(Message.DGT_FEN(fen=before_fen, raw=False))
+            await self.display._process_fen(Message.DGT_FEN(fen=early_fen, raw=False))
         controller = object.__new__(MainLoop)
         controller.state = SimpleNamespace(
             error_fen=early_fen,
@@ -343,7 +366,7 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
         controller, event = await self._queue_early_move_retry(after_e6, after_nf3)
 
         with patch("dgt.display.Observable.fire", new_callable=AsyncMock):
-            await self.display._process_fen(after_e6, raw=False)
+            await self.display._process_fen(Message.DGT_FEN(fen=after_e6, raw=False))
         await controller.process_main_events(event)
 
         controller.process_fen.assert_not_awaited()
@@ -733,7 +756,7 @@ class TestDgtDisplay(unittest.IsolatedAsyncioTestCase):
     ):
         display = self.create_display()
         early_fen = "r1bqkbnr/pppp1ppp/2n5/3Pp3/4P3/8/PPP2PPP/RNBQKBNR"
-        await display._process_fen(early_fen, raw=False)
+        await display._process_fen(Message.DGT_FEN(fen=early_fen, raw=False))
         controller = object.__new__(MainLoop)
         controller.state = SimpleNamespace(
             error_fen=early_fen, legal_fens=[early_fen], dgtmenu=display.dgtmenu, game=chess.Board()
@@ -916,8 +939,8 @@ class TestDgtDisplay(unittest.IsolatedAsyncioTestCase):
     async def test_mode_command_restore_to_start_uses_fen_not_new_game(self, observable_fire, _dispatch_fire):
         display = self.create_display()
 
-        await display._process_fen(PGNREPLAY_MODE_FEN, raw=False)
-        await display._process_fen(START_FEN, raw=False)
+        await display._process_fen(Message.DGT_FEN(fen=PGNREPLAY_MODE_FEN, raw=False))
+        await display._process_fen(Message.DGT_FEN(fen=START_FEN, raw=False))
 
         self.assertEqual(2, observable_fire.await_count)
 
@@ -934,7 +957,7 @@ class TestDgtDisplay(unittest.IsolatedAsyncioTestCase):
     async def test_start_position_still_triggers_new_game_without_mode_command(self, observable_fire, _dispatch_fire):
         display = self.create_display()
 
-        await display._process_fen(START_FEN, raw=False)
+        await display._process_fen(Message.DGT_FEN(fen=START_FEN, raw=False))
 
         self.assertEqual(1, observable_fire.await_count)
         new_game_event = observable_fire.await_args_list[0].args[0]

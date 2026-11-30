@@ -61,9 +61,13 @@ Preserve the current X11 and Wayland split for retro/MAME artwork handling.
 - Raspberry Pi OS Trixie defaults to Wayland with `labwc`, not Sway. Do not
   assume `swaymsg` is the default backend on Raspberry Pi.
 - Preserve the artwork-switch and coach/evaluation timing split:
-  before the `set pieces` message is shown, any piece lifted and returned to
-  its original square switches artwork/web, including the king. This keeps
-  window switching available when the human player only has a king left.
+  a board-driven switch requires consecutive changed physical scans showing
+  one piece lifted and returned to its original square, with the rest of the
+  board unchanged and 120 ms to 15 s between the scans. Repeated scans,
+  software positions, and reconnects must not trigger the switch.
+- Before the `set pieces` message is shown, a confirmed lift-and-return of any
+  piece switches artwork/web, including the king. This keeps window switching
+  available when the human player only has a king left.
 - A king lift-and-return triggers coach/evaluation only after the user has held
   the king long enough for the `set pieces` message to be shown. If the king is
   returned before that message, treat it as an artwork/window switch instead.

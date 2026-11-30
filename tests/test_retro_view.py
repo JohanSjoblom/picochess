@@ -122,10 +122,10 @@ class TestProcessFenGesture(unittest.IsolatedAsyncioTestCase):
         controller.start_fen_timer = Mock()
         return controller
 
-    async def feed(self, controller, *fens):
+    async def feed(self, controller, *fens, artwork_lift_return=False):
         with patch.object(mainloop.DisplayMsg, "show", new_callable=AsyncMock):
             for fen in fens:
-                await controller.process_fen(fen, controller.state)
+                await controller.process_main_events(Event.FEN(fen=fen, artwork_lift_return=artwork_lift_return))
 
     async def test_both_kings_show_the_next_view_without_window_switch_or_coach(self):
         controller = self.make()
@@ -145,19 +145,51 @@ class TestProcessFenGesture(unittest.IsolatedAsyncioTestCase):
         controller.switch_artwork_window.assert_not_awaited()
         self.assertFalse(controller.state.position_mode)
 
-    async def test_one_piece_still_switches_the_window(self):
+    async def test_unconfirmed_return_does_not_switch_the_window(self):
         controller = self.make()
-        await self.feed(controller, remove(GAME, chess.A2), GAME)
-        controller.switch_artwork_window.assert_awaited_once()
-        controller.engine.next_mame_view.assert_not_called()
+        await self.feed(controller, GAME, remove(GAME, chess.A2), GAME)
+        controller.switch_artwork_window.assert_not_awaited()
+
+    async def test_confirmed_single_piece_return_switches_the_window(self):
+        for square in (chess.A2, chess.E1):
+            with self.subTest(square=chess.square_name(square)):
+                controller = self.make()
+                await self.feed(controller, remove(GAME, square))
+                await self.feed(controller, GAME, artwork_lift_return=True)
+                controller.switch_artwork_window.assert_awaited_once()
+                controller.engine.next_mame_view.assert_not_called()
+
+    async def test_set_pieces_return_requires_confirmation(self):
+        for confirmed in (False, True):
+            with self.subTest(confirmed=confirmed):
+                controller = self.make()
+                controller.state.position_mode = True
+                controller.state.setpieces_switch_anchor_fen = remove(GAME, chess.A2)
+                await self.feed(controller, GAME, artwork_lift_return=confirmed)
+                self.assertEqual(int(confirmed), controller.switch_artwork_window.await_count)
+                self.assertFalse(controller.state.position_mode)
+
+    async def test_corrective_lift_return_to_set_pieces_anchor_requires_confirmation(self):
+        for confirmed in (False, True):
+            with self.subTest(confirmed=confirmed):
+                controller = self.make()
+                anchor = remove(GAME, chess.A2)
+                controller.state.position_mode = True
+                controller.state.setpieces_switch_anchor_fen = anchor
+                controller.state.stop_clock = AsyncMock()
+                await self.feed(controller, remove(anchor, chess.B2))
+                await self.feed(controller, anchor, artwork_lift_return=confirmed)
+                await self.expire_fen_timer(controller, anchor)
+                self.assertEqual(int(confirmed), controller.switch_artwork_window.await_count)
 
     async def test_one_king_still_calls_coach(self):
         controller = self.make()
         await self.feed(controller, remove(GAME, chess.E1))
         controller.state.coach_triggered = True
-        await self.feed(controller, GAME)
+        await self.feed(controller, GAME, artwork_lift_return=True)
         controller.call_pico_coach.assert_awaited_once()
         controller.engine.next_mame_view.assert_not_called()
+        controller.switch_artwork_window.assert_not_awaited()
 
     def make_hand_coach(self):
         controller = self.make()

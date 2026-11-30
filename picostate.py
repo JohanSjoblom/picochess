@@ -133,6 +133,7 @@ class PicochessState:
         self.set_position_ack_pending = False
         self.set_position_ack_target_fen = ""
         self.set_position_ack_ready = False
+        self.set_position_ack_mame_start = False
         self.setpieces_switch_anchor_fen = ""
         self.setpieces_switch_armed = False
         self.kings_lifted_fen = ""  # game position from which both kings were lifted (next artwork view)

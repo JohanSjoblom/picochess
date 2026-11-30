@@ -2096,7 +2096,7 @@ class MainLoop:
             return False
         return True
 
-    async def process_fen(self, fen: str, state: PicochessState):
+    async def process_fen(self, fen: str, state: PicochessState, artwork_lift_return: bool = False):
         """Process given fen like doMove, undoMove, takebackPosition, handleSliding."""
         handled_fen = True
         self.state.error_fen = None
@@ -2232,10 +2232,10 @@ class MainLoop:
                     if not self.state.done_computer_fen:
                         await self.state.start_clock()
                 await DisplayMsg.show(Message.EXIT_MENU())
-                if setpieces_switch_pending:
+                if setpieces_switch_pending and artwork_lift_return:
                     await self.switch_artwork_window()
-            elif not kings_lifted and self.artwork_shown():
-                # switch windows/tasks
+            elif artwork_lift_return and not kings_lifted:
+                # a real single-piece lift and return: switch windows/tasks
                 await self.switch_artwork_window()
             self.reset_setpieces_window_switch()
         # Check if we have to undo a previous move (sliding)
@@ -2802,8 +2802,9 @@ class MainLoop:
                 self.state.position_mode = False
                 await Observable.fire(Event.NEW_GAME(pos960=pos960))
             else:
-                if self.state.setpieces_switch_anchor_fen and fen != self.state.setpieces_switch_anchor_fen:
-                    self.state.setpieces_switch_armed = True
+                self.state.setpieces_switch_armed = (
+                    artwork_lift_return and fen == self.state.setpieces_switch_anchor_fen
+                )
                 self.state.error_fen = fen
                 self.start_fen_timer()
 
@@ -4402,13 +4403,9 @@ class MainLoop:
                 external_fen = self.state.error_fen
                 fen_res = compare_fen(external_fen, internal_fen)
 
-                if self.state.setpieces_switch_anchor_fen:
-                    if external_fen == self.state.setpieces_switch_anchor_fen:
-                        if self.state.setpieces_switch_armed:
-                            self.state.setpieces_switch_armed = False
-                            await self.switch_artwork_window()
-                    else:
-                        self.state.setpieces_switch_armed = True
+                if self.state.setpieces_switch_armed and external_fen == self.state.setpieces_switch_anchor_fen:
+                    self.state.setpieces_switch_armed = False
+                    await self.switch_artwork_window()
 
                 if (not self.state.position_mode) and fen_res:
                     lifted_piece_char = fen_res[4] if len(fen_res) > 4 else ""
@@ -5404,7 +5401,7 @@ class MainLoop:
                 event.fen, getattr(event, "source_fen", None)
             ):
                 return
-            await self.process_fen(event.fen, self.state)
+            await self.process_fen(event.fen, self.state, getattr(event, "artwork_lift_return", False))
 
         elif isinstance(event, Event.KEYBOARD_MOVE):
             move = event.move

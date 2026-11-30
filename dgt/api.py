@@ -16,6 +16,9 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
+from time import monotonic
+
+
 class BaseClass(object):
     """Used for creating event, message, dgt classes."""
 
@@ -27,6 +30,14 @@ class BaseClass(object):
 
     def __hash__(self):
         return hash(str(self.__class__) + ": " + str(self.__dict__))
+
+
+class _TimestampedMessage(BaseClass):
+    """Record local monotonic seconds at message creation, before display queueing."""
+
+    def __init__(self, classtype):
+        super().__init__(classtype)
+        self.timestamp = monotonic()
 
 
 def ClassFactory(name, argnames, BaseClass=BaseClass):
@@ -279,7 +290,7 @@ class Message:
     PROMOTION_DIALOG = ClassFactory(MessageApi.PROMOTION_DIALOG, ["move"])
 
     DGT_BUTTON = ClassFactory(MessageApi.DGT_BUTTON, ["button", "dev"])
-    DGT_FEN = ClassFactory(MessageApi.DGT_FEN, ["fen", "raw"])
+    DGT_FEN = ClassFactory(MessageApi.DGT_FEN, ["fen", "raw"], _TimestampedMessage)
     DGT_CLOCK_VERSION = ClassFactory(MessageApi.DGT_CLOCK_VERSION, ["main", "sub", "dev", "text"])
     DGT_CLOCK_TIME = ClassFactory(MessageApi.DGT_CLOCK_TIME, ["time_left", "time_right", "connect", "dev"])
     DGT_SERIAL_NR = ClassFactory(MessageApi.DGT_SERIAL_NR, ["number"])

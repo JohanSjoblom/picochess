@@ -533,9 +533,9 @@ also honoring the timing-sensitive setup sequence required by MAME.
   `please wait` during backend and engine setup, then announce `new position`
   followed by `set pieces` once setup is ready for the user. Keep the pending
   state until the board matches and emit one `POSOK` acknowledgement when
-  synchronization completes. Currently arm this state only for Set Pos; reuse
-  it elsewhere only for another explicit workflow that knowingly waits for a
-  target board.
+  synchronization completes. MAME engine selection also arms this guard when
+  the delayed check prompts for its start position. Intermediate scans are
+  setup input until the target is reached, even if they look like legal moves.
 
 Explicit user-requested PGN saving is also a position-storage operation:
 

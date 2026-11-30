@@ -164,21 +164,66 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(event, Event.NEW_GAME)
         self.assertEqual(518, event.pos960)
 
-    @patch("dgt.display.get_window_command")
     @patch("dgt.display.Observable.fire", new_callable=AsyncMock)
-    async def test_kings_lifted_from_the_start_position_stay_board_positions(self, observable_fire, window_command):
+    async def test_kings_lifted_from_the_start_position_stay_board_positions(self, observable_fire):
         fens = (
             "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR",
             "rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR",
             "rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",
             chess.STARTING_BOARD_FEN,
         )
-        for fen in fens:
-            await self.display._process_fen(fen, raw=False)
+        with patch("dgt.display.monotonic", side_effect=[0, 1, 2, 3, 4]):
+            await self.display._process_fen(chess.STARTING_BOARD_FEN, raw=True)
+            observable_fire.reset_mock()
+            for fen in fens:
+                await self.display._process_fen(fen, raw=True)
         events = [call.args[0] for call in observable_fire.await_args_list]
         self.assertEqual(list(fens), [event.fen for event in events if isinstance(event, Event.FEN)])
         self.assertEqual(len(fens), len(events))  # no New Game
-        window_command.assert_not_called()
+        self.assertFalse(any(event.artwork_lift_return for event in events))
+
+    @patch("dgt.display.Observable.fire", new_callable=AsyncMock)
+    async def test_physical_king_lift_at_start_confirms_one_return(self, observable_fire):
+        start = chess.STARTING_BOARD_FEN
+        lifted = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR"
+        with patch("dgt.display.monotonic", side_effect=[0, 1, 1.25]):
+            for fen in (start, start, lifted, lifted, start, start):
+                await self.display._process_fen(fen, raw=True)
+
+        initial, lift, restored = [call.args[0] for call in observable_fire.await_args_list]
+        self.assertIsInstance(initial, Event.NEW_GAME)
+        self.assertEqual(lifted, lift.fen)
+        self.assertFalse(lift.artwork_lift_return)
+        self.assertEqual(start, restored.fen)
+        self.assertTrue(restored.artwork_lift_return)
+
+    @patch("dgt.display.Observable.fire", new_callable=AsyncMock)
+    async def test_incomplete_physical_gestures_do_not_confirm_a_return(self, observable_fire):
+        start = chess.STARTING_BOARD_FEN
+        lifted = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR"
+        other_piece_removed = "rnbq1bnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR"
+        for case in ("short", "expired", "intervening change", "software input", "disconnect"):
+            with self.subTest(case=case), patch("dgt.display.monotonic") as clock:
+                self.display._reset_artwork_lift()
+                observable_fire.reset_mock()
+                clock.return_value = 0
+                await self.display._process_fen(start, raw=True)
+                clock.return_value = 1
+                await self.display._process_fen(lifted, raw=True)
+                clock.return_value = 1.25
+                if case == "intervening change":
+                    await self.display._process_fen(other_piece_removed, raw=True)
+                elif case == "software input":
+                    await self.display._process_fen(lifted, raw=False)
+                elif case == "disconnect":
+                    await self.display._process_message(Message.EBOARD_CONNECTION(connected=False))
+                clock.return_value = {"short": 1.1, "expired": 17}.get(case, 1.5)
+                await self.display._process_fen(start, raw=True)
+
+                event = observable_fire.await_args.args[0]
+                self.assertIsInstance(event, Event.FEN)
+                self.assertEqual(start, event.fen)
+                self.assertFalse(event.artwork_lift_return)
 
     @patch("dgt.display.Observable.fire", new_callable=AsyncMock)
     async def test_ended_game_start_position_triggers_new_game(self, observable_fire):
@@ -288,7 +333,7 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
 
         await controller.process_main_events(event)
 
-        controller.process_fen.assert_awaited_once_with(after_nf3, controller.state)
+        controller.process_fen.assert_awaited_once_with(after_nf3, controller.state, False)
 
     async def test_queued_early_move_retry_dropped_when_piece_put_back(self):
         # 1.e4 e6 2.Nf3 seen early; the knight goes back to g1 after the retry was

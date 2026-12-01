@@ -123,7 +123,6 @@ from utilities import (
     write_picochess_ini,
     get_engine_mame_par,
     get_window_command,
-    is_wayland_session,
 )
 from utilities import AsyncRepeatingTimer
 from legacy_kiosk import stop_legacy_kiosk
@@ -549,24 +548,6 @@ class MainLoop:
 
         # Initialize variant support from engine settings
         self._init_variant_from_engine()
-
-        if (
-            self.emulation_mode()
-            and self.state.dgtmenu.get_engine_rdisplay()
-            and self.state.artwork_in_use
-            and not is_wayland_session()
-            and not self.state.dgtmenu.get_engine_rwindow()
-        ):
-            # Preserve the old X11 fullscreen fallback. Wayland startup mode
-            # is controlled by MAME -window/-nowindow parameters.
-            cmd = get_window_command("toggle_fullscreen")
-            if cmd:
-                process = await asyncio.create_subprocess_shell(
-                    cmd,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                )
-                await process.communicate()
 
         # Startup - external
         self.state.engine_level = self.args.engine_level
@@ -5517,28 +5498,6 @@ class MainLoop:
                     sys.exit(-1)
             # All done - rock'n'roll
 
-            if (
-                self.emulation_mode()
-                and self.state.dgtmenu.get_engine_rdisplay()
-                and self.state.artwork_in_use
-                and not is_wayland_session()
-                and not self.state.dgtmenu.get_engine_rwindow()
-            ):
-                # Preserve the old X11 fullscreen fallback. Wayland startup mode
-                # is controlled by MAME -window/-nowindow parameters.
-                cmd = get_window_command("toggle_fullscreen")
-                if cmd:
-                    process = await asyncio.create_subprocess_shell(
-                        cmd,
-                        stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE,
-                    )
-                    stdout, stderr = await process.communicate()
-                    if process.returncode != 0:
-                        logger.error(
-                            "Command failed with return code %s: %s", process.returncode, stderr.decode()
-                        )
-
             startup_ok = await self.engine.startup(event.options, self.state.rating)
             if startup_ok:
                 # Initialize variant support from new engine settings
@@ -8056,27 +8015,6 @@ class MainLoop:
         await self.engine.startup(old_options, self.state.rating)
         ModeInfo.set_retro_features(self.engine.get_mame_capabilities().retro_info())
         await self.stop_search_and_clock()
-
-        if (
-            self.state.dgtmenu.get_engine_rdisplay()
-            and not is_wayland_session()
-            and not self.state.dgtmenu.get_engine_rwindow()
-            and self.state.artwork_in_use
-        ):
-            # Preserve the old X11 fullscreen fallback. Wayland startup mode
-            # is controlled by MAME -window/-nowindow parameters.
-            cmd = get_window_command("toggle_fullscreen")
-            if cmd:
-                process = await asyncio.create_subprocess_shell(
-                    cmd,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                )
-                stdout, stderr = await process.communicate()
-                if process.returncode != 0:
-                    logger.error(
-                        "Command failed with return code %s: %s", process.returncode, stderr.decode()
-                    )
         game_fen = self.state.game.board_fen()
         if self.state.variant == "racingkings":
             self.state.game = chess.Board("8/8/8/8/8/8/krbnNBRK/qrbnNBRQ w - - 0 1")

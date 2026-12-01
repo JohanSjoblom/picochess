@@ -85,6 +85,39 @@ class TestUtilities(unittest.TestCase):
             get_window_command("switch_window"),
         )
 
+    @patch("utilities.is_wayland_session", return_value=False)
+    def test_retro_window_toggle_x11_focuses_mame_by_class(self, _):
+        self.assertEqual(
+            "xdotool search --class mess windowactivate; sleep 0.3; "
+            "xdotool keydown alt; sleep 0.1; xdotool keydown Return; sleep 0.15; "
+            "xdotool keyup Return; sleep 0.1; xdotool keyup alt",
+            get_window_command("switch_window_toggle_fullscreen"),
+        )
+
+    _YDOTOOL_ALT_ENTER = (
+        "ydotool key 56:1; sleep 0.1; ydotool key 28:1; sleep 0.15; ydotool key 28:0; sleep 0.1; ydotool key 56:0"
+    )
+
+    @patch("utilities.shutil.which", return_value="/usr/bin/wlrctl")
+    @patch("utilities._choose_wayland_backend", return_value="ydotool")
+    @patch("utilities.is_wayland_session", return_value=True)
+    @patch.dict("utilities.os.environ", {"YDOTOOL_SOCKET": ""}, clear=False)
+    def test_retro_window_toggle_wayland_focuses_mame_by_name(self, _, __, ___):
+        self.assertEqual(
+            "wlrctl toplevel focus app_id:mess; sleep 0.3; " + self._YDOTOOL_ALT_ENTER,
+            get_window_command("switch_window_toggle_fullscreen"),
+        )
+
+    @patch("utilities.shutil.which", return_value=None)
+    @patch("utilities._choose_wayland_backend", return_value="ydotool")
+    @patch("utilities.is_wayland_session", return_value=True)
+    @patch.dict("utilities.os.environ", {"YDOTOOL_SOCKET": ""}, clear=False)
+    def test_retro_window_toggle_wayland_without_wlrctl(self, _, __, ___):
+        self.assertEqual(
+            "ydotool key 56:1 15:1 15:0; sleep 0.2; ydotool key 56:0; sleep 0.3; " + self._YDOTOOL_ALT_ENTER,
+            get_window_command("switch_window_toggle_fullscreen"),
+        )
+
     @patch("utilities._choose_wayland_backend", return_value=None)
     @patch("utilities.is_wayland_session", return_value=True)
     def test_get_window_command_wayland_no_backend(self, _, __):

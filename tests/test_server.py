@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 import chess
+import tornado.web
 
 import picotutor_constants as picotutor_c
 from dgt.api import DgtApi, Event, EventApi, Message
@@ -19,6 +20,7 @@ from server import (
     ChannelHandler,
     EventHandler,
     RetroClockHandler,
+    ServerRequestHandler,
     WebDisplay,
     OBOOKSRV_BOOK_FILE,
     OBOOKSRV_BOOK_LABEL,
@@ -26,6 +28,7 @@ from server import (
     _build_scanned_setup_board,
     _cached_setup_position_fen,
     _channel_action_requires_remote_auth,
+    _is_cross_origin_request,
     _clock_event,
     _clock_menu_active,
     _coach_event_value,
@@ -1954,6 +1957,39 @@ class TestServerRemoteAuthOffLoop(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("pi", handler.current_user)
         self.assertEqual(1, len(auth_threads))
         self.assertIsNot(loop_thread, auth_threads[0])
+
+
+class TestServerCrossOriginGuard(unittest.TestCase):
+    @staticmethod
+    def _request(method="POST", host="localhost:8080", origin=None):
+        request = Mock()
+        request.method = method
+        request.host = host
+        request.headers = {} if origin is None else {"Origin": origin}
+        return request
+
+    def test_same_origin_and_non_browser_requests_are_allowed(self):
+        self.assertFalse(_is_cross_origin_request(self._request(origin="http://localhost:8080")))
+        mixed_case = self._request(host="PicoChess.local", origin="http://picochess.local")
+        self.assertFalse(_is_cross_origin_request(mixed_case))
+        self.assertFalse(_is_cross_origin_request(self._request()))
+
+    def test_foreign_and_opaque_origins_are_cross_origin(self):
+        self.assertTrue(_is_cross_origin_request(self._request(origin="http://evil.example")))
+        self.assertTrue(_is_cross_origin_request(self._request(origin="http://localhost:9999")))
+        self.assertTrue(_is_cross_origin_request(self._request(origin="null")))
+
+    def test_prepare_rejects_cross_origin_post_only(self):
+        handler = Mock()
+        handler.request = self._request(origin="http://evil.example")
+        with self.assertRaises(tornado.web.HTTPError) as ctx:
+            ServerRequestHandler.prepare(handler)
+        self.assertEqual(403, ctx.exception.status_code)
+
+        handler.request = self._request(method="GET", origin="http://evil.example")
+        ServerRequestHandler.prepare(handler)
+        handler.request = self._request(origin="http://localhost:8080")
+        ServerRequestHandler.prepare(handler)
 
 
 class TestServerModeSwitch(unittest.IsolatedAsyncioTestCase):

@@ -846,7 +846,7 @@ class PgnDisplay(DisplayMsg):
         # preserve headers, but exclude "Variant" so the value set by
         # _generate_pgn_from_message (or deliberately omitted for normal chess)
         # is never overwritten by a stale entry in shared["headers"]
-        shared_headers_without_variant = {k: v for k, v in self.shared["headers"].items() if k != "Variant"}
+        shared_headers_without_variant = {k: v for k, v in self.shared.get("headers", {}).items() if k != "Variant"}
         pgn_game.headers.update(shared_headers_without_variant)
         preserve_loaded_pgn_result(pgn_game, self.shared.get("loaded_pgn_game"))
         ensure_important_headers(pgn_game.headers)
@@ -897,7 +897,7 @@ class PgnDisplay(DisplayMsg):
         # preserve headers, but exclude "Variant" so the value set by
         # _generate_pgn_from_message (or deliberately omitted for normal chess)
         # is never overwritten by a stale entry in shared["headers"]
-        shared_headers_without_variant = {k: v for k, v in self.shared["headers"].items() if k != "Variant"}
+        shared_headers_without_variant = {k: v for k, v in self.shared.get("headers", {}).items() if k != "Variant"}
         pgn_game.headers.update(shared_headers_without_variant)
         preserve_loaded_pgn_result(pgn_game, self.shared.get("loaded_pgn_game"))
         ensure_important_headers(pgn_game.headers)

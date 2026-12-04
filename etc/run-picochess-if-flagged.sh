@@ -80,7 +80,9 @@ repair_python_bind_capability() {
         return 0
     fi
 
-    PYTHON_TARGET=$("$PYTHON_LINK" -c 'import os, sys; print(os.path.realpath(sys.executable))' 2>/dev/null || true)
+    # Resolve the link instead of running it: the venv is owned by the install
+    # user, and running its interpreter as root would load user-writable .pth files.
+    PYTHON_TARGET=$(readlink -f "$PYTHON_LINK" 2>/dev/null || true)
     if [ -z "$PYTHON_TARGET" ] || [ ! -x "$PYTHON_TARGET" ]; then
         echo "$(date): WARNING: could not resolve executable Python from $PYTHON_LINK." >>"$LOGFILE"
         return 0

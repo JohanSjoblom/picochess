@@ -591,8 +591,7 @@ class TestDgtDisplay(unittest.IsolatedAsyncioTestCase):
                 get_picocoach=Mock(return_value=PicoCoach.COACH_OFF)
             ),
             variant="standard",
-            _threecheck_board=None,
-            _atomic_board=None,
+            sync_variant_board=Mock(),
             best_sent_depth=SimpleNamespace(reset=Mock()),
             done_computer_fen="stale",
             done_move=chess.Move.from_uci("h8g8"),

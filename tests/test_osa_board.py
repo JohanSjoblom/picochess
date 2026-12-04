@@ -1,0 +1,75 @@
+import asyncio
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import chess
+
+from dgt.api import Message
+from eboard.osa.board import OsaBoard, OsaDisplay
+from utilities import msgdisplay_devices
+
+
+class TestOsaDisplaySync(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        loop = asyncio.get_running_loop()
+        self.board = OsaBoard(loop)
+        self.board._connected = True
+        self.sent = []
+
+        async def record(text, wait_ack=True, ack_timeout=0.0):
+            self.sent.append(text)
+
+        self.board._send = record
+        self.display = OsaDisplay(self.board, loop)
+        self.consumer = asyncio.create_task(self.display.message_consumer())
+
+    async def asyncTearDown(self):
+        self.consumer.cancel()
+        msgdisplay_devices.remove(self.display)
+
+    async def _show(self, message):
+        await self.display.add_to_queue(message)
+        await asyncio.wait_for(self.display.msg_queue.join(), timeout=2.0)
+
+    async def _engine_moves_first(self):
+        game = chess.Board()
+        game.push_uci("e2e4")
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()):
+            await self.board._handle_move_line("e2-e4")  # human move
+            await self.board.send_move(chess.Move.from_uci("e7e5"), game)
+        self.sent.clear()
+
+    async def test_take_back_resyncs_side_to_move(self):
+        game = chess.Board()
+        game.push_uci("e2e4")
+        self.board._turn = chess.WHITE  # stale: one ply was taken back on the board
+
+        await self._show(Message.TAKE_BACK(game=game))
+
+        self.assertEqual(self.board._turn, chess.BLACK)
+
+    async def test_picochess_new_game_resets_board_state(self):
+        await self._engine_moves_first()
+
+        await self._show(Message.START_NEW_GAME(game=chess.Board(), newgame=True))
+
+        self.assertEqual(self.sent, ["NEW", "ANALYSIS", "BOARD ON"])
+        self.assertFalse(self.board._awaiting_human_reply)
+        self.assertEqual(self.board._turn, chess.WHITE)
+        await self.board.set_computer_color(True)  # user picks Black before a move
+        self.assertEqual(self.sent[-2:], ["BOARD OFF", "PLAY"])
+
+    async def test_board_button_new_game_is_not_sent_back(self):
+        await self._engine_moves_first()
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()):
+            await self.board._handle_line("New Game")
+        self.board._newgame_arm_task.cancel()
+        self.sent.clear()
+
+        await self._show(Message.START_NEW_GAME(game=chess.Board(), newgame=True))
+
+        self.assertNotIn("NEW", self.sent)
+
+
+if __name__ == "__main__":
+    unittest.main()

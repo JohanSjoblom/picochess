@@ -1,4 +1,5 @@
 import os
+import threading
 
 import unittest
 from unittest.mock import AsyncMock, patch
@@ -826,6 +827,43 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(0, dispatch_fire.await_count)
         self.assertEqual("192.168.0.99", text.web_text.strip())
         self.assertEqual("192.168.0.9", text.large_text.strip())
+
+    @patch("platform.machine")
+    async def test_sys_info_ip_lookup_runs_off_the_event_loop(self, machine_mock):
+        menu = self.create_menu(machine_mock)
+        menu.state = MenuState.SYS_INFO_IP
+        loop_thread = threading.current_thread()
+        lookup_threads = []
+
+        def lookup():
+            lookup_threads.append(threading.current_thread())
+            return "10.20.30.40"
+
+        with patch("dgt.menu.get_internal_ip", side_effect=lookup), patch(
+            "dgt.menu.Rev2Info.get_web_only", return_value=True
+        ), patch("dgt.menu.DispatchDgt.fire", new_callable=AsyncMock):
+            await menu.main_down()
+
+        self.assertEqual(1, len(lookup_threads))
+        self.assertIsNot(loop_thread, lookup_threads[0])
+
+    @patch("platform.machine")
+    async def test_picochess_displayed_reads_git_tags_off_the_event_loop(self, machine_mock):
+        menu = self.create_menu(machine_mock)
+        loop_thread = threading.current_thread()
+        tag_threads = []
+
+        def tags():
+            tag_threads.append(threading.current_thread())
+            return [("v4.1.0", "41.0"), ("v4.2.0", "42.0")]
+
+        with patch("dgt.menu.get_tags", side_effect=tags):
+            await menu.enable_picochess_displayed("ser")
+
+        self.assertTrue(menu.inside_picochess_time("ser"))
+        self.assertEqual(1, len(tag_threads))
+        self.assertIsNot(loop_thread, tag_threads[0])
+        self.assertEqual(1, menu.updt_version)
 
     @patch("platform.machine")
     async def test_sys_info_ip_temporarily_suppresses_no_eboard_spinner(self, machine_mock):

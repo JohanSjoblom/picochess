@@ -147,7 +147,7 @@ class Dispatcher(DispatchDgt):
             if hasattr(message, "maxtime"):
                 if repr(message) == DgtApi.DISPLAY_TEXT:
                     if message.maxtime == 2.1:  # 2.1=picochess message
-                        self.dgtmenu.enable_picochess_displayed(dev)
+                        await self.dgtmenu.enable_picochess_displayed(dev)
                     if self.dgtmenu.inside_updt_menu():
                         if message.maxtime == 0.1:  # 0.1=eBoard error
                             logger.debug("(%s) inside update menu => board errors not displayed", dev)

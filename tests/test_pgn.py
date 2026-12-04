@@ -75,8 +75,11 @@ class TestPgnDisplay(unittest.TestCase):
         game = chess.Board()
         msg = FakeMessage(game, PlayMode.USER_WHITE)
 
-        pgn = self.testee._generate_pgn_from_message(msg)
-        empty_game = EMPTY_GAME.format(datetime.date.today().strftime("%Y.%m.%d"), self.testee.startime)
+        # Freeze the date so a run across midnight cannot change it between the two reads.
+        with patch("pgn.datetime") as fake_datetime:
+            fake_datetime.date.today.return_value = datetime.date(2024, 5, 17)
+            pgn = self.testee._generate_pgn_from_message(msg)
+        empty_game = EMPTY_GAME.format("2024.05.17", self.testee.startime)
 
         self.assertEqual(str(pgn), empty_game)
 

@@ -215,6 +215,7 @@ class NovagDisplay(DisplayMsg):
             finally:
                 self.msg_queue.task_done()
 
+
 class NovagBoard:
     """
     Async driver for the Novag Citrine electronic chess board.

@@ -47,6 +47,8 @@ from picotutor import PicoTutor
 
 logger = logging.getLogger(__name__)
 
+EMAIL_TIMEOUT_SECONDS = 30  # bound each SMTP/Mailgun network wait
+
 
 def replay_variant_board(game: chess.Board, board_type: type[chess.Board]) -> chess.Board:
     """Replay a game's moves under variant rules from its actual root position."""
@@ -455,7 +457,7 @@ class Emailer(object):
                     "SMTP Mail delivery: trying to connect to " + self.smtp_server + " via port " + str(self.smtp_port)
                 )
                 context = create_default_context()
-                conn = SMTP(self.smtp_server, self.smtp_port)
+                conn = SMTP(self.smtp_server, self.smtp_port, timeout=EMAIL_TIMEOUT_SECONDS)
                 conn.set_debuglevel(1)
                 # conn.ehlo()  # Can be omitted
                 conn.starttls(context=context)
@@ -465,7 +467,7 @@ class Emailer(object):
             else:
 
                 logger.debug("SMTP Mail delivery: trying to connect to " + self.smtp_server)
-                conn = SMTP(self.smtp_server)  # contact smtp server
+                conn = SMTP(self.smtp_server, timeout=EMAIL_TIMEOUT_SECONDS)  # contact smtp server
                 conn.set_debuglevel(False)  # no debug info from smtp lib
 
             if self.smtp_user is not None and self.smtp_pass is not None:
@@ -493,6 +495,7 @@ class Emailer(object):
                 "subject": subject,
                 "text": body,
             },
+            timeout=EMAIL_TIMEOUT_SECONDS,
         )
         logger.debug(out)
 
@@ -810,7 +813,7 @@ class PgnDisplay(DisplayMsg):
             commands.append("[%pico_ds " + str(int(value["deep_low_diff"])) + "]")
         return " ".join(commands)
 
-    def _save_and_email_pgn(self, message):
+    async def _save_and_email_pgn(self, message):
         """when game ends the pgn file is saved and emailed"""
         logger.debug("Saving game to [%s]", self.file_name)
         # If an engine move was announced but not yet confirmed on the board
@@ -872,7 +875,8 @@ class PgnDisplay(DisplayMsg):
             exporter = chess.pgn.FileExporter(file)
             pgn_game.accept(exporter)
 
-        self.emailer.send("Game PGN", str(pgn_game), self.file_name)
+        # SMTP/Mailgun delivery blocks, so keep it off the shared event loop
+        await asyncio.to_thread(self.emailer.send, "Game PGN", str(pgn_game), self.file_name)
 
     def _save_pgn(self, message):
         l_file_name = "games" + os.sep + message.pgn_filename
@@ -1025,7 +1029,7 @@ class PgnDisplay(DisplayMsg):
                         ModeInfo.get_game_ending(),
                     )
                 else:
-                    self._save_and_email_pgn(message)
+                    await self._save_and_email_pgn(message)
             elif message.mode == Mode.PGNREPLAY:
                 message.pgn_filename = "last_replay.pgn"
                 self._save_pgn(message)

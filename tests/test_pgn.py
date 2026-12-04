@@ -1,16 +1,20 @@
 import asyncio
+import base64
 
 import chess  # type: ignore[import]
 import datetime
 import io
 import os
 import tempfile
+import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from dgt.api import Message
 from dgt.util import GameResult, Mode, PlayMode
 from pgn import (
+    EMAIL_TIMEOUT_SECONDS,
+    Emailer,
     ModeInfo,
     PgnDisplay,
     add_picotutor_variations_to_game,
@@ -422,7 +426,7 @@ class TestPgnDisplay(unittest.TestCase):
             game=board,
             mode=Mode.NORMAL,
         )
-        self.testee._save_and_email_pgn = Mock()
+        self.testee._save_and_email_pgn = AsyncMock()
         ModeInfo.set_game_ending(result="1/2-1/2")
 
         self.loop.run_until_complete(self.testee._process_message(message))
@@ -439,7 +443,7 @@ class TestPgnDisplay(unittest.TestCase):
             game=board,
             mode=Mode.NORMAL,
         )
-        self.testee._save_and_email_pgn = Mock()
+        self.testee._save_and_email_pgn = AsyncMock()
 
         self.loop.run_until_complete(self.testee._process_message(message))
 
@@ -471,10 +475,10 @@ class TestPgnDisplay(unittest.TestCase):
                     }
                 )
             )
-            testee._save_and_email_pgn(msg)
+            self.loop.run_until_complete(testee._save_and_email_pgn(msg))
             self.assertEqual(len(emailer.sent), 1)
 
-            testee._save_and_email_pgn(msg)
+            self.loop.run_until_complete(testee._save_and_email_pgn(msg))
             self.assertEqual(len(emailer.sent), 1)
 
             testee.set_picotutor(
@@ -491,8 +495,37 @@ class TestPgnDisplay(unittest.TestCase):
                     }
                 )
             )
-            testee._save_and_email_pgn(msg)
+            self.loop.run_until_complete(testee._save_and_email_pgn(msg))
             self.assertEqual(len(emailer.sent), 2)
+
+    def test_game_end_email_is_sent_off_the_event_loop_thread(self):
+        board = chess.Board()
+        board.push(chess.Move.from_uci("e2e4"))
+        msg = FakeMessage(board, PlayMode.USER_WHITE)
+        send_threads = []
+        emailer = Mock(send=lambda *args: send_threads.append(threading.get_ident()))
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            testee = PgnDisplay(tmpdir + "/games.pgn", emailer, {"headers": {}, "variant": "chess"}, self.loop)
+            testee.last_file_name = tmpdir + "/last_game.pgn"
+            self.loop.run_until_complete(testee._save_and_email_pgn(msg))
+
+        self.assertEqual(len(send_threads), 1)
+        self.assertNotEqual(send_threads[0], threading.get_ident())
+
+    def test_email_delivery_uses_network_timeouts(self):
+        emailer = Emailer(email="user@example.com", mailgun_key=base64.b64encode(b"key").decode())
+        emailer.set_smtp(sserver="smtp.example.com")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "games.pgn")
+            with open(path, "w", encoding="utf-8") as pgn_file:
+                pgn_file.write("*")
+            with patch("pgn.SMTP") as smtp, patch("pgn.requests.post") as post:
+                emailer.send("Game PGN", "*", path)
+
+        smtp.assert_called_once_with("smtp.example.com", timeout=EMAIL_TIMEOUT_SECONDS)
+        self.assertEqual(post.call_args.kwargs["timeout"], EMAIL_TIMEOUT_SECONDS)
 
     def test_game_end_save_ignores_stale_pending_move_after_mate(self):
         board = chess.Board()
@@ -511,7 +544,7 @@ class TestPgnDisplay(unittest.TestCase):
             testee.last_file_name = tmpdir + "/last_game.pgn"
             ModeInfo.set_game_ending(result="0-1")
 
-            testee._save_and_email_pgn(msg)
+            self.loop.run_until_complete(testee._save_and_email_pgn(msg))
 
             with open(testee.last_file_name, encoding="utf-8") as saved_file:
                 saved_text = saved_file.read()
@@ -537,7 +570,7 @@ class TestPgnDisplay(unittest.TestCase):
             testee.last_file_name = tmpdir + "/last_game.pgn"
             ModeInfo.set_game_ending(result="0-1")
 
-            testee._save_and_email_pgn(msg)
+            self.loop.run_until_complete(testee._save_and_email_pgn(msg))
 
             with open(testee.last_file_name, encoding="utf-8") as saved_file:
                 saved_text = saved_file.read()
@@ -559,7 +592,7 @@ class TestPgnDisplay(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             testee = PgnDisplay(tmpdir + "/games.pgn", FakeEmailer(), shared, self.loop)
             testee.last_file_name = tmpdir + "/last_game.pgn"
-            testee._save_and_email_pgn(msg)
+            self.loop.run_until_complete(testee._save_and_email_pgn(msg))
             with open(testee.last_file_name, encoding="utf-8") as saved_file:
                 saved_text = saved_file.read()
 
@@ -598,7 +631,7 @@ class TestPgnDisplay(unittest.TestCase):
             testee.last_file_name = tmpdir + "/last_game.pgn"
             ModeInfo.set_game_ending(result="*")
 
-            testee._save_and_email_pgn(msg)
+            self.loop.run_until_complete(testee._save_and_email_pgn(msg))
 
             with open(testee.last_file_name, encoding="utf-8") as saved_file:
                 saved_text = saved_file.read()

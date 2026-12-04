@@ -181,7 +181,7 @@ class PairingBridge:
 
     def _remove_socket(self) -> None:
         try:
-            if os.path.exists(self.socket_path):
+            if self.socket_path and os.path.exists(self.socket_path):
                 os.unlink(self.socket_path)
         except OSError as exc:
             logger.debug("failed to remove pairing socket: %s", exc)

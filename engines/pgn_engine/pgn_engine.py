@@ -246,7 +246,9 @@ def newgame():
         game_list = orig_game_list.copy()
 
     # get game from remaining games by specified sequence
-    if p_game_sequence == "random":
+    if not l_continue:
+        game_index = 0
+    elif p_game_sequence == "random":
         game_index = int(random.randint(0, game_counter - 1))
     elif p_game_sequence == "forward":
         game_index = max_games - game_counter
@@ -606,6 +608,7 @@ while True:
                 pgn_key = None
             if p_pgn_game_file and (pgn_key is None or pgn_key != loaded_pgn_key):
                 j = 0
+                max_games = 0
                 game_list = []
                 loaded_pgn_key = None
                 l_continue = True
@@ -625,6 +628,10 @@ while True:
                             max_games = j
                             game_list.append(game)
                     loaded_pgn_key = pgn_key
+                    if max_games == 0:
+                        # an empty file has no game to replay: report it like an unreadable file
+                        l_continue = False
+                        print2("# Error: no games in file %s" % p_pgn_game_file)
 
                 orig_game_list = game_list.copy()
                 if max_games > 0:

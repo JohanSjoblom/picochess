@@ -195,6 +195,7 @@ CHANNEL_REMOTE_AUTH_ACTIONS = frozenset(
     {
         "new_engine",
         "set_engine_favorite",
+        "engine_menu_sort",
         "new_engine_book",
         "new_time",
         "picotutor",

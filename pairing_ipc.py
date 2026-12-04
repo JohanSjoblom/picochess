@@ -2,12 +2,25 @@ import asyncio
 import json
 import logging
 import os
+import stat
 import time
 from typing import Optional, Callable, Awaitable
 
 logger = logging.getLogger(__name__)
 
-PAIRING_SOCKET_PATH = "/tmp/picochess-pairing.sock"
+
+def default_socket_path(uid: int | None = None) -> str:
+    """Socket inside a per-user directory that only that user can write; pair-phone uses the same path."""
+    return f"/tmp/picochess-{os.getuid() if uid is None else uid}/pairing.sock"
+
+
+def is_private_dir(path: str, uid: int) -> bool:
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == uid and not st.st_mode & 0o077
+
 
 _bridge = None
 
@@ -32,7 +45,7 @@ class PairingBridge:
         self,
         loop: asyncio.AbstractEventLoop,
         show_text_cb: Callable[[str], Awaitable[None]] | Callable[[str], None],
-        socket_path: str = PAIRING_SOCKET_PATH,
+        socket_path: str | None = None,
     ) -> None:
         self.loop = loop
         self.socket_path = socket_path
@@ -52,6 +65,13 @@ class PairingBridge:
         return self._active
 
     async def start(self) -> None:
+        if self.socket_path is None:
+            self.socket_path = default_socket_path()  # here, not in __init__: os.getuid is missing on Windows
+        socket_dir = os.path.dirname(self.socket_path)
+        os.makedirs(socket_dir, mode=0o700, exist_ok=True)
+        if not is_private_dir(socket_dir, os.getuid()):
+            # Another user created it first: do not bind where they could read or replace the socket.
+            raise PermissionError(f"pairing socket directory {socket_dir} is not private to this user")
         self._remove_socket()
         self._server = await asyncio.start_unix_server(self._handle_client, path=self.socket_path)
         self._server_task = self.loop.create_task(self._server.serve_forever())

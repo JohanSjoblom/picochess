@@ -57,7 +57,7 @@ class TestOsaDisplaySync(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.board._awaiting_human_reply)
         self.assertEqual(self.board._turn, chess.WHITE)
         await self.board.set_computer_color(True)  # user picks Black before a move
-        self.assertEqual(self.sent[-2:], ["BOARD OFF", "PLAY"])
+        self.assertEqual(self.sent[-3:], ["NEW", "BOARD OFF", "PLAY"])
 
     async def test_board_button_new_game_is_not_sent_back(self):
         await self._engine_moves_first()
@@ -69,6 +69,28 @@ class TestOsaDisplaySync(unittest.IsolatedAsyncioTestCase):
         await self._show(Message.START_NEW_GAME(game=chess.Board(), newgame=True))
 
         self.assertNotIn("NEW", self.sent)
+
+    async def test_user_black_resets_armed_board_before_flip(self):
+        # connect, new_game() and a board reset all leave the board armed
+        # (ANALYSIS + BOARD ON), and PLAY only flips from the clean post-NEW state.
+        await self.board._arm_after_reset()
+        self.sent.clear()
+
+        await self.board.set_computer_color(True)
+
+        self.assertEqual(self.sent, ["NEW", "BOARD OFF", "PLAY"])
+        self.assertEqual(self.board._pending_new_acks, 1)  # its "New Game" reply is swallowed
+
+    async def test_user_black_cancels_pending_board_reset_rearm(self):
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()):
+            await self.board._handle_line("New Game")  # physical reset
+        arm_task = self.board._newgame_arm_task
+
+        await self.board.set_computer_color(True)
+        await asyncio.sleep(0)
+
+        self.assertTrue(arm_task.cancelled())
+        self.assertNotIn("ANALYSIS", self.sent)
 
 
 class TestOsaReconnect(unittest.IsolatedAsyncioTestCase):

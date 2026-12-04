@@ -294,14 +294,17 @@ resource_value() {
     case "$1:$2" in
         Books:url) printf '%s\n' "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/books.tar.gz" ;;
         Books:archive) printf '%s\n' "books.tar.gz" ;;
+        Books:sha256) printf '%s\n' "9180e22fe93ef23e6538410584fd49ca098b885c2bf8e4aec1bd11ca95268778" ;;
         Books:destination) printf '%s\n' "books" ;;
         Books:marker) printf '%s\n' "books.ini" ;;
         OpeningData:url) printf '%s\n' "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/openingdata.tar.gz" ;;
         OpeningData:archive) printf '%s\n' "openingdata.tar.gz" ;;
+        OpeningData:sha256) printf '%s\n' "498fc77d8aba7e56992f798cfc8cc375fe7f5b42d19634d7c77d8e38cbde891e" ;;
         OpeningData:destination) printf '%s\n' "obooksrv" ;;
         OpeningData:marker) printf '%s\n' "opening.data" ;;
         Games:url) printf '%s\n' "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/gamesdb.tar.gz" ;;
         Games:archive) printf '%s\n' "gamesdb.tar.gz" ;;
+        Games:sha256) printf '%s\n' "7bac6a0bf402dd1c23e7da8ddf8a19f3391a6be607470280671818e88c350c79" ;;
         Games:destination) printf '%s\n' "gamesdb" ;;
         Games:marker) printf '%s\n' "get_games.tcl" ;;
     esac
@@ -535,6 +538,7 @@ install_resource() {
     mkdir -p "$extract_root"
     step "Downloading $name"
     curl --fail --location --retry 2 --output "$archive_path" "$url"
+    assert_sha256 "$archive_path" "$(resource_value "$name" sha256)"
     assert_safe_archive "$archive_path"
     tar -xzf "$archive_path" -C "$extract_root"
     [ -f "$extract_root/$marker_name" ] || fail "$name archive did not contain the expected '$marker_name' file. Nothing was installed."

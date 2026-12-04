@@ -825,6 +825,10 @@ is to retain the existing behavior and document it, with no code change.
   administrator rights; macOS uses symlinks. Validate every entry with a real
   search before installing, append catalog sections after Stockfish, and
   treat a failed Lc0 step as a warning that leaves Stockfish usable.
+- Release archives are pinned by SHA-256 in the Linux, macOS and Windows
+  installers and verified before unpacking. Publish `SHA256SUMS` with every
+  release, and update the pinned values whenever an asset is added or
+  re-uploaded under an existing tag; never add a bypass for the check.
 - LC0 network weights are shared across architectures and operating systems.
   Install the complete archive only when the weights directory is missing.
   Do not inspect or repair individual networks. Refreshing weights requires

@@ -210,6 +210,12 @@ class NovagDisplay(DisplayMsg):
                     logger.info("NovagDisplay: PLAY_MODE %s — orienting Citrine (computer_white=%s)",
                                 mode, computer_white)
                     await self._citrine_board.set_computer_color(computer_white)
+                elif isinstance(message, Message.START_NEW_GAME):
+                    if message.newgame:
+                        await self._citrine_board.new_game()
+                    self._citrine_board.set_turn(message.game.turn)
+                elif isinstance(message, Message.TAKE_BACK):
+                    self._citrine_board.set_turn(message.game.turn)
             except Exception as exc:
                 logger.error("NovagDisplay: error processing message: %s", exc)
             finally:
@@ -264,6 +270,11 @@ class NovagBoard:
         # alternating USER_WHITE/USER_BLACK) can no longer trigger a spurious 'F'
         # board flip — which previously broke successive take-backs.
         self._orientation_locked = False
+
+        # True while the Citrine sits in a fresh game it was just reset to
+        # (connect, new_game() or its own NEW GAME button), so new_game()
+        # does not send a redundant N.
+        self._at_new_game = True
 
         self.board_version = "Novag Citrine"
 
@@ -399,8 +410,9 @@ class NovagBoard:
         Must be called when picochess starts a fresh game (not in response
         to the board's own NEW GAME button – that arrives as an event).
         """
-        if not self._connected:
+        if not self._connected or self._at_new_game:
             return
+        self._at_new_game = True
         self._turn       = chess.WHITE
         self._last_sent  = None
         self._computer_is_white = False   # N resets the board to computer=Black
@@ -434,6 +446,7 @@ class NovagBoard:
         await asyncio.sleep(0.15)
         await self._send(cmd)          # second send — Citrine needs it to light LEDs
         self._turn = not board.turn    # next to move is the opponent
+        self._at_new_game = False
 
     def set_turn(self, turn: chess.Color) -> None:
         """
@@ -553,6 +566,7 @@ class NovagBoard:
             self._turn = chess.WHITE
             self._computer_is_white = False
             self._orientation_locked = False
+            self._at_new_game = True
             await Observable.fire(Event.NEW_GAME(pos960=518))
             # Re-enable Referee mode — N resets it on the Citrine
             await asyncio.sleep(0.2)
@@ -626,6 +640,7 @@ class NovagBoard:
         # A real move has been played: freeze the board orientation for the rest
         # of the game so post-take-back PLAY_MODE messages cannot flip it.
         self._orientation_locked = True
+        self._at_new_game = False
 
         # Flip turn tracker
         self._turn = not self._turn

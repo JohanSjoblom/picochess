@@ -544,6 +544,21 @@ class TestPgnDisplay(unittest.TestCase):
         self.assertEqual(smtp_ssl.call_args.kwargs["timeout"], EMAIL_TIMEOUT_SECONDS)
         smtp_ssl.return_value.login.assert_called_once_with("u", "p")
 
+    def test_smtp_starttls_without_user_still_sends(self):
+        emailer = Emailer(email="user@example.com", mailgun_key=None)
+        emailer.set_smtp(sserver="smtp.example.com", sstarttls=True, sport=587)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "games.pgn")
+            with open(path, "w", encoding="utf-8") as pgn_file:
+                pgn_file.write("*")
+            with patch("pgn.SMTP") as smtp:
+                emailer.send("Game PGN", "*", path)
+
+        smtp.return_value.starttls.assert_called_once()
+        smtp.return_value.login.assert_not_called()
+        smtp.return_value.sendmail.assert_called_once()
+
     def test_game_end_save_ignores_stale_pending_move_after_mate(self):
         board = chess.Board()
         for move in ("f2f3", "e7e5", "g2g4", "d8h4"):

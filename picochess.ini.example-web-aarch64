@@ -101,6 +101,10 @@ engine-level = Elo@2200
 ## Your private key for the remote SSH server if using SSH key-based
 ## authentication. Server must already have your public key.
 #engine-remote-key = your_private_key
+## The host key of the remote-engine server is verified against ~/.ssh/known_hosts
+## of the user running picochess (connect once with ssh to add it), or against
+## this file. 'none' disables the check and allows a man-in-the-middle.
+#engine-remote-known-hosts = /home/pi/.ssh/known_hosts
 
 ## Optional Picochess peer used when Remote mode is selected on a physical eboard
 #remote-picochess-url = http://pico-remote:8080

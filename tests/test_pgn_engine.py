@@ -73,6 +73,26 @@ class TestPgnEngineGameRotation(unittest.TestCase):
         self.assertIn("PGN_GAME=File-Error", info)
         self.assertIn("PGN_White_ELO=?", info)
 
+    def assert_no_game_reported(self):
+        self.ready()
+        self.send("ucinewgame")
+        self.ready()
+        self.assertIn("PGN_GAME=File-Error", (self.cwd / "pgn_game_info.txt").read_text())
+
+    def test_empty_file_reports_file_error(self):
+        self.pgn.write_text("")
+        self.assert_no_game_reported()
+
+    def test_empty_file_in_random_sequence_reports_file_error(self):
+        self.send("setoption name game_sequence value random")
+        self.pgn.write_text("")
+        self.assert_no_game_reported()
+
+    def test_file_rewritten_empty_reports_file_error(self):
+        self.assertEqual(self.next_white(), "W3")
+        self.pgn.write_text("")
+        self.assert_no_game_reported()
+
 
 if __name__ == "__main__":
     unittest.main()

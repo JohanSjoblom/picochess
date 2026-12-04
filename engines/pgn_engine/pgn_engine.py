@@ -232,6 +232,8 @@ def newgame():
     event = ""
     white = ""
     black = ""
+    white_elo = "?"
+    black_elo = "?"
     orig_index = 0
 
     move_counter = 0

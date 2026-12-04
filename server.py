@@ -4392,6 +4392,7 @@ class WebDisplay(DisplayMsg):
                 except Exception:
                     logger.exception("WebDisplay: unhandled exception processing %s", message)
                 self.msg_queue.task_done()
-                await asyncio.sleep(0.05)  # balancing message queues
+                # balancing message queues; a backlog only yields, so bursts do not lag 50 ms per message
+                await asyncio.sleep(0.05 if self.msg_queue.empty() else 0)
         except asyncio.CancelledError:
             logger.debug("WebDisplay msg_queue cancelled")

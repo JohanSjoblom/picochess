@@ -287,6 +287,33 @@ class TestPgnDisplay(unittest.TestCase):
 
         self.assertEqual(pgn_text, "1. e4 ( 1. Nf3 d5 ) *")
 
+    def test_picotutor_evaluation_matches_absolute_ply_of_custom_fen_root(self):
+        board = chess.Board("4k3/8/8/8/8/8/4P3/4K3 b - - 0 20")
+        black_move = chess.Move.from_uci("e8d8")
+        white_move = chess.Move.from_uci("e2e4")
+        board.push(black_move)
+        board.push(white_move)
+        game = chess.pgn.Game.from_board(board)
+        # Tutor keys use board.ply() after the move: 39 at the root, 40 and 41 after the moves
+        eval_moves = {
+            (41, white_move, chess.BLACK): {
+                "nag": chess.pgn.NAG_MISTAKE,
+                "score": 0,
+                "variations": [{"moves": ["e2e3", "d8e8"], "score": 0, "mate": 0}],
+            }
+        }
+        self.testee.set_picotutor(FakePicoTutor(eval_moves))
+
+        self.testee.add_picotutor_evaluation(game)
+
+        evaluated_node = game.next().next()
+        self.assertEqual(evaluated_node.nags, {chess.pgn.NAG_MISTAKE})
+        self.assertEqual([v.move.uci() for v in game.next().variations], ["e2e4", "e2e3"])
+
+        other_game = chess.pgn.Game.from_board(board)
+        add_picotutor_variations_to_game(other_game, FakePicoTutor(eval_moves))
+        self.assertEqual([v.move.uci() for v in other_game.next().variations], ["e2e4", "e2e3"])
+
     def test_pgn_has_variations_detects_root_and_nested_side_lines(self):
         root_variation_game = chess.pgn.Game()
         root_variation_game.add_variation(chess.Move.from_uci("e2e4"))

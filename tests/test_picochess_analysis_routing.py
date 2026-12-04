@@ -1596,6 +1596,7 @@ class TestModeChangeUpdatesDgtMenuMode(unittest.IsolatedAsyncioTestCase):
             game=chess.Board(),
             play_mode=PlayMode.USER_WHITE,
             done_computer_fen=None,
+            get_move_check_board=lambda: self.controller.state.game,
             game_declared=False,
             newgame_happened=False,
             picotutor=None,
@@ -2844,6 +2845,7 @@ class TestPonderHitContinuationClockEvents(unittest.IsolatedAsyncioTestCase):
         self.controller.state = SimpleNamespace(
             game=self.board,
             get_fen=self.board.fen,
+            get_move_check_board=lambda: self.board,
             best_sent_depth=SimpleNamespace(set_best=Mock()),
             pb_move=chess.Move.null(),
         )

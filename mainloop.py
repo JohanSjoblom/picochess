@@ -2021,7 +2021,7 @@ class MainLoop:
             logger.debug("molli fischer_inc in switch_online [%s]", fischer_inc)
 
             ModeInfo.set_online_mode(mode=True)
-            ModeInfo.set_online_self.own_user(name=own_user)
+            ModeInfo.set_online_own_user(name=own_user)
             ModeInfo.set_online_opponent(name=opp_user)
 
             if len(own_color) > 1:
@@ -5589,8 +5589,8 @@ class MainLoop:
                 (
                     self.login,
                     own_color,
-                    self.self.own_user,
-                    self.self.opp_user,
+                    self.own_user,
+                    self.opp_user,
                     self.game_time,
                     self.fischer_inc,
                 ) = read_online_user_info()

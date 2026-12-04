@@ -446,6 +446,19 @@ class PicochessState:
         elif self.variant == "antichess" and self._antichess_board is not None:
             self._antichess_board.reset()
 
+    def sync_variant_board(self) -> None:
+        """Rebuild the active variant board from the game root and move stack.
+
+        Call this after replacing ``self.game`` so the variant board describes
+        the same position and history.
+        """
+        variant_board = self.get_variant_board()
+        if variant_board is None:
+            return
+        variant_board.set_fen(self.game.root().fen())
+        for move in self.game.move_stack:
+            variant_board.push(move)
+
     def get_move_check_board(self):
         """Return the board to use for move legality checks.
 

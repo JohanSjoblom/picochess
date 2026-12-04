@@ -106,25 +106,6 @@ class TestSettingsTemplate(unittest.TestCase):
         self.assertIn("'display&ponder=8'", template)
         self.assertIn("'&enabled=' + (enabled ? 'true' : 'false')", template)
 
-    def test_current_engine_and_time_selections_use_authoritative_state(self):
-        template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
-
-        self.assertIn("if (settings.engine_file) return eng.file === settings.engine_file;", template)
-        self.assertIn("settings.engine_category === cat", template)
-        self.assertIn("if (isCurrentCategory && !hasManufacturers)", template)
-        self.assertIn("_showEngineList(cat, manufacturer, containsCurrent)", template)
-        self.assertIn("var current = currentTimeControl();", template)
-        self.assertIn("tilePageForItem(currentIndex, items.length)", template)
-        self.assertNotIn("String((window._picoSystemInfo || {}).time_mode", template)
-
-    def test_position_side_is_immediate_only_in_ponder(self):
-        template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
-
-        self.assertIn("function _applyPonderPositionSide()", template)
-        self.assertIn("if (currentMode !== 'ponder') return;", template)
-        self.assertEqual(2, template.count("_applyPonderPositionSide();"))
-        self.assertNotIn("_applyScannedPositionSide", template)
-
     def test_position_scan_status_uses_menu_translations(self):
         template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
 

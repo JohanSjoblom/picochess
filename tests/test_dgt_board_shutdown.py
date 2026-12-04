@@ -332,6 +332,17 @@ class TestDgtBoardShutdown(unittest.IsolatedAsyncioTestCase):
         serial.close.assert_called_once_with()
         self.assertEqual(1, fire.await_count)
 
+    async def test_xl_text_sends_one_byte_per_display_position(self):
+        board = DgtBoard("/dev/test", False, False, False, asyncio.get_running_loop())
+        board.serial = Mock()
+
+        self.assertTrue(board.set_text_xl("P.Ende", 0))
+
+        sent = board.serial.write.call_args.args[0]
+        self.assertEqual(13, len(sent))
+        # display order is text[2], text[1], text[0], text[5], text[4], text[3]
+        self.assertEqual(bytearray([0x7B, 0x00, 0x73, 0x7B, 0x5E, 0x54]), sent[4:10])
+
     async def test_serial_port_has_bounded_write(self):
         board = DgtBoard("/dev/test", False, False, False, asyncio.get_running_loop())
         with patch("dgt.board.Serial") as serial_class:

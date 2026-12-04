@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 import chess
 
 from dgt.api import Message
-from eboard.osa.board import OsaBoard, OsaDisplay
+from eboard.osa.board import OsaBoard, OsaDisplay, _osa_to_move
 from utilities import msgdisplay_devices
 
 
@@ -156,6 +156,14 @@ class TestOsaReconnect(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(fire.await_args.args[0].move, move)
         states = [m.connected for (m,), _ in show.await_args_list if isinstance(m, Message.EBOARD_CONNECTION)]
         self.assertEqual(states, [False, True])
+
+
+class TestOsaMoveParsing(unittest.TestCase):
+    def test_promotion_piece_with_or_without_separator(self):
+        for line in ("e7-e8/Q", "e7-e8=Q", "e7-e8Q", "d7xe8N  00:31"):
+            with self.subTest(line=line):
+                move = _osa_to_move(line, chess.WHITE)
+                self.assertEqual(move.promotion, chess.KNIGHT if "N" in line else chess.QUEEN)
 
 
 if __name__ == "__main__":

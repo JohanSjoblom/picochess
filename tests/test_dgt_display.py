@@ -458,6 +458,22 @@ class TestDgtDisplay(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mate_text, display._combine_depth_and_score_and_hint().medium_text)
 
     @patch("dgt.display.Rev2Info.get_web_only", return_value=True)
+    async def test_web_only_analysis_hint_uses_the_variant_board(self, _web_only):
+        # A 3check FEN carries a "+3+3" field that a standard chess.Board cannot parse.
+        display = self.create_display()
+        display._current_variant = "3check"
+        display.hint_move = chess.Move.from_uci("g1f3")
+        display.hint_fen = chess.variant.ThreeCheckBoard().fen()
+        display.depth = 6
+        display.score = display.dgttranslate.text("N10_score", 42)
+
+        self.assertIn("Nf3", display._combine_depth_and_score_and_hint().web_text)
+
+        # A hint that does not fit the board shows no move instead of raising every second.
+        display.hint_move = chess.Move.from_uci("e3e4")
+        self.assertIn(" - ", display._combine_depth_and_score_and_hint().web_text)
+
+    @patch("dgt.display.Rev2Info.get_web_only", return_value=True)
     @patch("dgt.display.DispatchDgt.fire", new_callable=AsyncMock)
     async def test_web_only_analysis_rotates_the_standalone_clock_to_the_pv(self, dispatch_fire, _web_only):
         display = self.create_display()

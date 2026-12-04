@@ -1891,7 +1891,7 @@ class ChannelHandler(ServerRequestHandler):
         elif action == "bt_fix":
             try:
                 subprocess.Popen(
-                    ["sudo", "-n", "/opt/picochess/Fix_bluetooth.sh"],
+                    ["sudo", "-n", "/usr/local/libexec/picochess/Fix_bluetooth.sh"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
@@ -2966,10 +2966,10 @@ class SettingsActionHandler(ServerRequestHandler):
             cmd = ["sudo", "-n", "/opt/picochess/pair-phone"]
             timeout = 50
         elif action == "bt-fix":
-            cmd = ["sudo", "-n", "/opt/picochess/Fix_bluetooth.sh"]
+            cmd = ["sudo", "-n", "/usr/local/libexec/picochess/Fix_bluetooth.sh"]
             timeout = 60
         else:  # bt-reconnect
-            cmd = ["sudo", "-n", "/opt/picochess/reconnect-dgt-bt.sh"]
+            cmd = ["sudo", "-n", "/usr/local/libexec/picochess/reconnect-dgt-bt.sh"]
             timeout = 30
         loop = asyncio.get_event_loop()
         try:

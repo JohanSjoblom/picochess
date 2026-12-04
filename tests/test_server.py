@@ -1818,6 +1818,7 @@ class TestServerChannelAuth(unittest.TestCase):
         for action in (
             "new_engine",
             "set_engine_favorite",
+            "engine_menu_sort",
             "new_engine_book",
             "new_time",
             "set_mode",

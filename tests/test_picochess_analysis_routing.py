@@ -2619,6 +2619,45 @@ class TestOnlineTimeControl(unittest.IsolatedAsyncioTestCase):
 
         self.assertLess(set_tctrl_await.lineno, reset_call.lineno)
 
+    async def test_switch_online_publishes_online_user_names(self):
+        controller = object.__new__(mainloop.MainLoop)
+        controller.online_mode = Mock(return_value=True)
+        controller.state = SimpleNamespace(
+            set_online_tctrl=AsyncMock(),
+            time_control=Mock(),
+            game=chess.Board(),
+            play_mode=mainloop.PlayMode.USER_WHITE,
+            engine_file="",
+        )
+        user_info = ("ok", "w", "me", "them", 5, 3)
+        mode_info = mainloop.ModeInfo
+        saved = {
+            name: getattr(mode_info, name)
+            for name in ("online_mode", "online_own_user", "online_opponent", "pgn_mode", "emulation_mode")
+        }
+
+        with patch.multiple(mode_info, **saved), patch.object(
+            mainloop, "read_online_user_info", return_value=user_info
+        ):
+            await controller.switch_online()
+            own_user, opponent = mode_info.get_online_own_user(), mode_info.get_online_opponent()
+
+        self.assertEqual("me", own_user)
+        self.assertEqual("them", opponent)
+
+    def test_mainloop_has_no_self_self_attribute_access(self):
+        source = ast.parse(Path(mainloop.__file__).read_text(encoding="utf-8"))
+        damaged = [
+            node.lineno
+            for node in ast.walk(source)
+            if isinstance(node, ast.Attribute)
+            and node.attr == "self"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "self"
+        ]
+
+        self.assertEqual([], damaged)
+
 
 class TestAlternativeMovePendingState(unittest.TestCase):
     def setUp(self):

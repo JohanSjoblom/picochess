@@ -542,6 +542,24 @@ class TestPicotutor(unittest.TestCase):
         self.assertEqual(2, mate)
         self.assertGreater(score, 0)
 
+    def test_get_next_pgn_move_matches_the_pgn_root(self):
+        tutor = PicoTutor.__new__(PicoTutor)
+        fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
+        game = chess.pgn.Game.from_board(chess.Board(fen))
+        game.add_main_variation(chess.Move.from_uci("e2e4")).add_main_variation(chess.Move.from_uci("e8d7"))
+        tutor.pgn_game = game
+
+        self.assertEqual(chess.Move.from_uci("e2e4"), tutor.get_next_pgn_move(chess.Board(fen)))
+        # the standard start is not the root of this PGN, so it has no next move
+        self.assertIsNone(tutor.get_next_pgn_move(chess.Board()))
+        after_first = chess.Board(fen)
+        after_first.push_uci("e2e4")
+        self.assertEqual(chess.Move.from_uci("e8d7"), tutor.get_next_pgn_move(after_first))
+
+        tutor.pgn_game = chess.pgn.Game()
+        tutor.pgn_game.add_main_variation(chess.Move.from_uci("d2d4"))
+        self.assertEqual(chess.Move.from_uci("d2d4"), tutor.get_next_pgn_move(chess.Board()))
+
 
 class TestPicotutorAnalysisControl(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

@@ -2257,6 +2257,46 @@ class TestBestMoveModeTransitionRace(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.move, self.board.peek())
         self.assertIsNone(self.controller.state.done_computer_fen)
 
+    async def test_noeboard_engine_move_game_end_updates_elo_with_result(self):
+        self.controller.board_type = mainloop.dgt.util.EBoard.NOEBOARD
+        self.controller.update_elo = AsyncMock()
+        self.controller._show_game_end = AsyncMock()
+        self.controller.state.check_game_state.return_value = Message.GAME_ENDS(
+            tc_init=None,
+            result=mainloop.GameResult.MATE,
+            play_mode=mainloop.PlayMode.USER_WHITE,
+            game=self.board,
+            mode=Mode.NORMAL,
+        )
+
+        with patch.object(mainloop.asyncio, "sleep", AsyncMock()):
+            await self.controller.process_main_events(self.best_move_event())
+
+        self.controller.update_elo.assert_awaited_once_with(mainloop.GameResult.MATE)
+
+    async def test_direct_alternative_move_game_end_updates_elo_with_result(self):
+        alternative = self.board.copy()
+        alternative.push_uci("e7e5")
+        self.controller.update_elo = AsyncMock()
+        self.controller._show_game_end = AsyncMock()
+        self.controller.state.play_mode = mainloop.PlayMode.USER_WHITE
+        self.controller.state.done_computer_fen = self.expected.board_fen()
+        self.controller.state.done_move = self.move
+        self.controller.state.takeback_active = False
+        self.controller.state.dgtmenu.get_game_altmove = Mock(return_value=True)
+        self.controller.state.check_game_state.return_value = Message.GAME_ENDS(
+            tc_init=None,
+            result=mainloop.GameResult.MATE,
+            play_mode=mainloop.PlayMode.USER_WHITE,
+            game=self.board,
+            mode=Mode.NORMAL,
+        )
+
+        with patch.object(mainloop.asyncio, "sleep", AsyncMock()):
+            await self.controller.process_fen(alternative.board_fen(), self.controller.state)
+
+        self.controller.update_elo.assert_awaited_once_with(mainloop.GameResult.MATE)
+
     def test_no_await_between_final_best_move_validation_and_claim(self):
         source = Path(mainloop.__file__).read_text(encoding="utf-8")
         tree = ast.parse(source)

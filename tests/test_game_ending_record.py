@@ -41,6 +41,16 @@ class TestGameEndingFromResult(unittest.TestCase):
         self.assertEqual("0-1", game_ending_from_result(GameResult.MATE, white_to_move))
         self.assertEqual("1-0", game_ending_from_result(GameResult.OUT_OF_TIME, black_to_move))
 
+    def test_automatic_draws_are_recorded_as_draws(self):
+        for result in (
+            GameResult.STALEMATE,
+            GameResult.INSUFFICIENT_MATERIAL,
+            GameResult.SEVENTYFIVE_MOVES,
+            GameResult.FIVEFOLD_REPETITION,
+        ):
+            with self.subTest(result=result):
+                self.assertEqual("1/2-1/2", game_ending_from_result(result, chess.Board()))
+
     def test_abort_leaves_the_ending_unchanged(self):
         self.assertIsNone(game_ending_from_result(GameResult.ABORT, chess.Board()))
 

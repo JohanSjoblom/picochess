@@ -775,6 +775,11 @@ if [ -n "$INSTALL_USER_ID" ]; then
         -e "s|^Group=.*|Group=$INSTALL_USER|" \
         /etc/systemd/system/picochess.service
 fi
+if [ "$(uname -m)" = "aarch64" ]; then
+    # DGTPi clock access (etc/dgtpicom.so) needs raw I/O on every Pi image
+    sed -i "s|^AmbientCapabilities=.*|AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_SYS_RAWIO CAP_DAC_OVERRIDE|" \
+        /etc/systemd/system/picochess.service
+fi
 ln -sf "$REPO_DIR/gamesdb/$(uname -m)/tcscid" "$REPO_DIR/gamesdb/tcscid"
 cp etc/gamesdb.service /etc/systemd/system/
 cp etc/picochess-update.service /etc/systemd/system/
@@ -812,51 +817,21 @@ BLUEPY_HELPER="$REPO_DIR/venv/lib/$PYVER/site-packages/bluepy/bluepy-helper"
 echo "Debug: Bluepy helper path: $BLUEPY_HELPER"
 ARCH=$(uname -m)
 echo "Debug: Detected arch: $ARCH"
-if [ "$ARCH" = "aarch64" ]; then
-    # apply capabilities if the helper exists
-    if [ -f "$BLUEPY_HELPER" ]; then
-        setcap 'cap_net_raw,cap_net_admin+eip' "$BLUEPY_HELPER" || \
-            echo "Warning: setcap failed for $BLUEPY_HELPER" >&2
-    else
-        echo "Warning: $BLUEPY_HELPER not found, skipping setcap" >&2
+# Port 80 and DGTPi rights now come from AmbientCapabilities in picochess.service.
+# Remove the file capabilities older installers put on the shared interpreter,
+# which gave them to every local user's python3.
+drop_python_caps() {
+    if [ -n "$1" ] && [ -x "$1" ] && [ -n "$(getcap "$1" 2>/dev/null)" ]; then
+        setcap -r "$1" || echo "Warning: could not remove capabilities from $1" >&2
     fi
-    # apply capabilities to venv python, continue even if it fails
-    if [ -x "$VENV_PYTHON" ]; then
-        setcap 'cap_sys_boot,cap_net_bind_service,cap_sys_rawio,cap_dac_override+eip' "$VENV_PYTHON" || \
-            echo "Warning: setcap failed for $VENV_PYTHON" >&2
-    else
-        echo "Warning: venv python $VENV_PYTHON not found or not executable" >&2
-    fi
-elif [ "$ARCH" = "x86_64" ]; then
-    # minimal capabilities for non-DGTPi installs (port 80)
-    # apply capabilities if the helper exists
-    if [ -f "$BLUEPY_HELPER" ]; then
-        setcap 'cap_net_raw,cap_net_admin+eip' "$BLUEPY_HELPER" || \
-            echo "Warning: setcap failed for $BLUEPY_HELPER" >&2
-    else
-        echo "Warning: $BLUEPY_HELPER not found, skipping setcap" >&2
-    fi
-    if [ -x "$VENV_PYTHON" ]; then
-        setcap 'cap_sys_boot,cap_net_bind_service,cap_sys_rawio,cap_dac_override-eip' "$VENV_PYTHON" || \
-            echo "Warning: setcap failed for $VENV_PYTHON" >&2
-    else
-        echo "Warning: venv python $VENV_PYTHON not found or not executable" >&2
-    fi
-    SYS_PYTHON=$(readlink -f "$(command -v python3 2>/dev/null)")
-    if [ -n "$SYS_PYTHON" ] && [ -x "$SYS_PYTHON" ]; then
-        setcap 'cap_net_bind_service=+ep' "$SYS_PYTHON" || \
-            echo "Warning: setcap failed for $SYS_PYTHON" >&2
-    else
-        echo "Warning: system python3 not found or not executable" >&2
-    fi
+}
+drop_python_caps "$VENV_PYTHON"
+drop_python_caps "$(readlink -f "$(command -v python3 2>/dev/null)" 2>/dev/null)"
+if [ -f "$BLUEPY_HELPER" ]; then
+    setcap 'cap_net_raw,cap_net_admin+eip' "$BLUEPY_HELPER" || \
+        echo "Warning: setcap failed for $BLUEPY_HELPER" >&2
 else
-    echo "Warning: Unsupported arch '$ARCH', applying minimal net_bind_service only" >&2
-    if [ -x "$VENV_PYTHON" ]; then
-        setcap 'cap_net_bind_service=+ep' "$VENV_PYTHON" || \
-            echo "Warning: setcap failed for $VENV_PYTHON" >&2
-    else
-        echo "Warning: venv python $VENV_PYTHON not found or not executable" >&2
-    fi
+    echo "Warning: $BLUEPY_HELPER not found, skipping setcap" >&2
 fi
 echo " ------- setcap end ------- "
 

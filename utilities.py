@@ -571,7 +571,7 @@ def reboot(dgtpi: bool, dev: str):
 
 def _get_internal_ip() -> Optional[str]:
     try:
-        iproute = subprocess.run(["ip", "-j", "route", "get", "8.8.8.8"], capture_output=True)
+        iproute = subprocess.run(["ip", "-j", "route", "get", "8.8.8.8"], capture_output=True, timeout=5)
         routes = json.loads(iproute.stdout)
         if routes:
             gateway = routes[0]["gateway"]

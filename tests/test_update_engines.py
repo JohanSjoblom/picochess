@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -41,16 +42,24 @@ class TestUpdateEngines(unittest.TestCase):
             "curl": 'name=${4##*/}\nprintf "%s\\n" "$name" >> "$DOWNLOAD_LOG"\n'
                     '[ "$name" != "$FAIL_DOWNLOAD" ] || exit 22\n'
                     'cp "$FIXTURE_ASSETS/$name" "$3"\n',
+            # Fixture archives differ from the real release assets, so report the hash
+            # install-engines.sh pins for the asset; the checksum test is in test_installer_packages.
+            "sha256sum": 'name=${1##*/}\n'
+                         'printf "%s  %s\\n" "$(grep " $name$" "$PINNED_HASHES" | cut -d" " -f1)" "$1"\n',
         }.items():
             target = self.fake_bin / name
             target.write_text("#!/bin/sh\n" + body)
             target.chmod(0o755)
         shutil.copy2(REPO / "install-engines.sh", self.repo)
+        pinned = re.findall(r'releases/download/v[\d.]+/([^"/]+)"\n\s*[A-Z0-9_]+_SHA256="([0-9a-f]{64})"',
+                            (REPO / "install-engines.sh").read_text(encoding="utf-8"))
+        (self.root / "pinned-hashes").write_text("".join(f"{digest} {name}\n" for name, digest in pinned))
         self.env = {
             **os.environ, "PATH": f"{self.fake_bin}:{os.environ['PATH']}",
             "HOME": str(self.root), "USER": "installer-test", "SUDO_USER": "installer-test",
             "FIXTURE_ASSETS": str(self.assets), "DOWNLOAD_LOG": str(self.root / "downloads"),
             "TEST_ARCH": "x86_64", "FAIL_DOWNLOAD": "", "FAIL_MAME": "",
+            "PINNED_HASHES": str(self.root / "pinned-hashes"),
         }
         self.backup = self.engines / ".update-backups" / "first"
         self.backup.mkdir(parents=True)

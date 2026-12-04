@@ -9,6 +9,7 @@
 #
 ############################################################################
 
+import os
 import sys
 import time
 from typing import Any
@@ -64,6 +65,7 @@ move_list: list[str] = []
 game_list: list[Any] = []
 orig_game_list: list[Any] = []
 pgn_file: Any = ""
+loaded_pgn_key: Any = None
 pgn_game = None
 board = None
 input_board = None
@@ -594,9 +596,16 @@ while True:
             print2("# max_guess: %s" % max_guess)
 
         elif line == "isready":
-            j = 0
-            # load pgn file
-            if p_pgn_game_file:
+            # load pgn file, but only when it changed: Picochess sends isready before every ucinewgame
+            try:
+                pgn_stat = os.stat(p_pgn_game_file)
+                pgn_key: Any = (p_pgn_game_file, pgn_stat.st_mtime_ns, pgn_stat.st_size)
+            except OSError:
+                pgn_key = None
+            if p_pgn_game_file and (pgn_key is None or pgn_key != loaded_pgn_key):
+                j = 0
+                game_list = []
+                loaded_pgn_key = None
                 l_continue = True
                 try:
                     pgn_file = open(p_pgn_game_file)
@@ -605,13 +614,15 @@ while True:
                     print2("# Error: opening file %s" % p_pgn_game_file)
 
                 if l_continue:
-                    while True:
-                        game = chess.pgn.read_game(pgn_file)
-                        if game is None:
-                            break
-                        j = j + 1
-                        max_games = j
-                        game_list.append(game)
+                    with pgn_file:
+                        while True:
+                            game = chess.pgn.read_game(pgn_file)
+                            if game is None:
+                                break
+                            j = j + 1
+                            max_games = j
+                            game_list.append(game)
+                    loaded_pgn_key = pgn_key
 
                 orig_game_list = game_list.copy()
                 if max_games > 0:

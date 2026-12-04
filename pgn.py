@@ -29,7 +29,7 @@ from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.text import MIMEText
 from typing import Optional
-from smtplib import SMTP
+from smtplib import SMTP, SMTP_SSL
 from ssl import create_default_context
 
 import requests
@@ -450,7 +450,13 @@ class Emailer(object):
             msg.add_header("Content-Disposition", "attachment", filename=os.path.basename(path))
             outer.attach(msg)
 
-            if self.smtp_starttls:
+            if self.smtp_encryption:
+                # implicit SSL on the standard port 465, as documented for smtp-encryption
+                logger.debug("SMTP Mail delivery: trying to connect to " + self.smtp_server + " via SSL")
+                conn = SMTP_SSL(self.smtp_server, context=create_default_context(), timeout=EMAIL_TIMEOUT_SECONDS)
+                conn.set_debuglevel(False)  # no debug info from smtp lib
+
+            elif self.smtp_starttls:
 
                 # handle starttls smtp server connections
                 logger.debug(

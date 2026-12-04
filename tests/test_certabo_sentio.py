@@ -142,7 +142,7 @@ class TestSentio(unittest.TestCase):
         sentio.occupied_squares(self._fen_to_occupied("4k3/8/8/8/8/8/8/4K3"))  # a7 up
         sentio.occupied_squares(self._fen_to_occupied("Q3k3/8/8/8/8/8/8/4K3"))  # a8 down
         MockedParserCallback.board_update.assert_has_calls([call("4k3/P7/8/8/8/8/8/4K3")])
-        MockedParserCallback.request_promotion_dialog([call(chess.Move(chess.A7, chess.A8, promotion=chess.QUEEN))])
+        MockedParserCallback.request_promotion_dialog.assert_called_once_with("a7a8q")
 
     def test_promotion_request_with_capture(self, MockedParserCallback, MockedLedControl):
         sentio = Sentio(MockedParserCallback, MockedLedControl)
@@ -153,7 +153,7 @@ class TestSentio(unittest.TestCase):
         sentio.occupied_squares(self._fen_to_occupied("4k3/8/8/8/8/8/8/4K3"))  # a7 up
         sentio.occupied_squares(self._fen_to_occupied("1Q2k3/8/8/8/8/8/8/4K3"))  # b8 down
         MockedParserCallback.board_update.assert_has_calls([call("1n2k3/P7/8/8/8/8/8/4K3")])
-        MockedParserCallback.request_promotion_dialog([call(chess.Move(chess.A7, chess.B8, promotion=chess.QUEEN))])
+        MockedParserCallback.request_promotion_dialog.assert_called_once_with("a7b8q")
 
     def test_finish_promotion_move(self, MockedParserCallback, MockedLedControl):
         sentio = Sentio(MockedParserCallback, MockedLedControl)

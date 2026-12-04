@@ -2979,7 +2979,7 @@ class MainLoop:
                     analysed_fen = getattr(play_result, "analysed_fen", "")
                 else:
                     # tutor not replacing engine analysis, so try normal engine analysis
-                    info_result = await self._require_engine().get_analysis(self.state.game)
+                    info_result = await self._require_engine().get_analysis(move_check_board)
                     info_list = info_result.get("info")
                     analysed_fen = str(info_result.get("fen") or "")
                 if info_list:
@@ -4045,13 +4045,15 @@ class MainLoop:
             )
         elif source_action == AnalysisSourceAction.ENGINE_NON_PLAYING:
             # we need to analyse both sides without tutor - use engine analyser
-            result = await engine.get_analysis(self.state.game)
+            # read with the board the analyser was started on (variant FEN differs)
+            analysis_board = self.state.get_move_check_board()
+            result = await engine.get_analysis(analysis_board)
             info_list = result.get("info")
             info_list_source = "engine"
             analysed_fen = result.get("fen", "")
             web_engine_snapshot = WebAnalysisSnapshot(info_list, analysed_fen)
             info_list = depth_gated_analysis_info(
-                self.state.best_sent_depth, info_list, analysed_fen, self.state.game
+                self.state.best_sent_depth, info_list, analysed_fen, analysis_board
             )
             await self._start_or_stop_analysis_as_needed()
         else:
@@ -4080,7 +4082,7 @@ class MainLoop:
                 analysed_fen = result.get("fen", "")
                 web_engine_snapshot = WebAnalysisSnapshot(info_list, analysed_fen)
                 info_list = depth_gated_analysis_info(
-                    self.state.best_sent_depth, info_list, analysed_fen, self.state.game
+                    self.state.best_sent_depth, info_list, analysed_fen, analysis_board
                 )
             await self._start_or_stop_analysis_as_needed()
         if web_engine_snapshot and web_engine_snapshot.info:
@@ -4154,7 +4156,9 @@ class MainLoop:
             cache_ponder = move
             if ponder_move is not None:
                 cache_ponder = ponder_move
-            self.state.best_sent_depth.set_best(info, analysed_fen, self.state.game, cache_ponder)
+            self.state.best_sent_depth.set_best(
+                info, analysed_fen, self.state.get_move_check_board(), cache_ponder
+            )
             # send depth before score as score is assembling depth in receiver end
             events.append(Event.NEW_DEPTH(depth=depth, fen=analysed_fen))
         if send_pv:

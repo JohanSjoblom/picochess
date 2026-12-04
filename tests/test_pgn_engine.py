@@ -43,8 +43,8 @@ class TestPgnEngineGameRotation(unittest.TestCase):
 
     def ready(self):
         self.send("isready")
-        while self.proc.stdout.readline().strip() != "readyok":
-            pass
+        while (line := self.proc.stdout.readline()).strip() != "readyok":
+            self.assertTrue(line, "engine exited before readyok")
 
     def next_white(self):
         # Picochess pings isready before every ucinewgame to the PGN Replay engine.
@@ -63,6 +63,15 @@ class TestPgnEngineGameRotation(unittest.TestCase):
         self.assertEqual(self.next_white(), "W3")
         self.pgn.write_text(pgn_games("N1", "N2"))
         self.assertEqual(self.next_white(), "N2")
+
+    def test_missing_file_reports_file_error(self):
+        self.pgn.unlink()
+        self.ready()
+        self.send("ucinewgame")
+        self.ready()
+        info = (self.cwd / "pgn_game_info.txt").read_text()
+        self.assertIn("PGN_GAME=File-Error", info)
+        self.assertIn("PGN_White_ELO=?", info)
 
 
 if __name__ == "__main__":

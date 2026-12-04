@@ -31,6 +31,7 @@ from uci.engine import (
     PlayingContinuousAnalysis,
     UciEngine,
     UciShell,
+    safe_eval_elo,
 )
 from uci.rating import Rating, Result
 
@@ -401,6 +402,18 @@ class TestEngine(unittest.IsolatedAsyncioTestCase):
                 Rating(850.5, 123.0),
             )
         self.assertEqual(-1, eng.engine_rating)  # rejected, not evaluated
+
+    def test_safe_eval_elo_rejects_non_whitelisted_calls_and_attributes(self):
+        # each payload must be stopped by the Call/Attribute check itself, not by an earlier node type
+        for expr, reason in (
+            ('__import__("os")', "unsupported function call"),
+            ('exec("1")', "unsupported function call"),
+            ("max(800, x.y(1))", "unsupported function call"),
+            ("max.__class__", "unsupported expression node: Attribute"),
+        ):
+            with self.subTest(expr=expr):
+                with self.assertRaisesRegex(ValueError, reason):
+                    safe_eval_elo(expr)
 
     async def test_eval_syntax_error(self):
         eng = UciEngine("some_engine", UciShell(), "", self.loop)

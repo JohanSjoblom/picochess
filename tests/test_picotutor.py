@@ -515,6 +515,33 @@ class TestPicotutor(unittest.TestCase):
         self.assertEqual([variation["moves"][0] for variation in variations], ["g1f3", "e2e4", "d2d4"])
         self.assertEqual(len(variations), 3)
 
+    def test_get_pos_analysis_reports_score_and_mate_for_side_to_move(self):
+        tutor = PicoTutor.__new__(PicoTutor)
+        tutor.board = chess.Board()
+        tutor.board.push_uci("e2e4")  # Black, the user, is to move
+        tutor.analysis_enabled = True
+        tutor.coach_on = True
+        tutor.watcher_on = False
+        tutor.eval_legal_moves = AsyncMock()
+        tutor.alt_best_moves = {chess.WHITE: [], chess.BLACK: []}
+        best_move = chess.Move.from_uci("e7e5")
+        # the snapshot before the user move is stored under the opposite colour
+        tutor.best_info = {
+            chess.WHITE: [{"pv": [best_move], "score": chess.engine.PovScore(chess.engine.Cp(-400), chess.WHITE)}],
+            chess.BLACK: [],
+        }
+
+        _move, score, mate, _alt = asyncio.run(tutor.get_pos_analysis())
+        self.assertEqual(4.0, score)
+        self.assertEqual(0, mate)
+
+        tutor.best_info[chess.WHITE] = [
+            {"pv": [best_move], "score": chess.engine.PovScore(chess.engine.Mate(-2), chess.WHITE)}
+        ]
+        _move, score, mate, _alt = asyncio.run(tutor.get_pos_analysis())
+        self.assertEqual(2, mate)
+        self.assertGreater(score, 0)
+
 
 class TestPicotutorAnalysisControl(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

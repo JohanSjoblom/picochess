@@ -181,18 +181,23 @@ def add_picotutor_variations_to_node(node: chess.pgn.GameNode, value: dict):
             variation_node = variation_node.add_variation(move)
 
 
+def mainline_node_at_ply(game: chess.pgn.Game, ply: int) -> Optional[chess.pgn.ChildNode]:
+    """Return the mainline node reached at absolute board ply, honouring a custom FEN root."""
+    # Tutor keys use board.ply(), which counts from the FEN move counters, not from the PGN root
+    index = ply - game.board().ply() - 1
+    nodes = list(game.mainline())
+    return nodes[index] if 0 <= index < len(nodes) else None
+
+
 def add_picotutor_variations_to_game(game: chess.pgn.Game, picotutor: PicoTutor | None):
     """Add stored tutor PV alternatives to a PGN game tree."""
     if not picotutor:
         return
     eval_moves = picotutor.get_eval_moves()
-    nodes = list(game.mainline())
     for (halfmove_nr, user_move, turn), value in eval_moves.items():
-        if halfmove_nr <= 0:
+        node = mainline_node_at_ply(game, halfmove_nr)
+        if node is None:
             continue
-        if halfmove_nr - 1 >= len(nodes):
-            continue
-        node = nodes[halfmove_nr - 1]
         pgn_move = node.move
         if pgn_move == user_move and node.turn() == turn:
             add_picotutor_variations_to_node(node, value)
@@ -756,12 +761,8 @@ class PgnDisplay(DisplayMsg):
         return pgn_game
 
     def get_node_at_halfmove_nr(self, game: chess.pgn.Game, halfmove_nr: int) -> Optional[chess.pgn.ChildNode]:
-        """get the node halfmove_nr (ply) in the game tree - 0 is like 1. e4"""
-        nodes = list(game.mainline())
-        if halfmove_nr - 1 < len(nodes):
-            return nodes[halfmove_nr - 1]  # first halfmove index zero
-        else:
-            return None
+        """get the node reached at absolute ply halfmove_nr - 1 is like 1. e4 from the start position"""
+        return mainline_node_at_ply(game, halfmove_nr)
 
     def add_picotutor_evaluation(self, game: chess.pgn.Game):
         """add picotutor evaluations to the game"""

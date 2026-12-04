@@ -117,7 +117,8 @@ class Protocol(ParserCallback):
                 address = tr.search_board("iChessOne", btle)
                 if address is not None:
                     logger.debug(f"Found board at address {address}")
-                    self.config = {"address": address}
+                    # keep a user-set btle_iface
+                    self.config = {**(self.config or {}), "address": address}
                     self.trans = tr
                     self.write_configuration()
             else:
@@ -135,7 +136,7 @@ class Protocol(ParserCallback):
         else:
             self.trans.quit()
             logger.error(f"Connection to iChessOne at {address} FAILED.")
-            self.config = {}
+            self.config.pop("address", None)
             self.write_configuration()
             self.error_condition = True
 

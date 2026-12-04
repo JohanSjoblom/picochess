@@ -2529,6 +2529,16 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.controller.state.error_fen)
         self.controller.state.start_clock.assert_awaited_once_with()
 
+    async def test_coach_without_tutor_analysis_releases_position_mode_and_restarts_clock(self):
+        self.controller.state.picotutor.get_pos_analysis.return_value = None
+
+        await self.controller.call_pico_coach()
+
+        self.assertFalse(self.controller.state.position_mode)
+        self.assertFalse(self.controller.state.coach_triggered)
+        self.assertIsNone(self.controller.state.error_fen)
+        self.controller.state.start_clock.assert_awaited_once_with()
+
     async def test_coach_does_not_claim_position_mode_during_engine_turn(self):
         self.controller.state.game.turn = chess.BLACK
 

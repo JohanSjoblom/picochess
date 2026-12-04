@@ -352,3 +352,20 @@ for command in sys.stdin:
                 self.assertIs(connection.create_subprocess.call_args.args[0], expected)
                 protocol.initialize.assert_awaited_once_with()
                 await asyncio.sleep(0)
+
+    async def test_remote_start_bounds_connect_and_uci_handshake(self):
+        engine = UciEngine("test_engine", UciShell(), "", asyncio.get_running_loop())
+        engine.remote_host = "test-host"
+        engine.is_remote = True
+        protocol = Mock()
+        protocol.initialize = AsyncMock(side_effect=asyncio.Event().wait)  # never sends uciok
+        connection = Mock()
+        connection.create_subprocess = AsyncMock(return_value=(Mock(), protocol))
+        connection.wait_closed = AsyncMock()
+        connect = AsyncMock(return_value=connection)
+        with patch("uci.engine.asyncssh.connect", new=connect), patch("uci.engine.REMOTE_ENGINE_INIT_TIMEOUT", 0.01):
+            await asyncio.wait_for(engine.open_engine(), 3)
+        self.assertIn("connect_timeout", connect.call_args.kwargs)
+        connection.close.assert_called_once_with()
+        self.assertIsNone(engine.remote_conn)
+        self.assertIsNone(engine.engine)

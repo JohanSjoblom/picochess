@@ -214,8 +214,9 @@ class TestSettingsTemplate(unittest.TestCase):
         template = (root / "web/picoweb/templates/clock.html").read_text()
         self.assertNotIn("preservedMameHistory", script)
         self.assertIn("$('#startBtn').on('click', goToStart)", script)
-        self.assertIn('app.js?v=28', template)
-        self.assertIn('base.css?v=17', template)
+        # Any version works; pinning one made every release edit this test.
+        self.assertRegex(template, r'app\.js\?v=\d+')
+        self.assertRegex(template, r'base\.css\?v=\d+')
         self.assertIn("ws.onopen = function ()", script)
         self.assertIn("getAllInfo();\n                stopAnalysisClock();", script)
 

@@ -163,11 +163,12 @@ class DgtBoard(EBoard):
         """Schedule a DisplayMsg.show call on the shared asyncio loop."""
         asyncio.run_coroutine_threadsafe(DisplayMsg.show(message), self.loop)
 
-    def expired_field_timer(self):
+    async def expired_field_timer(self):
         """Board position hasnt changed for some time."""
         logger.debug("board position now stable => ask for complete board")
         self.field_timer_running = False
-        self.write_command([DgtCmd.DGT_SEND_BRD])  # Ask for the board when a piece moved
+        # Ask for the board when a piece moved; the serial write blocks, so keep it off the loop
+        await asyncio.to_thread(self.write_command, [DgtCmd.DGT_SEND_BRD])
 
     def stop_field_timer(self):
         """Stop the field timer cause another field change been send."""

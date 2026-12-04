@@ -203,6 +203,18 @@ class TestDgtBoardShutdown(unittest.IsolatedAsyncioTestCase):
 
         to_thread.assert_awaited_once_with(board._watchdog_blocking)
 
+    async def test_field_timer_requests_board_off_event_loop(self):
+        loop = asyncio.get_running_loop()
+        board = DgtBoard("/dev/test", False, False, False, loop)
+        board.write_command = Mock()
+        board.field_timer_running = True
+
+        with patch("dgt.board.asyncio.to_thread") as to_thread:
+            await board.expired_field_timer()
+
+        self.assertFalse(board.field_timer_running)
+        to_thread.assert_awaited_once_with(board.write_command, [DgtCmd.DGT_SEND_BRD])
+
     async def test_watchdog_does_not_write_during_shutdown(self):
         loop = asyncio.get_running_loop()
         board = DgtBoard("/dev/test", False, False, False, loop)

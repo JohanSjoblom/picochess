@@ -815,6 +815,28 @@ class TestEngine(unittest.IsolatedAsyncioTestCase):
         eng._shutdown_standard_engine.assert_awaited_once_with()
         eng._close_remote_connection.assert_awaited_once_with()
 
+    async def test_quit_does_not_sleep_after_awaited_shutdown(self):
+        eng = UciEngine("some_engine", UciShell(), "", asyncio.get_running_loop())
+        eng._shutdown_standard_engine = AsyncMock()
+        eng._close_remote_connection = AsyncMock()
+
+        with patch("uci.engine.asyncio.sleep", new=AsyncMock()) as sleep:
+            await eng.quit()
+
+        sleep.assert_not_awaited()
+        eng._shutdown_standard_engine.assert_awaited_once_with()
+
+    async def test_quit_keeps_fixed_pause_for_mame(self):
+        eng = UciEngine("some_engine", UciShell(), "", asyncio.get_running_loop())
+        eng.is_mame = True
+        eng._shutdown_standard_engine = AsyncMock()
+        eng._close_remote_connection = AsyncMock()
+
+        with patch("uci.engine.asyncio.sleep", new=AsyncMock()) as sleep:
+            await eng.quit()
+
+        sleep.assert_awaited_once_with(1)
+
     async def test_quit_shuts_mame_down_like_other_engines(self):
         eng = UciEngine("some_engine", UciShell(), "", asyncio.get_running_loop())
         eng.is_mame = True
@@ -1024,6 +1046,7 @@ class TestEngine(unittest.IsolatedAsyncioTestCase):
             engine_lease=EngineLease(),
         )
         eng.playing = Mock()
+        eng.playing.wait_until_idle = AsyncMock(return_value=True)
         eng.analyser._failure_reason = "continuous analysis protocol failure: AssertionError: CommandState.NEW"
         eng._recover_from_failed_analyser_stop = AsyncMock(return_value=True)
 
@@ -1034,6 +1057,45 @@ class TestEngine(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse(eng.analyser.needs_recovery())
         self.assertEqual(2, eng.game_id)
+
+    async def test_newgame_does_not_sleep_when_playing_search_is_idle(self):
+        eng = UciEngine("some_engine", UciShell(), "", self.loop)
+        eng.engine = MockEngine()
+        eng.playing = PlayingContinuousAnalysis(
+            engine=eng.engine,
+            loop=asyncio.get_running_loop(),
+            engine_lease=EngineLease(),
+            engine_debug_name="engine",
+        )
+
+        with patch("uci.engine.asyncio.sleep", new=AsyncMock()) as sleep:
+            await eng.newgame(chess.Board())
+
+        sleep.assert_not_awaited()
+
+    async def test_newgame_waits_for_cancelled_playing_search_before_ucinewgame(self):
+        eng = UciEngine("engines/aarch64/mame/test", UciShell(), "", self.loop)
+        eng.engine = MockEngine()
+        order = []
+        eng.engine.send_line = Mock(side_effect=lambda command: order.append(command))
+        eng.playing = PlayingContinuousAnalysis(
+            engine=eng.engine,
+            loop=asyncio.get_running_loop(),
+            engine_lease=EngineLease(),
+            engine_debug_name="engine",
+        )
+        eng.playing._waiting = True
+
+        async def finish_search():
+            await asyncio.sleep(0.05)
+            order.append("search idle")
+            eng.playing._waiting = False
+
+        finisher = asyncio.create_task(finish_search())
+        await eng.newgame(chess.Board())
+        await finisher
+
+        self.assertEqual(["search idle", "ucinewgame"], order)
 
     async def test_newgame_can_send_scanned_position_to_mame(self):
         eng = UciEngine("engines/aarch64/mame/test", UciShell(), "", self.loop)

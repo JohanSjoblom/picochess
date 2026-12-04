@@ -170,7 +170,7 @@ async def main() -> None:
         board_type = dgt.util.EBoard.DGT
     ModeInfo.set_eboard_type(board_type)
 
-    eboard_display_consumer_cls = None
+    eboard_display_consumer_cls: type | None = None
     eboard_connect_coro = None
     eboard_start_error = None
 

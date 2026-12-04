@@ -2318,15 +2318,17 @@ class MainLoop:
                     # @todo - check valid here - dont reset position if valid
                     await self.set_picotutor_position()
                 logger.info("wrong color move -> sliding, reverting to: %s", self.state.game.fen())
-            legal_moves = list(_move_board.legal_moves)
-            move = legal_moves[state.last_legal_fens.index(fen)]
-            ok = await self.user_move(
-                move,
-                sliding=True,
-                legal_fens_before_move=list(self.state.last_legal_fens),
-            )
-            if not ok:
-                handled_fen = False
+            # without a pop the index belongs to an earlier position, not to _move_board
+            if handled_fen:
+                legal_moves = list(_move_board.legal_moves)
+                move = legal_moves[state.last_legal_fens.index(fen)]
+                ok = await self.user_move(
+                    move,
+                    sliding=True,
+                    legal_fens_before_move=list(self.state.last_legal_fens),
+                )
+                if not ok:
+                    handled_fen = False
 
         # allow playing/correcting moves for pico's side in TRAINING mode:
         elif fen in legal_fens_pico and self.state.interaction_mode in (Mode.TRAINING, Mode.PGNREPLAY):

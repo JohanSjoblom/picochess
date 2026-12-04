@@ -393,12 +393,22 @@ class EngineLease:
 class UciShell(object):
     """Hold local or remote UCI engine connection settings."""
 
-    def __init__(self, hostname=None, username=None, key_file=None, password=None, windows=False, remote_home=None):
+    def __init__(
+        self,
+        hostname=None,
+        username=None,
+        key_file=None,
+        password=None,
+        windows=False,
+        remote_home=None,
+        known_hosts=None,
+    ):
         super(UciShell, self).__init__()
         self.hostname = hostname
         self.username = username
         self.key_file = key_file
         self.password = password
+        self.known_hosts = known_hosts
         self.remote_home = remote_home
         self.windows = windows
 
@@ -1347,6 +1357,7 @@ class UciEngine(object):
         self.remote_user = uci_shell.username if uci_shell else None
         self.remote_password = uci_shell.password if uci_shell else None
         self.remote_key_file = uci_shell.key_file if uci_shell else None
+        self.remote_known_hosts = getattr(uci_shell, "known_hosts", None) if uci_shell else None
         self.remote_home = getattr(uci_shell, "remote_home", None) if uci_shell else None
         self.remote_is_windows = bool(getattr(uci_shell, "windows", False)) if uci_shell else False
         self.is_remote = bool(self.remote_host)
@@ -1416,9 +1427,14 @@ class UciEngine(object):
         conn_kwargs = {
             "host": self.remote_host,
             "username": self.remote_user,
-            "known_hosts": None,  # accept unknown hosts for now
             "connect_timeout": REMOTE_ENGINE_CONNECT_TIMEOUT,
         }
+        # Without a setting asyncssh verifies against ~/.ssh/known_hosts; "none" is the explicit opt-out.
+        if self.remote_known_hosts:
+            if self.remote_known_hosts.lower() == "none":
+                conn_kwargs["known_hosts"] = None
+            else:
+                conn_kwargs["known_hosts"] = self.remote_known_hosts
         if self.remote_key_file:
             conn_kwargs["client_keys"] = [self.remote_key_file]
         elif self.remote_password:

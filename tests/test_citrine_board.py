@@ -70,5 +70,36 @@ class TestCitrineDisplaySync(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("N", self.writer.lines)
 
 
+class TestCitrineEchoSuppression(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.board = NovagBoard(asyncio.get_running_loop())
+        self.board._connected = True
+        self.board._writer = _FakeWriter()
+
+    async def _send_white_castling(self):
+        game = chess.Board("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
+        with patch("eboard.citrine.board.asyncio.sleep", new=AsyncMock()):
+            await self.board.send_move(chess.Move.from_uci("e1g1"), game)
+
+    async def test_numbered_echo_of_both_sends_is_suppressed(self):
+        await self._send_white_castling()
+        with patch("eboard.citrine.board.Observable.fire", new=AsyncMock()) as fire:
+            await self.board._handle_move_line("10,  O-O")
+            await self.board._handle_move_line("10,  O-O")
+
+        fire.assert_not_awaited()
+        self.assertEqual(self.board._turn, chess.BLACK)
+
+    async def test_same_castling_reply_after_echo_window_is_a_human_move(self):
+        await self._send_white_castling()
+        with patch("eboard.citrine.board.Observable.fire", new=AsyncMock()) as fire:
+            await self.board._handle_move_line("O-O")
+            self.board._echo_deadline = self.board._loop.time()  # window has passed
+            await self.board._handle_move_line("O-O")
+
+        fire.assert_awaited_once()
+        self.assertEqual(fire.await_args.args[0].move, chess.Move.from_uci("e8g8"))
+
+
 if __name__ == "__main__":
     unittest.main()

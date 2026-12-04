@@ -1110,13 +1110,13 @@ class MainLoop:
             "stop_search_and_clock called (mode=%s, ponder_hit=%s, thinking=%s, waiting=%s)\n%s",
             self.state.interaction_mode,
             ponder_hit,
-            self.engine.is_thinking(),
-            self.engine.is_waiting(),
+            self.engine.is_thinking() if self.engine else None,
+            self.engine.is_waiting() if self.engine else None,
             "".join(traceback.format_stack(limit=6)),
         )
         if self.state.interaction_mode in (Mode.NORMAL, Mode.BRAIN, Mode.TRAINING, Mode.ENGINE_MATCH):
             await self.state.stop_clock()
-            if self.engine.is_waiting():
+            if self._require_engine().is_waiting():
                 logger.debug("engine already waiting")
                 return SearchStopOutcome(engine_idle=True)
             else:
@@ -1521,7 +1521,7 @@ class MainLoop:
     def next_artwork_view(self) -> None:
         """Show the next artwork view of the running retro engine."""
         if self.artwork_shown():
-            self.engine.next_mame_view()
+            self._require_engine().next_mame_view()
 
     def kings_lift_completed(self, fen: str) -> bool:
         """Track both kings being lifted and put back; True when the position is complete again.
@@ -2021,7 +2021,7 @@ class MainLoop:
             logger.debug("molli fischer_inc in switch_online [%s]", fischer_inc)
 
             ModeInfo.set_online_mode(mode=True)
-            ModeInfo.set_online_self.own_user(name=own_user)
+            ModeInfo.set_online_own_user(name=own_user)
             ModeInfo.set_online_opponent(name=opp_user)
 
             if len(own_color) > 1:

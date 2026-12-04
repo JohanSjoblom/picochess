@@ -14,7 +14,7 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 from eboard.move_debouncer import MoveDebouncer
 
@@ -24,15 +24,27 @@ from eboard.move_debouncer import MoveDebouncer
 class TestMoveDebouncer(unittest.TestCase):
 
     def test_timer_is_started_for_extendable_move(self, MockedTimer_start, MockedTimer_cancel):
-        d = MoveDebouncer(1000, lambda fen: None)
+        callback = Mock()
+        d = MoveDebouncer(1000, callback)
         d.update("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR")  # start position
         d.update("rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR")  # pawn on e2 picked up
         d.update("rnbqkbnr/pppppppp/8/8/8/4P3/PPPP1PPP/RNBQKBNR")  # pawn put down on e3
         MockedTimer_start.assert_called_once()
         MockedTimer_cancel.assert_not_called()
+        # the e3 FEN is held back for the timer, not forwarded immediately
+        self.assertIs(callback, d.timer.function)
+        self.assertEqual(["rnbqkbnr/pppppppp/8/8/8/4P3/PPPP1PPP/RNBQKBNR"], d.timer.args)
+        self.assertEqual(
+            [
+                call("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"),
+                call("rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR"),
+            ],
+            callback.call_args_list,
+        )
 
     def test_timer_is_canceled_for_non_extendable_move(self, MockedTimer_start, MockedTimer_cancel):
-        d = MoveDebouncer(1000, lambda fen: None)
+        callback = Mock()
+        d = MoveDebouncer(1000, callback)
         d.update("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR")  # start position
         d.update("rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR")  # pawn on e2 picked up
         d.update("rnbqkbnr/pppppppp/8/8/8/4P3/PPPP1PPP/RNBQKBNR")  # pawn put down on e3
@@ -40,6 +52,7 @@ class TestMoveDebouncer(unittest.TestCase):
         d.update("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR")  # pawn put down on e4
         MockedTimer_cancel.assert_called_once()
         MockedTimer_start.assert_not_called()
+        callback.assert_called_with("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR")
 
     def test_rook_move_is_extendable(self, MockedTimer_start, MockedTimer_cancel):
         d = MoveDebouncer(1000, lambda fen: None)
@@ -54,6 +67,19 @@ class TestMoveDebouncer(unittest.TestCase):
         d.update("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR")  # start position
         d.update("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKB1R")  # Knight on g1 picked up
         d.update("rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R")  # Knight put down on f3
+        MockedTimer_start.assert_not_called()
+
+    def test_zero_debounce_time_forwards_every_fen(self, MockedTimer_start, MockedTimer_cancel):
+        callback = Mock()
+        d = MoveDebouncer(0, callback)
+        fens = [
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR",  # start position
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPP1PPP/RNBQKBNR",  # pawn on e2 picked up
+            "rnbqkbnr/pppppppp/8/8/8/4P3/PPPP1PPP/RNBQKBNR",  # pawn put down on e3 (extendable)
+        ]
+        for fen in fens:
+            d.update(fen)
+        self.assertEqual([call(fen) for fen in fens], callback.call_args_list)
         MockedTimer_start.assert_not_called()
 
 

@@ -352,20 +352,24 @@ class TestDgtBoardShutdown(unittest.IsolatedAsyncioTestCase):
 
         with patch("dgt.board.time.time", return_value=100.0):
             board.write_command(clock_command)
-        clock_times = [103.0, 103.0, 106.0, 106.0, 109.0, 109.0, 112.0]
+        now = [100.0]
         with (
-            patch("dgt.board.time.time", side_effect=clock_times),
+            patch("dgt.board.time.time", side_effect=lambda: now[0]),
             patch("dgt.board.logger.warning") as log_warning,
         ):
-            board._watchdog_blocking()
-            board._watchdog_blocking()
-            board._watchdog_blocking()
+            for attempt in (1, 2, 3):
+                now[0] += 3.0
+                board._watchdog_blocking()
+                self.assertEqual(attempt, board.clock_resend_attempts)
+                self.assertEqual(now[0], board.clock_lock)
+                self.assertEqual(clock_command, board.last_clock_command)
+            log_warning.assert_not_called()
+            now[0] += 3.0
             board._watchdog_blocking()
 
         self.assertEqual(0.0, board.clock_lock)
         self.assertEqual([], board.last_clock_command)
         self.assertEqual(0, board.clock_resend_attempts)
-        self.assertEqual(8, board.serial.write.call_count)
         log_warning.assert_called_once()
 
         writes_after_giveup = board.serial.write.call_count

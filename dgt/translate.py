@@ -213,12 +213,11 @@ class DgtTranslate(object):
                     small_text="C.Temp",
                 )
                 frtxt = entxt
-                move = msg[4:]
                 estxt = Dgt.DISPLAY_TEXT(
-                    web_text="Sugerencia: " + move,
-                    large_text="Sug " + move,
-                    medium_text="Sug " + move,
-                    small_text="sg " + move[:2],
+                    web_text="Control de tiempo",
+                    large_text="Ctrl.Tiempo",
+                    medium_text="CtrlTiem",
+                    small_text="C.Tiem",
                 )
             elif "M" == msg[0]:
                 l_msg = msg[1:] + "min"

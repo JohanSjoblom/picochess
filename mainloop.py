@@ -7977,7 +7977,9 @@ class MainLoop:
                 sfrom=self.args.smtp_from,
             )
             body = "You probably want to forward this file to a picochess developer ;-)"
-            email_logger.send("Picochess LOG", body, "/opt/picochess/logs/{}".format(self.args.log_file))
+            await asyncio.to_thread(
+                email_logger.send, "Picochess LOG", body, "/opt/picochess/logs/{}".format(self.args.log_file)
+            )
 
         elif isinstance(event, Event.SET_VOICE):
             await DisplayMsg.show(

@@ -109,6 +109,8 @@ ENGINE_KILL_TIMEOUT = 1.0  # finally send SIGKILL, wait time gives OS some time
 ENGINE_READY_POLL_TIMEOUT = 0.5  # short poll; a timeout does not make the ping safe to abandon
 ENGINE_READY_DEADLINE = 5.0  # retire an engine that never completes its active readiness command
 ENGINE_ANALYSER_CANCEL_TIMEOUT = 10.0  # allow bounded shutdown/restart cleanup after cancellation
+REMOTE_ENGINE_CONNECT_TIMEOUT = 15.0  # ssh TCP connect, key exchange and login
+REMOTE_ENGINE_INIT_TIMEOUT = 30.0  # remote command must answer uci with uciok
 
 UCI_ELO = "UCI_Elo"
 UCI_ELO_NON_STANDARD = "UCI Elo"
@@ -1415,6 +1417,7 @@ class UciEngine(object):
             "host": self.remote_host,
             "username": self.remote_user,
             "known_hosts": None,  # accept unknown hosts for now
+            "connect_timeout": REMOTE_ENGINE_CONNECT_TIMEOUT,
         }
         if self.remote_key_file:
             conn_kwargs["client_keys"] = [self.remote_key_file]
@@ -1422,17 +1425,22 @@ class UciEngine(object):
             conn_kwargs["password"] = self.remote_password
         logger.info("opening engine via ssh on %s", self.remote_host)
         self.remote_conn = await asyncssh.connect(**conn_kwargs)
-        remote_cmd = self._remote_engine_command()
-        logger.info("remote command: %s", remote_cmd)
-        if self.is_mame:
-            protocol_cls = TolerantUciProtocol if self.suppress_info else UciProtocol
-        else:
-            protocol_cls = CooperativeTolerantUciProtocol if self.suppress_info else CooperativeUciProtocol
-        channel, engine = await self.remote_conn.create_subprocess(protocol_cls, remote_cmd)
-        if isinstance(engine, CooperativeUciProtocol):
-            engine.output_label = self.whoami
-            engine.discard_stopped_info = self.whoami == "best picotutor"
-        await engine.initialize()
+        try:
+            remote_cmd = self._remote_engine_command()
+            logger.info("remote command: %s", remote_cmd)
+            if self.is_mame:
+                protocol_cls = TolerantUciProtocol if self.suppress_info else UciProtocol
+            else:
+                protocol_cls = CooperativeTolerantUciProtocol if self.suppress_info else CooperativeUciProtocol
+            channel, engine = await self.remote_conn.create_subprocess(protocol_cls, remote_cmd)
+            if isinstance(engine, CooperativeUciProtocol):
+                engine.output_label = self.whoami
+                engine.discard_stopped_info = self.whoami == "best picotutor"
+            # A remote command that never speaks UCI would otherwise wait for uciok forever.
+            await asyncio.wait_for(engine.initialize(), REMOTE_ENGINE_INIT_TIMEOUT)
+        except BaseException:
+            await self._close_remote_connection()
+            raise
         self.loop.create_task(self._log_remote_exit(channel))
         self.transport, self.engine = channel, engine
 

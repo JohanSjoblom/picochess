@@ -376,6 +376,27 @@ class TestUserMoveRace(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(chess.Move.null(), self.state.done_move)
         self.controller.start_fen_timer.assert_not_called()
 
+    async def test_stale_sliding_fen_on_user_turn_plays_no_move(self):
+        alternatives = mainloop.compute_legal_fens(self.board)
+        stale_fen = alternatives[list(self.board.legal_moves).index(chess.Move.from_uci("a2b3"))]
+        self.board.push(self.move)
+        self.board.push_uci("g8h8")
+        self._publish_best_move_while_stopping(chess.Move.from_uci("g8h8"))
+        self.state.take_back_locked = False
+        self.state.is_not_user_turn = Mock(return_value=False)
+        self.state.setpieces_switch_anchor_fen = None
+        self.state.last_legal_fens = alternatives
+        self.controller.kings_lift_completed = Mock(return_value=False)
+        self.controller.user_move = AsyncMock(return_value=True)
+        fen_before = self.board.fen()
+
+        await self.controller.process_fen(stale_fen, self.state)
+
+        # the index belongs to the earlier position; no move of the current position may be played
+        self.controller.user_move.assert_not_awaited()
+        self.assertEqual(fen_before, self.board.fen())
+        self.assertEqual(stale_fen, self.state.error_fen)
+
     async def _commit_analysis_hit(self, outcome):
         self.state.interaction_mode = Mode.PONDER
         self.controller.eng_plays.return_value = False

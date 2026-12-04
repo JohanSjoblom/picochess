@@ -227,8 +227,8 @@ _PROMO: dict[str, chess.PieceType] = {
 #  trailing "+/++/ep/time" are handled by the parser, not here.)
 _LOOKS_LIKE_MOVE = re.compile(r"[a-h][1-8][-x][a-h][1-8]|O-O-O|O-O")
 
-# A coordinate move inside a token, e.g. "e2-e4", "e5xd6", "f1b5", "e7-e8/Q".
-_COORD_RE = re.compile(r"([a-h][1-8])[-x]?([a-h][1-8])(?:ep)?(?:[/=]([QRBNqrbn]))?")
+# A coordinate move inside a token, e.g. "e2-e4", "e5xd6", "f1b5", "e7-e8/Q", "e7-e8Q".
+_COORD_RE = re.compile(r"([a-h][1-8])[-x]?([a-h][1-8])(?:ep)?(?:[/=]?([QRBNqrbn]))?")
 
 # A game-result line on its own.
 _RESULT_RE = re.compile(r"^\s*(1-0|0-1|1/2-1/2|½-½)\s*$")

@@ -586,6 +586,26 @@ class TestPgnDisplay(unittest.TestCase):
         smtp.return_value.login.assert_not_called()
         smtp.return_value.sendmail.assert_called_once()
 
+    def test_saves_work_without_web_server_headers(self):
+        # Without --web-server nothing creates shared["headers"]
+        board = chess.Board()
+        board.push(chess.Move.from_uci("e2e4"))
+        msg = FakeMessage(board, PlayMode.USER_WHITE)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            saved_path = os.path.join(tmpdir, "saved.pgn")
+            msg.pgn_filename = os.path.relpath(saved_path, "games")
+            testee = PgnDisplay(tmpdir + "/games.pgn", FakeEmailer(), {"variant": "chess"}, self.loop)
+            testee.last_file_name = tmpdir + "/last_game.pgn"
+
+            self.loop.run_until_complete(testee._save_and_email_pgn(msg))
+            testee._save_pgn(msg)
+
+            with open(testee.last_file_name, encoding="utf-8") as saved_file:
+                self.assertIn("1. e4", saved_file.read())
+            with open(saved_path, encoding="utf-8") as saved_file:
+                self.assertIn("1. e4", saved_file.read())
+
     def test_game_end_save_ignores_stale_pending_move_after_mate(self):
         board = chess.Board()
         for move in ("f2f3", "e7e5", "g2g4", "d8h4"):

@@ -5381,12 +5381,12 @@ class DgtMenu(object):
         self.current_text = text
         return text
 
-    def main_middle(self, dev):
+    async def main_middle(self, dev):
         """Change the menu state after MIDDLE action."""
 
-        def _exit_position():
+        async def _exit_position():
             self.state = MenuState.POS_READ
-            return self.main_down()
+            return await self.main_down()
 
         if self.inside_picochess_time(dev):
             text = self.updt_middle(dev)
@@ -5395,19 +5395,19 @@ class DgtMenu(object):
             if False:  # switch-case
                 pass
             elif self.state == MenuState.POS:
-                text = _exit_position()
+                text = await _exit_position()
 
             elif self.state == MenuState.POS_COL:
-                text = _exit_position()
+                text = await _exit_position()
 
             elif self.state == MenuState.POS_REV:
-                text = _exit_position()
+                text = await _exit_position()
 
             elif self.state == MenuState.POS_UCI:
-                text = _exit_position()
+                text = await _exit_position()
 
             elif self.state == MenuState.POS_READ:
-                text = _exit_position()
+                text = await _exit_position()
 
             else:  # Default
                 pass

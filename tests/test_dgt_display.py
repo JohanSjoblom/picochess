@@ -690,6 +690,20 @@ class TestDgtDisplay(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(setup, Event.SETUP_POSITION)
         self.assertEqual(early_fen, setup.fen.split()[0])
 
+    @patch("dgt.display.DispatchDgt.fire", new_callable=AsyncMock)
+    @patch("dgt.display.Observable.fire", new_callable=AsyncMock)
+    async def test_middle_button_in_position_menu_sets_up_position(self, observable_fire, dispatch_fire):
+        display = self.create_display()
+        display.dgtmenu.set_dgt_fen(chess.STARTING_BOARD_FEN)
+        display.dgtmenu.state = MenuState.POS
+
+        await display._process_button2("ser")
+
+        events = [call.args[0] for call in observable_fire.await_args_list]
+        self.assertIsInstance(events[0], Event.SETUP_POSITION)
+        self.assertIsInstance(events[-1], Event.EXIT_MENU)
+        dispatch_fire.assert_not_awaited()
+
     @staticmethod
     def no_eboard_message():
         text = SimpleNamespace(

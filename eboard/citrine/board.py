@@ -595,10 +595,9 @@ class NovagBoard:
         except ValueError:
             n = 0
 
-        if n < 5:
-            await Observable.fire(Event.DRAWRESULT(result=True))
-        else:
-            await Observable.fire(Event.MATERESULT(result=True))
+        # There is no event for a board-reported result: picochess detects mate and
+        # draws from the moves itself, so only log the board's verdict.
+        logger.info("NovagBoard: board reports %s", "a draw" if n < 5 else "checkmate")
 
     async def _handle_move_line(self, body: str) -> None:
         """

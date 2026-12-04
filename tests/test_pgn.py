@@ -527,6 +527,23 @@ class TestPgnDisplay(unittest.TestCase):
         smtp.assert_called_once_with("smtp.example.com", timeout=EMAIL_TIMEOUT_SECONDS)
         self.assertEqual(post.call_args.kwargs["timeout"], EMAIL_TIMEOUT_SECONDS)
 
+    def test_smtp_encryption_uses_ssl_connection(self):
+        emailer = Emailer(email="user@example.com", mailgun_key=None)
+        emailer.set_smtp(sserver="smtp.example.com", sencryption=True, suser="u", spass="p", sport=587)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, "games.pgn")
+            with open(path, "w", encoding="utf-8") as pgn_file:
+                pgn_file.write("*")
+            with patch("pgn.SMTP_SSL") as smtp_ssl, patch("pgn.SMTP") as smtp:
+                emailer.send("Game PGN", "*", path)
+
+        smtp.assert_not_called()
+        smtp_ssl.assert_called_once()
+        self.assertEqual(smtp_ssl.call_args.args, ("smtp.example.com",))
+        self.assertEqual(smtp_ssl.call_args.kwargs["timeout"], EMAIL_TIMEOUT_SECONDS)
+        smtp_ssl.return_value.login.assert_called_once_with("u", "p")
+
     def test_game_end_save_ignores_stale_pending_move_after_mate(self):
         board = chess.Board()
         for move in ("f2f3", "e7e5", "g2g4", "d8h4"):

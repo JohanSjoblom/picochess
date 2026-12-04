@@ -5,11 +5,14 @@ import os
 import re
 import selectors
 import socket
+import stat
 import subprocess
 import sys
 import time
 
-SOCKET_DEFAULT = "/tmp/picochess-pairing.sock"
+# PicoChess listens in a directory private to its user; under sudo that user is SUDO_UID.
+SOCKET_UID = int(os.environ.get("SUDO_UID") or os.getuid())
+SOCKET_DEFAULT = f"/tmp/picochess-{SOCKET_UID}/pairing.sock"
 INI_DEFAULT = "/opt/picochess/picochess.ini"
 
 MAC_RE = re.compile(r"Device\s+([0-9A-F:]{17})", re.IGNORECASE)
@@ -41,6 +44,14 @@ def read_ini(path: str) -> tuple[str | None, int | None, str | None, str | None]
     except OSError:
         pass
     return pin, timeout, hotspot_ssid, hotspot_pass
+
+
+def is_private_dir(path: str, uid: int) -> bool:
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == uid and not st.st_mode & 0o077
 
 
 def ipc_send(sock: socket.socket, payload: dict) -> None:
@@ -173,6 +184,10 @@ def main() -> int:
     btctl_path = "/usr/bin/bluetoothctl"
     if not os.path.exists(btctl_path):
         print("bluetoothctl not found", file=sys.stderr)
+        return 2
+
+    if args.socket == SOCKET_DEFAULT and not is_private_dir(os.path.dirname(args.socket), SOCKET_UID):
+        print(f"pairing IPC directory {os.path.dirname(args.socket)} is missing or not private to uid {SOCKET_UID}", file=sys.stderr)
         return 2
 
     ipc_sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

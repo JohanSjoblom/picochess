@@ -185,7 +185,7 @@ class TestWebHistory(unittest.IsolatedAsyncioTestCase):
         app = (root / "web/picoweb/static/js/app.js").read_text()
         functions = []
         for name in ("loadGame", "addNewMove", "setHeaders", "WebExporter", "exportGame",
-                     "getWebGameHeader", "writeVariationTree", "stripFen", "isDefinitiveResult",
+                     "escapeHtml", "getWebGameHeader", "writeVariationTree", "stripFen", "isDefinitiveResult",
                      "goToStart", "goToPosition", "findPositionByFen", "fenWithoutEnPassant",
                      "goToDGTFen", "applyVariantHistory", "loadDgtGame",
                      "updateDGTPosition", "pgnTextHasMoves"):
@@ -250,7 +250,7 @@ assert.equal(fenWithoutEnPassant(currentPosition.fen), fenWithoutEnPassant(paylo
         app = (root / "web/picoweb/static/js/app.js").read_text()
         functions = []
         for name in ("loadGame", "addNewMove", "setHeaders", "WebExporter", "exportGame",
-                     "getWebGameHeader", "writeVariationTree", "stripFen", "isDefinitiveResult",
+                     "escapeHtml", "getWebGameHeader", "writeVariationTree", "stripFen", "isDefinitiveResult",
                      "goToPosition", "findPositionByFen", "fenWithoutEnPassant", "forcePosition",
                      "applyVariantHistory", "loadDgtGame", "updateDGTPosition", "pgnTextHasMoves"):
             start = app.index("function " + name + "(")
@@ -343,7 +343,7 @@ assert.equal(currentPosition.fen, reviewFen);
         app = (root / "web/picoweb/static/js/app.js").read_text()
         functions = []
         for name in ("loadGame", "addNewMove", "setHeaders", "WebExporter", "exportGame",
-                     "getWebGameHeader", "writeVariationTree", "stripFen", "isDefinitiveResult",
+                     "escapeHtml", "getWebGameHeader", "writeVariationTree", "stripFen", "isDefinitiveResult",
                      "goToPosition", "findPositionByFen", "fenWithoutEnPassant", "forcePosition",
                      "applyVariantHistory", "loadDgtGame", "updateDGTPosition", "pgnTextHasMoves"):
             start = app.index("function " + name + "(")

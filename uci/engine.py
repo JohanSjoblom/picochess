@@ -1881,9 +1881,14 @@ class UciEngine(object):
                 logger.warning("%s continuing direct shutdown after incomplete analyser stop", self.whoami)
         if self.playing and self.playing.is_waiting_for_move():
             self.playing.cancel()  # quit can force full cancel
-        await self._shutdown_standard_engine()
-        await asyncio.sleep(1)  # give it some time to quit
+        await self._shutdown_standard_engine()  # already awaits the process exit
+        if self._keeps_fixed_engine_delays():
+            await asyncio.sleep(1)  # MAME/PGN Replay timing was tuned with this pause
         await self._close_remote_connection()
+
+    def _keeps_fixed_engine_delays(self) -> bool:
+        """MAME adapters and the PGN Replay engine keep their old fixed quit/new-game pauses."""
+        return self.is_mame or "PGN Replay" in self.engine_name
 
     async def _shutdown_standard_engine(self) -> None:
         """Attempt a graceful shutdown and escalate if the engine ignores us."""
@@ -2468,7 +2473,11 @@ class UciEngine(object):
                 if self.playing:
                     self.playing.set_game_id(self.game_id)  # chess lib signals ucinewgame in next call to engine
                     self.playing.cancel()  # cancel any ongoing playing sister
-                await asyncio.sleep(0.3)  # wait for analyser to stop
+                if self._keeps_fixed_engine_delays():
+                    await asyncio.sleep(0.3)  # wait for analyser to stop
+                elif self.playing:
+                    # let a cancelled search settle before the next search command
+                    await self.playing.wait_until_idle(timeout=0.3)
                 # @todo we could wait for ping() isready here - but it could break pgn_engine logic
                 # do not self.engine.send_line("ucinewgame"), see read_pgn_file in picochess.py
                 # it will confuse the engine when switching between playing/non-playing modes

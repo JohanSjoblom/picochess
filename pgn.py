@@ -485,7 +485,7 @@ class Emailer(object):
                 )
                 context = create_default_context()
                 conn = SMTP(self.smtp_server, self.smtp_port, timeout=EMAIL_TIMEOUT_SECONDS)
-                conn.set_debuglevel(1)
+                conn.set_debuglevel(False)  # debug output would print the AUTH credentials
                 # conn.ehlo()  # Can be omitted
                 conn.starttls(context=context)
                 # conn.ehlo()  # Can be omitted

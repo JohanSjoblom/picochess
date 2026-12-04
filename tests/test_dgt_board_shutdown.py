@@ -594,3 +594,34 @@ class TestDgtBoardShutdown(unittest.IsolatedAsyncioTestCase):
         popen.assert_called_once()
         self.assertIn("rfcomm connect 123 00:06:66:64:C4:07", popen.call_args.args[0])
         self.assertEqual(board.bt_state, 7)
+
+    async def test_malformed_board_message_does_not_end_reader(self):
+        board = DgtBoard("/dev/test", False, False, False, asyncio.get_running_loop())
+        # BWTIME with 2 instead of 7 data bytes: processing indexes past the end
+        board._read_serial = Mock(side_effect=[bytes([0, 5]), bytes([0x0A]), bytes([0x10])])
+
+        message = board._read_board_message(bytes([DgtMsg.DGT_MSG_BWTIME.value]))
+
+        self.assertEqual((0x0A, 0x10), message)
+
+    async def test_unknown_clock_ack_code_is_logged_without_error(self):
+        board = DgtBoard("/dev/test", False, False, False, asyncio.get_running_loop())
+        board._queue_display = Mock()
+
+        board._process_board_message(DgtMsg.DGT_MSG_BWTIME, (0x0A, 0x10, 0x7F, 0, 0, 0, 0), 7)
+
+    async def test_bluetooth_not_available_before_pairing_keeps_candidates(self):
+        board = DgtBoard("", False, True, False, asyncio.get_running_loop())
+        board.btctl = Mock()
+        board.btctl.stdout.fileno.return_value = 42
+        board.bt_state = 3
+        board.bt_current_device = -1
+        board.bt_mac_list = ["00:06:66:64:C4:07"]
+        board.bt_name_list = ["DGT_BT_21704"]
+        board.bt_line = "Device 11:22:33:44:55:66 not available\n"
+
+        with patch("dgt.board.read", return_value=b""):
+            self.assertFalse(board._open_bluetooth())
+
+        self.assertEqual(["00:06:66:64:C4:07"], board.bt_mac_list)
+        self.assertEqual(["DGT_BT_21704"], board.bt_name_list)

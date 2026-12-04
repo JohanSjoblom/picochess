@@ -995,7 +995,7 @@ def _channel_action_requires_remote_auth(action: str) -> bool:
     return action in CHANNEL_REMOTE_AUTH_ACTIONS
 
 
-def _require_auth_if_remote(handler, realm: str) -> bool:
+async def _require_auth_if_remote(handler, realm: str) -> bool:
     if _is_local_request(handler.request):
         return True
     if pam is None:
@@ -1016,7 +1016,8 @@ def _require_auth_if_remote(handler, realm: str) -> bool:
         handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
         handler.finish("Authentication required")
         return False
-    if not pam.pam().authenticate(username, password):
+    # PAM blocks (pam_unix delays failed logins), so keep it off the shared event loop.
+    if not await asyncio.to_thread(pam.pam().authenticate, username, password):
         handler.set_status(401)
         handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
         handler.finish("Authentication required")
@@ -1181,7 +1182,7 @@ class ChannelHandler(ServerRequestHandler):
         dgttranslate = self.shared.get("dgttranslate") if self.shared else None
         dgtmenu = self.shared.get("dgtmenu") if self.shared else None
         if _channel_action_requires_remote_auth(action):
-            if not _require_auth_if_remote(self, "Control"):
+            if not await _require_auth_if_remote(self, "Control"):
                 return
         if action in LINUX_ONLY_CHANNEL_ACTIONS and not _supports_linux_host_integration():
             self.set_status(501)
@@ -1189,7 +1190,7 @@ class ChannelHandler(ServerRequestHandler):
             return
 
         if action == "broadcast":
-            if not _require_auth_if_remote(self, "Broadcast"):
+            if not await _require_auth_if_remote(self, "Broadcast"):
                 return
             try:
                 fen = self.get_argument("fen")
@@ -2712,15 +2713,15 @@ class SettingsPageHandler(tornado.web.RequestHandler):
     def initialize(self, theme="dark"):
         self.theme = theme
 
-    def get(self):
-        if not _require_auth_if_remote(self, "Settings"):
+    async def get(self):
+        if not await _require_auth_if_remote(self, "Settings"):
             return
         self.render("web/picoweb/templates/settings.html", theme=self.theme)
 
 
 class SettingsDataHandler(ServerRequestHandler):
-    def get(self):
-        if not _require_auth_if_remote(self, "Settings"):
+    async def get(self):
+        if not await _require_auth_if_remote(self, "Settings"):
             return
         _, _, entries, _ = _load_ini_entries()
         payload = [
@@ -2740,8 +2741,8 @@ class SettingsSaveHandler(ServerRequestHandler):
     def initialize(self, shared=None):
         self.shared = shared
 
-    def post(self):
-        if not _require_auth_if_remote(self, "Settings"):
+    async def post(self):
+        if not await _require_auth_if_remote(self, "Settings"):
             return
         try:
             payload = json.loads(self.request.body.decode("utf-8") or "{}")
@@ -2857,10 +2858,10 @@ class SettingsSaveHandler(ServerRequestHandler):
 
 
 class WifiSetupPageHandler(tornado.web.RequestHandler):
-    def get(self):
+    async def get(self):
         allow_unauth = _allow_onboard_without_auth()
         if not allow_unauth or not _is_private_request(self.request):
-            if not _require_auth_if_remote(self, "WiFi Setup"):
+            if not await _require_auth_if_remote(self, "WiFi Setup"):
                 return
         self.render("web/picoweb/templates/onboard.html")
 
@@ -2869,7 +2870,7 @@ class WifiSetupHandler(ServerRequestHandler):
     async def post(self):
         allow_unauth = _allow_onboard_without_auth()
         if not allow_unauth or not _is_private_request(self.request):
-            if not _require_auth_if_remote(self, "WiFi Setup"):
+            if not await _require_auth_if_remote(self, "WiFi Setup"):
                 return
         try:
             payload = json.loads(self.request.body.decode("utf-8") or "{}")
@@ -2935,10 +2936,10 @@ class SettingsActionHandler(ServerRequestHandler):
         allow_unauth = _allow_onboard_without_auth()
         if action == "wifi-hotspot":
             if not allow_unauth or not _is_private_request(self.request):
-                if not _require_auth_if_remote(self, "Settings"):
+                if not await _require_auth_if_remote(self, "Settings"):
                     return
         else:
-            if not _require_auth_if_remote(self, "Settings"):
+            if not await _require_auth_if_remote(self, "Settings"):
                 return
         if action not in ("wifi-hotspot", "bt-pair", "bt-fix", "bt-reconnect"):
             self.set_status(404)

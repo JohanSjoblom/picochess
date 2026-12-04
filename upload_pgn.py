@@ -1,5 +1,6 @@
 # upload_handler.py
 
+import asyncio
 import os
 import sys
 import base64
@@ -17,7 +18,7 @@ if "unittest" not in sys.modules:  # do not create directories while running tes
 
 
 class UploadHandler(tornado.web.RequestHandler):
-    def prepare(self):
+    async def prepare(self):
         auth_header = self.request.headers.get("Authorization")
         if not auth_header or not auth_header.startswith("Basic "):
             self.request_auth()
@@ -30,7 +31,8 @@ class UploadHandler(tornado.web.RequestHandler):
             self.request_auth()
             return
 
-        if not pam.pam().authenticate(username, password):
+        # PAM blocks (pam_unix delays failed logins), so keep it off the shared event loop.
+        if not await asyncio.to_thread(pam.pam().authenticate, username, password):
             self.request_auth()
             return
 

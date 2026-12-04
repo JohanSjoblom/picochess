@@ -716,12 +716,18 @@ class OsaBoard:
         self._computer_is_white = computer_white
         if computer_white:
             # USER_BLACK: computer plays White and moves first -> FLIP the board.
-            # The board is in the clean post-NEW state (handshake/new_game sent
-            # NEW and nothing since), which is the only state PLAY flips from, so
-            # BOARD OFF -> PLAY reproduces the Termite sequence NEW -> BOARD OFF
-            # -> PLAY exactly. No NORMAL (it would block the flip) and no re-NEW
-            # (board already post-NEW). send_move injects the first White move.
-            logger.info("OsaBoard: computer plays White -> BOARD OFF + PLAY (flip)")
+            # PLAY only flips from the clean post-NEW state, but connect,
+            # new_game() and a board reset all arm ANALYSIS + BOARD ON after
+            # their NEW. So re-send NEW first to reproduce the Termite sequence
+            # NEW -> BOARD OFF -> PLAY exactly (no NORMAL: it blocks the flip),
+            # and drop a pending board-reset re-arm so it cannot land on the
+            # flipped board. send_move injects the first White move.
+            if self._newgame_arm_task and not self._newgame_arm_task.done():
+                self._newgame_arm_task.cancel()
+            logger.info("OsaBoard: computer plays White -> NEW + BOARD OFF + PLAY (flip)")
+            self._pending_new_acks += 1
+            self._suppress_newgame_until = self._loop.time() + _NEWGAME_SUPPRESS_WINDOW
+            await self._send("NEW", ack_timeout=_ACK_TIMEOUT)
             await self._send("BOARD OFF")
             self._board_on = False
             await self._send("PLAY")

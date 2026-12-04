@@ -39,6 +39,28 @@ class TestOsaDisplaySync(unittest.IsolatedAsyncioTestCase):
             await self.board.send_move(chess.Move.from_uci("e7e5"), game)
         self.sent.clear()
 
+    async def test_completion_echo_of_engine_move_is_not_a_human_move(self):
+        await self._engine_moves_first()
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()) as fire:
+            await self.board._handle_move_line("e7-e5   00:00")  # protocol echo
+            await self.board._handle_move_line("e7-e5   00:04")  # physical completion
+            fire.assert_not_awaited()
+            self.assertEqual(self.board._turn, chess.WHITE)
+            self.assertTrue(self.board._awaiting_human_reply)
+
+            await self.board._handle_move_line("  2. g1-f3   00:09")  # human reply
+            self.assertEqual(fire.await_args.args[0].move, chess.Move.from_uci("g1f3"))
+            self.assertIsNone(self.board._last_sent_sig)
+
+    async def test_castling_reply_to_engine_castling_is_forwarded(self):
+        game = chess.Board("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()) as fire:
+            await self.board.send_move(chess.Move.from_uci("e1g1"), game)
+            await self.board._handle_move_line("  1. O-O   00:00")  # echo
+            fire.reset_mock()
+            await self.board._handle_move_line("O-O   00:05")  # human castles too
+            self.assertEqual(fire.await_args.args[0].move, chess.Move.from_uci("e8g8"))
+
     async def test_take_back_resyncs_side_to_move(self):
         game = chess.Board()
         game.push_uci("e2e4")

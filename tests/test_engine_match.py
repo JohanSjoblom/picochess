@@ -238,6 +238,10 @@ class TestEngineMatchModeSelection(unittest.TestCase):
         self.assertEqual(Mode.PONDER, ModeLoop.next(Mode.REMOTE))
         self.assertEqual(Mode.REMOTE, ModeLoop.prev(Mode.PONDER))
 
+    def test_mode_cycle_steps_from_engine_match_as_remote(self):
+        self.assertEqual(Mode.PONDER, ModeLoop.next(Mode.ENGINE_MATCH))
+        self.assertEqual(Mode.OBSERVE, ModeLoop.prev(Mode.ENGINE_MATCH))
+
     def test_engine_match_does_not_auto_takeback_mame_blunder(self):
         self.assertFalse(
             should_auto_takeback_mame_blunder(

@@ -382,12 +382,17 @@ class ModeLoop(object):
     @staticmethod
     def next(item: Mode):
         """Get next item."""
-        return next_item(Mode.menu_items(), item, "errModeNext")
+        return next_item(Mode.menu_items(), ModeLoop._menu_mode(item), "errModeNext")
 
     @staticmethod
     def prev(item: Mode):
         """Get previous item."""
-        return prev_item(Mode.menu_items(), item, "errModePrev")
+        return prev_item(Mode.menu_items(), ModeLoop._menu_mode(item), "errModePrev")
+
+    @staticmethod
+    def _menu_mode(item: Mode):
+        """ENGINE_MATCH is not in the menu cycle; step from its REMOTE position."""
+        return Mode.REMOTE if item == Mode.ENGINE_MATCH else item
 
 
 @enum.unique
@@ -928,6 +933,13 @@ def game_result_from_header(result_str: str) -> GameResult:
         return GameResult.ABORT
 
 
+_DRAWS = (
+    GameResult.DRAW,
+    GameResult.STALEMATE,
+    GameResult.INSUFFICIENT_MATERIAL,
+    GameResult.SEVENTYFIVE_MOVES,
+    GameResult.FIVEFOLD_REPETITION,
+)
 _WHITE_WINS = (
     GameResult.WIN_WHITE,
     GameResult.THREE_CHECK_WHITE,
@@ -952,7 +964,7 @@ def game_ending_from_result(result: GameResult, game) -> str | None:
     GAME_ENDS message, or None when the result leaves the game ending unchanged.
     For MATE and OUT_OF_TIME the side that moved last has won.
     """
-    if result == GameResult.DRAW:
+    if result in _DRAWS:
         return "1/2-1/2"
     if result in _WHITE_WINS:
         return "1-0"

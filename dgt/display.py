@@ -316,11 +316,14 @@ class DgtDisplay(DisplayMsg):
         except ValueError:
             evaluation = text_depth + " - | " + text_score + " - "
 
+        move_text = " - "
         if self.hint_move:
-            bit_board = chess.Board(self.hint_fen)
-            move_text = bit_board.san(self.hint_move)
-        else:
-            move_text = " - "
+            try:
+                # 3check FENs carry a check-count field that a standard chess.Board rejects
+                bit_board = chess.variant.find_variant(self._current_variant)(self.hint_fen)
+                move_text = bit_board.san(self.hint_move)
+            except (ValueError, AssertionError) as exc:
+                logger.debug("hint move %s not shown for fen %s: %s", self.hint_move, self.hint_fen, exc)
         short = True
         move_lang = self._move_language(move_text, self.dgttranslate.language, self.dgttranslate.capital, short)
         score.web_text = evaluation + " | " + move_lang
@@ -389,7 +392,7 @@ class DgtDisplay(DisplayMsg):
     async def _process_button2(self, dev):
         logger.debug("(%s) clock handle button 2 press", dev)
         if self._inside_main_menu() or self.dgtmenu.inside_picochess_time(dev):
-            text = self.dgtmenu.main_middle(dev)  # button2 can exit the menu (if in "position"), so check
+            text = await self.dgtmenu.main_middle(dev)  # button2 can exit the menu (if in "position"), so check
             if text:
                 await DispatchDgt.fire(text)
             else:

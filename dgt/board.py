@@ -254,8 +254,8 @@ class DgtBoard(EBoard):
                 array.append(item.value)
             elif isinstance(item, str):
                 for character in item:
-                    if character in char_to_xl:
-                        array.append(char_to_xl[character.lower()])
+                    # unmapped characters become a blank so the packet keeps its declared length
+                    array.append(char_to_xl.get(character.lower(), 0x00))
             else:
                 logger.error("type not supported [%s]", type(item))
                 return False
@@ -376,11 +376,11 @@ class DgtBoard(EBoard):
                         self.last_clock_command = []  # only resend once
                     return
                 else:
-                    logger.debug("(ser) clock ACK okay [%s]", DgtAck(ack1))
+                    logger.debug("(ser) clock ACK okay [0x%x]", ack1)
                     if self.last_clock_command:
                         cmd = self.last_clock_command[3]  # type: DgtClk
                         if cmd.value != ack1 and ack1 < 0x80:
-                            logger.warning("(ser) clock ACK [%s] out of sync - last: [%s]", DgtAck(ack1), cmd)
+                            logger.warning("(ser) clock ACK [0x%x] out of sync - last: [%s]", ack1, cmd)
                 # @todo these lines are better as what is done on DgtHw but it doesnt work
                 # if ack1 == DgtAck.DGT_ACK_CLOCK_SETNRUN.value:
                 #     logger.info('(ser) clock out of set time now')
@@ -641,7 +641,10 @@ class DgtBoard(EBoard):
 
         if not self.stop_requested.is_set():
             self.last_board_message = time.monotonic()
-            self._process_board_message(message_id, message, message_length)
+            try:
+                self._process_board_message(message_id, message, message_length)
+            except Exception:  # one malformed packet must not end the reader thread
+                logger.exception("cannot process board message 0x%x %s", message_id, message)
         return message
 
     def _process_incoming_board_forever(self):
@@ -838,7 +841,7 @@ class DgtBoard(EBoard):
                     # try the next
                     self.bt_state = 4
                     logger.debug("BT pairing failed")
-                elif "not available" in self.bt_line:
+                elif "not available" in self.bt_line and self.bt_current_device >= 0:
                     # remove and try the next
                     self.bt_state = 4
                     logger.debug("BT pairing failed - not available")

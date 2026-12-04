@@ -153,3 +153,11 @@ class TestDisplayTextLengths(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSpanishTimeControlTranslation(unittest.TestCase):
+    def test_time_control_check_announces_time_control(self):
+        text = DgtTranslate("none", 0, "es", "version").text("C10_timecontrol_check", "TC")
+
+        self.assertEqual("Control de tiempo", text.web_text)
+        self.assertNotIn("Sug", text.large_text)

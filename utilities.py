@@ -613,7 +613,7 @@ def get_location():
 def write_picochess_ini(key: str, value):
     """Update picochess.ini config file with key/value."""
     try:
-        config = ConfigObj("picochess.ini", default_encoding="utf8")
+        config = ConfigObj(os.path.join(os.path.dirname(__file__), "picochess.ini"), default_encoding="utf8")
         config[key] = value
         config.write()
     except (ConfigObjError, DuplicateError) as conf_exc:

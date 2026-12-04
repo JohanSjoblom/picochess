@@ -134,8 +134,7 @@ def preserve_menu(old_path, new_arch):
     for section, values, maker in rows:
         if grouped:
             text += f"; Manufacturer: {maker or 'Other'}\n"
-        comments = list(dict.fromkeys(old_comments.get(section, [])
-                                          + packaged_comments.get(section, [])))
+        comments = list(dict.fromkeys(old_comments.get(section, []) + packaged_comments.get(section, [])))
         if comments:
             text += "\n".join(comments) + "\n"
         single = configparser.ConfigParser(interpolation=None)

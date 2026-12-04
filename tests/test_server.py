@@ -38,6 +38,8 @@ from server import (
     _current_engine_metadata,
     _engine_menu_labels,
     _engine_menu_payload,
+    _get_ini_path,
+    _get_picochess_config,
     _apply_engine_menu_sort,
     _mode_text,
     mame_set_position_is_engine_turn,
@@ -56,6 +58,7 @@ from server import (
     _validate_setup_position_fen,
     _web_book_choices,
 )
+from timecontrol import TimeControl
 from uci.engine_provider import EngineProvider
 from utilities import version as pico_version
 
@@ -768,6 +771,13 @@ class TestServerClockMenuHelpers(unittest.TestCase):
         self.assertTrue(_clock_menu_active({"dgtmenu": self.ClockMenu(main=True)}))
         self.assertTrue(_clock_menu_active({"dgtmenu": self.ClockMenu(update=True)}))
         self.assertFalse(_clock_menu_active({"dgtmenu": self.ClockMenu()}))
+
+    @patch("configobj.ConfigObj")
+    def test_picochess_config_uses_the_ini_beside_the_code(self, config_obj):
+        # Settings reads and writes must agree with Configuration, independent of the working directory.
+        _get_picochess_config()
+
+        self.assertEqual(_get_ini_path(), config_obj.call_args.args[0])
 
 
 class TestServerTutorCoachHelpers(unittest.TestCase):
@@ -1793,6 +1803,37 @@ class TestServerChannelAuth(unittest.TestCase):
             "set_position_side",
         ):
             self.assertFalse(_channel_action_requires_remote_auth(action), action)
+
+
+class TestServerTournamentTimeControl(unittest.IsolatedAsyncioTestCase):
+    async def _post_tournament(self, tournament):
+        handler = Mock()
+        handler.shared = {}
+        arguments = {"action": "new_time", "time_mode": "3", "tournament": tournament}
+        handler.get_argument.side_effect = lambda name, default=None: arguments.get(name, default)
+
+        with (
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+        ):
+            await ChannelHandler.post(handler)
+
+        return fire.await_args.args[0].tc_init
+
+    async def test_tournament_with_increment_uses_running_fischer_clock(self):
+        tc_init = await self._post_tournament("40 90 30 30")
+
+        self.assertEqual(TimeMode.FISCHER, tc_init["mode"])
+        self.assertEqual(
+            (40, 90, 30, 30), (tc_init["moves_to_go"], tc_init["blitz"], tc_init["blitz2"], tc_init["fischer"])
+        )
+        self.assertGreater(TimeControl(**tc_init).clock_time[chess.WHITE], 0)
+
+    async def test_tournament_without_increment_uses_running_blitz_clock(self):
+        tc_init = await self._post_tournament("40 120 90 0")
+
+        self.assertEqual(TimeMode.BLITZ, tc_init["mode"])
+        self.assertGreater(TimeControl(**tc_init).clock_time[chess.WHITE], 0)
 
 
 class TestServerModeSwitch(unittest.IsolatedAsyncioTestCase):

@@ -27,7 +27,8 @@ def check(folder: pathlib.Path) -> bool:
         parser.optionxform = str  # type: ignore[assignment]
         parser.read(level_file, encoding="utf-8")
         defaults = parser["DEFAULT"]
-        options = {"WeightsFile": defaults["WeightsFile"], "Threads": 1}
+        weights = defaults["WeightsFile"]
+        options: dict[str, str | int] = {"WeightsFile": weights, "Threads": 1}
         if "Backend" in defaults:
             options["Backend"] = defaults["Backend"]
         engine = None
@@ -35,9 +36,9 @@ def check(folder: pathlib.Path) -> bool:
             engine = chess.engine.SimpleEngine.popen_uci(str(executable), timeout=120, stderr=subprocess.DEVNULL)
             engine.configure(options)
             result = engine.play(chess.Board(), chess.engine.Limit(nodes=10))
-            print(f"{executable.name}: {pathlib.Path(options['WeightsFile']).name} -> {result.move}")
+            print(f"{executable.name}: {pathlib.Path(weights).name} -> {result.move}")
         except Exception as error:  # report every entry, then fail once
-            print(f"{executable.name}: FAILED with {pathlib.Path(options['WeightsFile']).name}: {error!r}")
+            print(f"{executable.name}: FAILED with {pathlib.Path(weights).name}: {error!r}")
             ok = False
         finally:
             if engine is not None:

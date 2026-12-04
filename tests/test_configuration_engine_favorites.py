@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from configobj import ConfigObj
+from configobj import ConfigObj  # type: ignore
 
 from configuration import Configuration
 from uci.engine_provider import EngineProvider

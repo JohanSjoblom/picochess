@@ -58,7 +58,7 @@ import re
 from typing import Optional
 
 import chess
-import serial_asyncio  # type: ignore  (pip install pyserial-asyncio)
+import serial_asyncio  # type: ignore[import-untyped]  # pip install pyserial-asyncio
 
 from dgt.api import Event, Message
 from utilities import Observable, DisplayMsg
@@ -214,6 +214,7 @@ class NovagDisplay(DisplayMsg):
                 logger.error("NovagDisplay: error processing message: %s", exc)
             finally:
                 self.msg_queue.task_done()
+
 
 class NovagBoard:
     """
@@ -595,10 +596,9 @@ class NovagBoard:
         except ValueError:
             n = 0
 
-        if n < 5:
-            await Observable.fire(Event.DRAWRESULT(result=True))
-        else:
-            await Observable.fire(Event.MATERESULT(result=True))
+        # There is no event for a board-reported result: picochess detects mate and
+        # draws from the moves itself, so only log the board's verdict.
+        logger.info("NovagBoard: board reports %s", "a draw" if n < 5 else "checkmate")
 
     async def _handle_move_line(self, body: str) -> None:
         """

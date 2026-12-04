@@ -1596,6 +1596,7 @@ class TestModeChangeUpdatesDgtMenuMode(unittest.IsolatedAsyncioTestCase):
             game=chess.Board(),
             play_mode=PlayMode.USER_WHITE,
             done_computer_fen=None,
+            get_move_check_board=lambda: self.controller.state.game,
             game_declared=False,
             newgame_happened=False,
             picotutor=None,
@@ -2257,6 +2258,46 @@ class TestBestMoveModeTransitionRace(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.move, self.board.peek())
         self.assertIsNone(self.controller.state.done_computer_fen)
 
+    async def test_noeboard_engine_move_game_end_updates_elo_with_result(self):
+        self.controller.board_type = mainloop.dgt.util.EBoard.NOEBOARD
+        self.controller.update_elo = AsyncMock()
+        self.controller._show_game_end = AsyncMock()
+        self.controller.state.check_game_state.return_value = Message.GAME_ENDS(
+            tc_init=None,
+            result=mainloop.GameResult.MATE,
+            play_mode=mainloop.PlayMode.USER_WHITE,
+            game=self.board,
+            mode=Mode.NORMAL,
+        )
+
+        with patch.object(mainloop.asyncio, "sleep", AsyncMock()):
+            await self.controller.process_main_events(self.best_move_event())
+
+        self.controller.update_elo.assert_awaited_once_with(mainloop.GameResult.MATE)
+
+    async def test_direct_alternative_move_game_end_updates_elo_with_result(self):
+        alternative = self.board.copy()
+        alternative.push_uci("e7e5")
+        self.controller.update_elo = AsyncMock()
+        self.controller._show_game_end = AsyncMock()
+        self.controller.state.play_mode = mainloop.PlayMode.USER_WHITE
+        self.controller.state.done_computer_fen = self.expected.board_fen()
+        self.controller.state.done_move = self.move
+        self.controller.state.takeback_active = False
+        self.controller.state.dgtmenu.get_game_altmove = Mock(return_value=True)
+        self.controller.state.check_game_state.return_value = Message.GAME_ENDS(
+            tc_init=None,
+            result=mainloop.GameResult.MATE,
+            play_mode=mainloop.PlayMode.USER_WHITE,
+            game=self.board,
+            mode=Mode.NORMAL,
+        )
+
+        with patch.object(mainloop.asyncio, "sleep", AsyncMock()):
+            await self.controller.process_fen(alternative.board_fen(), self.controller.state)
+
+        self.controller.update_elo.assert_awaited_once_with(mainloop.GameResult.MATE)
+
     def test_no_await_between_final_best_move_validation_and_claim(self):
         source = Path(mainloop.__file__).read_text(encoding="utf-8")
         tree = ast.parse(source)
@@ -2488,6 +2529,16 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.controller.state.error_fen)
         self.controller.state.start_clock.assert_awaited_once_with()
 
+    async def test_coach_without_tutor_analysis_releases_position_mode_and_restarts_clock(self):
+        self.controller.state.picotutor.get_pos_analysis.return_value = None
+
+        await self.controller.call_pico_coach()
+
+        self.assertFalse(self.controller.state.position_mode)
+        self.assertFalse(self.controller.state.coach_triggered)
+        self.assertIsNone(self.controller.state.error_fen)
+        self.controller.state.start_clock.assert_awaited_once_with()
+
     async def test_coach_does_not_claim_position_mode_during_engine_turn(self):
         self.controller.state.game.turn = chess.BLACK
 
@@ -2618,6 +2669,45 @@ class TestOnlineTimeControl(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertLess(set_tctrl_await.lineno, reset_call.lineno)
+
+    async def test_switch_online_publishes_online_user_names(self):
+        controller = object.__new__(mainloop.MainLoop)
+        controller.online_mode = Mock(return_value=True)
+        controller.state = SimpleNamespace(
+            set_online_tctrl=AsyncMock(),
+            time_control=Mock(),
+            game=chess.Board(),
+            play_mode=mainloop.PlayMode.USER_WHITE,
+            engine_file="",
+        )
+        user_info = ("ok", "w", "me", "them", 5, 3)
+        mode_info = mainloop.ModeInfo
+        saved = {
+            name: getattr(mode_info, name)
+            for name in ("online_mode", "online_own_user", "online_opponent", "pgn_mode", "emulation_mode")
+        }
+
+        with patch.multiple(mode_info, **saved), patch.object(
+            mainloop, "read_online_user_info", return_value=user_info
+        ):
+            await controller.switch_online()
+            own_user, opponent = mode_info.get_online_own_user(), mode_info.get_online_opponent()
+
+        self.assertEqual("me", own_user)
+        self.assertEqual("them", opponent)
+
+    def test_mainloop_has_no_self_self_attribute_access(self):
+        source = ast.parse(Path(mainloop.__file__).read_text(encoding="utf-8"))
+        damaged = [
+            node.lineno
+            for node in ast.walk(source)
+            if isinstance(node, ast.Attribute)
+            and node.attr == "self"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "self"
+        ]
+
+        self.assertEqual([], damaged)
 
 
 class TestAlternativeMovePendingState(unittest.TestCase):
@@ -2765,6 +2855,7 @@ class TestPonderHitContinuationClockEvents(unittest.IsolatedAsyncioTestCase):
         self.controller.state = SimpleNamespace(
             game=self.board,
             get_fen=self.board.fen,
+            get_move_check_board=lambda: self.board,
             best_sent_depth=SimpleNamespace(set_best=Mock()),
             pb_move=chess.Move.null(),
         )

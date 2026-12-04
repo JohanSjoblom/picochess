@@ -368,7 +368,7 @@ class DgtMenu(object):
         self.menu_fav_group_engine_index = 0
         self.menu_starred_engine_index = 0
         self.menu_starred_engine_level = 0
-        self.menu_starred_engine_profile_id = None
+        self.menu_starred_engine_profile_id: str | None = None
         self.menu_starred_manufacturer_index = 0
         self.menu_starred_group_engine_index = 0
         self.menu_engine = EngineTop.MODERN_ENGINE

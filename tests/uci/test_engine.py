@@ -87,6 +87,22 @@ class TestEngine(unittest.IsolatedAsyncioTestCase):
         eng.analyser.start.assert_called_once()
         self.assertFalse(eng.pondering)
 
+    async def test_level_change_startup_keeps_analysis_allowed(self):
+        # Event.LEVEL calls startup() without set_mode() afterwards.
+        eng = UciEngine("some_engine", UciShell(), "", self.loop)
+        eng.engine = MockEngine()
+        await eng.startup({})
+        eng.set_mode(ponder=False)
+        eng.analyser = Mock()
+        eng.analyser.is_running.return_value = False
+        eng.playing = Mock()
+        eng.playing.is_waiting_for_move.return_value = False
+
+        await eng.startup({UCI_ELO: "1400"})
+        await eng.start_analysis(chess.Board())
+
+        eng.analyser.start.assert_called_once()
+
     async def test_engine_uses_elo(self):
         eng = UciEngine("some_test_engine", UciShell(), "", self.loop)
         eng.engine = MockEngine()

@@ -14,7 +14,8 @@ if [ ! -x /usr/bin/nmcli ]; then
   exit 1
 fi
 
-echo "${USER_NAME} ALL=NOPASSWD: /usr/bin/nmcli" > "${SUDOERS_FILE}"
+# Only the commands server.py runs; plain nmcli as root could reconfigure anything.
+echo "${USER_NAME} ALL=NOPASSWD: /usr/bin/nmcli dev wifi connect *, /usr/bin/nmcli -g IP4.ADDRESS dev show wlan0" > "${SUDOERS_FILE}"
 chmod 0440 "${SUDOERS_FILE}"
 
 if visudo -cf "${SUDOERS_FILE}" >/dev/null 2>&1; then

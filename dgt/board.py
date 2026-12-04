@@ -254,8 +254,8 @@ class DgtBoard(EBoard):
                 array.append(item.value)
             elif isinstance(item, str):
                 for character in item:
-                    if character in char_to_xl:
-                        array.append(char_to_xl[character.lower()])
+                    # unmapped characters become a blank so the packet keeps its declared length
+                    array.append(char_to_xl.get(character.lower(), 0x00))
             else:
                 logger.error("type not supported [%s]", type(item))
                 return False

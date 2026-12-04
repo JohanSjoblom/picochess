@@ -3886,7 +3886,11 @@ class MainLoop:
             await DisplayMsg.show(Message.WRONG_FEN())
             return
         if not self.state.set_ponder_turn(turn):
-            logger.warning("side change is only available in standard PONDER")
+            if self.state.interaction_mode == Mode.PONDER and self.state.variant == "chess":
+                logger.info("PONDER side change rejected: the other king would be in check")
+                await DisplayMsg.show(Message.WRONG_FEN())
+            else:
+                logger.warning("side change is only available in standard PONDER")
             return
 
         logger.info(

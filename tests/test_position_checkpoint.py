@@ -137,6 +137,16 @@ class TestPositionCheckpoint(unittest.TestCase):
         self.state.variant = "atomic"
         self.assertFalse(self.state.set_ponder_turn(chess.BLACK))
 
+    def test_side_change_rejects_position_with_other_king_in_check(self):
+        for move in ["e2e4", "f7f6", "d1h5"]:
+            self.state.push_move(chess.Move.from_uci(move))
+        self.state.interaction_mode = Mode.PONDER
+        fen = self.state.game.fen()
+
+        self.assertFalse(self.state.set_ponder_turn(chess.WHITE))
+        self.assertEqual(fen, self.state.game.fen())
+        self.assertEqual(3, len(self.state.game.move_stack))
+
     def test_checkpoint_cannot_cross_variant_change(self):
         self.state.save_position_checkpoint()
         self.state.variant = "atomic"

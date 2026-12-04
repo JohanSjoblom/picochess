@@ -1,9 +1,11 @@
 import asyncio
+import os
 import threading
 import time
 import unittest
 from unittest.mock import patch
 
+import utilities
 from utilities import (
     AsyncRepeatingTimer,
     _choose_wayland_backend,
@@ -15,6 +17,7 @@ from utilities import (
     update_pico_engines,
     update_pico_v4,
     update_picochess_now,
+    write_picochess_ini,
 )
 
 
@@ -39,6 +42,15 @@ class TestUtilities(unittest.TestCase):
 
         run.assert_not_called()
         popen.assert_not_called()
+
+    @patch("utilities.ConfigObj")
+    def test_write_picochess_ini_uses_install_directory(self, config_obj):
+        # Configuration reads the ini beside the code, so writes must not depend on the working directory.
+        write_picochess_ini("engine-level", "Elo@2200")
+
+        expected = os.path.join(os.path.dirname(utilities.__file__), "picochess.ini")
+        self.assertEqual(expected, config_obj.call_args.args[0])
+        config_obj.return_value.write.assert_called_once_with()
 
     def test_engine_mame_par(self):
         self.assertEqual("-speed 1.0 -sound none", get_engine_mame_par(1.0))

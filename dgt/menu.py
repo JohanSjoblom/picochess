@@ -1055,10 +1055,10 @@ class DgtMenu(object):
         """Disable picochess display."""
         self.picochess_displayed.discard(dev)
 
-    def enable_picochess_displayed(self, dev):
+    async def enable_picochess_displayed(self, dev):
         """Enable picochess display."""
         self.picochess_displayed.add(dev)
-        self.updt_tags = get_tags()
+        self.updt_tags = await asyncio.to_thread(get_tags)
         try:
             self.updt_version = [item[1] for item in self.updt_tags].index(version)
         except ValueError:
@@ -3598,7 +3598,7 @@ class DgtMenu(object):
             text = await self._fire_dispatchdgt(text)
 
         elif self.state == MenuState.SYS_INFO_IP:
-            live_int_ip = get_internal_ip()
+            live_int_ip = await asyncio.to_thread(get_internal_ip)
             if live_int_ip is not None:
                 self.int_ip = live_int_ip
             display_int_ip = live_int_ip or self.int_ip

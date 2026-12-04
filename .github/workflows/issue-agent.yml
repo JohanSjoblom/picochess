@@ -18,7 +18,9 @@ jobs:
 
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v6
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
 
       - name: Show current files
         run: |
@@ -28,13 +30,13 @@ jobs:
           ls -la tools
 
       - name: Setup Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
         with:
           python-version: "3.12"
 
       - name: Install dependencies
         run: |
-          python -m pip install requests
+          python -m pip install requests==2.32.5
 
       - name: Run agent
         env:

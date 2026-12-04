@@ -300,6 +300,9 @@ class PicochessState:
         scratch = self.game.copy(stack=False)
         scratch.turn = bool(turn)
         scratch.ep_square = None
+        if scratch.was_into_check():
+            # The side no longer to move would be in check: an illegal position for engines.
+            return False
         self.game = scratch
         return True
 

@@ -1621,15 +1621,7 @@ class MainLoop:
         if bit_board.is_valid():
             logger.debug("molli PGN fen is valid!")
             self.state.game = chess.Board(bit_board.fen())
-            # Sync variant boards with new position
-            if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                self.state._threecheck_board.set_fen(bit_board.fen())
-            elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                self.state._atomic_board.set_fen(bit_board.fen())
-            elif self.state.variant == "racingkings" and self.state._racingkings_board is not None:
-                self.state._racingkings_board.set_fen(bit_board.fen())
-            elif self.state.variant == "antichess" and self.state._antichess_board is not None:
-                self.state._antichess_board.set_fen(bit_board.fen())
+            self.state.sync_variant_board()
             self.state.done_computer_fen = None
             self.state.done_move = self.state.pb_move = chess.Move.null()
             self.state.searchmoves.reset()
@@ -4354,11 +4346,7 @@ class MainLoop:
 
                     if accepted_fen:
                         self.state.game = chess.Board(accepted_fen)
-                        # Sync variant boards with new position
-                        if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                            self.state._threecheck_board.set_fen(accepted_fen)
-                        elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                            self.state._atomic_board.set_fen(accepted_fen)
+                        self.state.sync_variant_board()
                         self._update_variant_shared()
                         await self.engine.newgame(self.state.engine_board_copy(), False)
                         self.state.best_sent_depth.reset()
@@ -4593,6 +4581,8 @@ class MainLoop:
             fen_board_valid = False
             logger.warning("Invalid board setup in PGN headers: %s", fen_header)
             self.state.game = chess.Board()
+        # start the variant board at the PGN root before the loaded moves are pushed
+        self.state.sync_variant_board()
         l_move = chess.Move.null()
 
         update_speed = 1.0
@@ -5933,18 +5923,12 @@ class MainLoop:
                 event_game,
                 preserve_history=preserve_history,
             )
-            setup_fen = self.state.game.fen()
             if getattr(event, "from_scan", False):
                 clear_preserved_mame_history(self.shared)
 
             # Reset variant boards if active (new position = new state)
-            if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                self.state._threecheck_board.set_fen(setup_fen)
-                self._update_variant_shared()
-            elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                self.state._atomic_board.set_fen(setup_fen)
-            elif self.state.variant == "racingkings" and self.state._racingkings_board is not None:
-                self.state._racingkings_board.set_fen(setup_fen)
+            self.state.sync_variant_board()
+            self._update_variant_shared()
 
             # see new_game
             await self.stop_search_and_clock()
@@ -6507,11 +6491,7 @@ class MainLoop:
                 bit_board.set_fen(bit_board.fen())
                 if bit_board.is_valid():
                     self.state.game = chess.Board(bit_board.fen())
-                    # Sync variant boards with new position
-                    if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                        self.state._threecheck_board.set_fen(bit_board.fen())
-                    elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                        self.state._atomic_board.set_fen(bit_board.fen())
+                    self.state.sync_variant_board()
                     #  await self.stop_search_and_clock()
                     await self.engine.newgame(self.state.engine_board_copy())
                     self.state.best_sent_depth.reset()

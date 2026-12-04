@@ -352,6 +352,42 @@ class TestVariantContracts(unittest.TestCase):
                 else:
                     controller.state.searchmoves.book.assert_not_called()
 
+    def test_threecheck_non_playing_analysis_reads_the_variant_board(self):
+        self.state.variant = "3check"
+        self.state._threecheck_board = chess.variant.ThreeCheckBoard()
+        analysed_fen = self.state.get_fen()
+        self.assertNotEqual(analysed_fen, self.state.game.fen())
+        info = {
+            "depth": 14,
+            "pv": [chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e5")],
+            "score": chess.engine.PovScore(chess.engine.Cp(20), chess.WHITE),
+        }
+
+        async def get_analysis(board):
+            # same FEN guard as UciEngine.get_analysis
+            if board.fen() == analysed_fen:
+                return {"info": [info], "fen": analysed_fen}
+            return {"info": [], "fen": ""}
+
+        controller = object.__new__(MainLoop)
+        controller.state = self.state
+        controller.engine = SimpleNamespace(get_analysis=get_analysis, is_thinking=Mock(return_value=False))
+        controller.state.picotutor = SimpleNamespace(can_use_coach_analyser=Mock(return_value=False))
+        controller.playing_game_analysis_stopped = Mock(return_value=False)
+        controller.is_coach_analyser = Mock(return_value=False)
+        controller.eng_plays = Mock(return_value=False)
+        controller.pgn_mode = Mock(return_value=False)
+        controller._start_or_stop_analysis_as_needed = AsyncMock()
+        controller.send_web_analysis = AsyncMock()
+
+        with patch("mainloop.Observable.fire", AsyncMock()) as fire:
+            result = self.loop.run_until_complete(controller.analyse(allow_autoplay=False))
+
+        self.assertIs(info, result)
+        controller.send_web_analysis.assert_awaited_once()
+        self.assertEqual(3, fire.await_count)
+        self.assertEqual(14, self.state.best_sent_depth.last_seen_depth)
+
 
 if __name__ == "__main__":
     unittest.main()

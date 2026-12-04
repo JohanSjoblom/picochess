@@ -1122,10 +1122,17 @@ class OsaBoard:
         sig = _move_signature(line)
 
         # ── Echo suppression ─────────────────────────────────────────────────
+        # The board may report our move twice (protocol echo, then the human's
+        # physical completion), so the signature stays armed until a different
+        # move line arrives: a repeat of a coordinate move cannot be the human's
+        # reply (its from-square is empty now). Castling signatures are colour-
+        # free, so those are dropped on the first match: O-O may answer O-O.
         if self._last_sent_sig and sig and sig == self._last_sent_sig:
             logger.debug("OsaBoard: suppressed echo of %r", line)
-            self._last_sent_sig = None
+            if sig in ("OO", "OOO"):
+                self._last_sent_sig = None
             return
+        self._last_sent_sig = None
 
         move = _osa_to_move(line, self._turn)
         if move is None:

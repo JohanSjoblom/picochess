@@ -234,7 +234,14 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
                 startup=AsyncMock(return_value=True),
                 newgame=AsyncMock(),
                 quit=AsyncMock(),
-                get_mame_capabilities=Mock(return_value=SimpleNamespace(retro_info=Mock(return_value=""))),
+                get_mame_capabilities=Mock(
+                    return_value=SimpleNamespace(retro_info=Mock(return_value=""), as_dict=Mock(return_value={}))
+                ),
+                get_name=Mock(return_value="Chesster"),
+                has_levels=Mock(return_value=False),
+                has_chess960=Mock(return_value=False),
+                has_ponder=Mock(return_value=False),
+                is_mame_engine=Mock(return_value=True),
             )
 
         patch.object(mainloop, "UciEngine", side_effect=make).start()
@@ -264,6 +271,21 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(2.0, self.dgtmenu.rspeed)
         self.assertEqual(0, self.dgtmenu.engine_index)
         self.assertNotIn("rspeed", [c.args[0] for c in self.write_ini.call_args_list])
+
+    async def test_preserved_mame_history_is_cleared_only_by_a_successful_selection(self):
+        old_engine = self.controller.engine
+        for loaded, history_kept in (((True,), False), ((False, True), True)):
+            with self.subTest(new_engine_loads=loaded[0]):
+                self.started.clear()
+                self.controller.engine = old_engine
+                self.controller.state.engine_file = self.OLD_FILE
+                self.controller.state.searchmoves = SimpleNamespace(reset=Mock())
+                self.controller.shared = {"preserved_mame_history": {"pgn": "1. e4 *"}}
+                self.engine_factory(*loaded)
+                patch.object(mainloop.MainLoop, "set_wait_state", side_effect=StopHere, create=True).start()
+                with self.assertRaises(StopHere):
+                    await self.select(self.NEW_FILE)
+                self.assertEqual(history_kept, "preserved_mame_history" in self.controller.shared)
 
     async def test_other_engine_keeps_the_retro_speed(self):
         self.engine_factory(True)

@@ -231,6 +231,77 @@ class TestUserMoveRace(unittest.IsolatedAsyncioTestCase):
         self.time_control.add_time.assert_called_once_with(chess.WHITE)
         self.controller._think_after_current_user_move.assert_awaited_once()
 
+    async def test_coach_release_and_invalidation_precede_engine_stop(self):
+        revision_at = {}
+
+        def release_coach():
+            revision_at["coach release"] = self.state.user_move_revision
+
+        async def stop(*, ponder_hit=False):
+            revision_at["engine stop"] = self.state.user_move_revision
+            return mainloop.SearchStopOutcome()
+
+        self.controller._release_coach_position_mode_for_move.side_effect = release_coach
+        self.controller.stop_search_and_clock_with_outcome = stop
+
+        self.assertTrue(await self.controller.user_move(self.move, sliding=False))
+
+        # Coach is released before old tasks are invalidated, and both happen
+        # before the move waits for the engine and clock to stop.
+        self.assertEqual({"coach release": 0, "engine stop": 1}, revision_at)
+
+    async def test_no_other_task_runs_between_clock_mutation_and_move_push(self):
+        loop = asyncio.get_running_loop()
+        moves_seen_by_other_task = []
+        self.time_control.add_time.side_effect = lambda _color: loop.call_soon(
+            lambda: moves_seen_by_other_task.append(list(self.board.move_stack))
+        )
+        self.controller.stop_search_and_clock_with_outcome = AsyncMock(
+            return_value=mainloop.SearchStopOutcome()
+        )
+
+        self.assertTrue(await self.controller.user_move(self.move, sliding=False))
+        await asyncio.sleep(0)
+
+        self.assertEqual([[self.move]], moves_seen_by_other_task)
+
+    async def test_replacement_positions_are_published_after_push_before_tutor_feedback(self):
+        class TutorReached(Exception):
+            pass
+
+        legal_fens_before_move = ["position after Bb3"]
+        moves_at_publication = []
+        seen_by_tutor = {}
+        publish = self.controller._publish_user_move_legal_fens
+
+        def recording_publish(legal_fens):
+            moves_at_publication.append(list(self.board.move_stack))
+            publish(legal_fens)
+
+        async def tutor_push(_move, _game):
+            seen_by_tutor["last_legal_fens"] = self.state.last_legal_fens
+            seen_by_tutor["legal_fens"] = self.state.legal_fens
+            raise TutorReached
+
+        self.state.legal_fens = ["stale"]
+        self.state.picotutor = SimpleNamespace(push_move=AsyncMock(side_effect=tutor_push))
+        self.controller.picotutor_mode.return_value = True
+        self.controller._publish_user_move_legal_fens = recording_publish
+        self.controller.stop_search_and_clock_with_outcome = AsyncMock(
+            return_value=mainloop.SearchStopOutcome()
+        )
+
+        with self.assertRaises(TutorReached):
+            await self.controller.user_move(
+                self.move, sliding=False, legal_fens_before_move=legal_fens_before_move
+            )
+
+        self.assertEqual([[self.move]], moves_at_publication)
+        self.assertEqual(
+            {"last_legal_fens": legal_fens_before_move, "legal_fens": []},
+            seen_by_tutor,
+        )
+
     async def _assert_pending_move_is_committed(self, mode, move):
         announced_position = self.board.copy()
         announced_position.push(self.move)
@@ -395,6 +466,31 @@ class TestUserMoveRace(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(await self.controller.user_move(self.move, sliding=False))
         return reply
+
+    async def test_analysis_continuation_is_cached_before_and_published_after_the_push(self):
+        moves_at_depth_cache = []
+        published = []
+
+        async def publish(events, fen):
+            published.append((list(self.board.move_stack), events, fen))
+
+        self.state.best_sent_depth.set_best.side_effect = (
+            lambda *_args: moves_at_depth_cache.append(list(self.board.move_stack))
+        )
+        self.controller._publish_analysis_events_for_position = publish
+
+        with patch.object(mainloop.Observable, "fire", new=AsyncMock()) as fire:
+            await self._commit_analysis_hit(mainloop.SearchStopOutcome())
+
+        # The continuation belongs to the position before the move, but its
+        # clock events are released only for the position after it.
+        fire.assert_not_awaited()
+        self.assertEqual([[]], moves_at_depth_cache)
+        self.assertEqual(1, len(published))
+        moves, events, fen = published[0]
+        self.assertEqual([self.move], moves)
+        self.assertTrue(events)
+        self.assertEqual(self.board.fen(), fen)
 
     async def test_completed_forced_stop_keeps_ponder_but_clears_depth_cache(self):
         reply = await self._commit_analysis_hit(

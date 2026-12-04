@@ -5,6 +5,23 @@
 # Run this as normal user, not as sudo
 #
 
+# Release assets are pinned by SHA-256. When an asset is re-uploaded or a new
+# release is used, update its *_SHA256 value from the release SHA256SUMS.
+verify_sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$1" | cut -d' ' -f1)
+    elif command -v shasum >/dev/null 2>&1; then
+        actual=$(shasum -a 256 "$1" | cut -d' ' -f1)
+    else
+        echo "Error: need sha256sum or shasum to verify $1" >&2
+        return 1
+    fi
+    if [ "$actual" != "$2" ]; then
+        echo "Error: SHA-256 mismatch for $1 (expected $2, got $actual)" >&2
+        return 1
+    fi
+}
+
 usage() {
     cat <<EOF
 Usage: $0 [small|large]
@@ -110,10 +127,12 @@ if [ "$ARCH" = "aarch64" ]; then
 
         if [ "$ENGINE_VARIANT" = "large" ]; then
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-aarch64-large.tar.gz"
+            ENGINE_SHA256="f5f3c5a9ee45ac5f09940f0521ab3945eba6a8487b9fc0a7f23ebbb703c2b73a"
             TMPFILE="$TMP_DIR/engines-aarch64-large.tar.gz"
             ENGINE_DESC="aarch64 large engine package"
         else
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-aarch64-small.tar.gz"
+            ENGINE_SHA256="c7dfbd25358b7935e6317f8c34d2ab97bd06cf7f568d1ad77009f1292dc8a9f3"
             TMPFILE="$TMP_DIR/engines-aarch64-small.tar.gz"
             ENGINE_DESC="aarch64 small engine package"
         fi
@@ -129,7 +148,7 @@ if [ "$ARCH" = "aarch64" ]; then
         fi
 
         echo "Extracting $ENGINE_DESC..."
-        tar -xzf "$TMPFILE" -C "$ENGINES_DIR/aarch64" || {
+        verify_sha256 "$TMPFILE" "${ENGINE_SHA256}" && tar -xzf "$TMPFILE" -C "$ENGINES_DIR/aarch64" || {
             echo "Extraction failed for $ENGINE_DESC." 1>&2
             sh "$RESTORE_SCRIPT" arch "$ARCH"
             rm -f "$TMPFILE"
@@ -148,6 +167,7 @@ if [ "$ARCH" = "aarch64" ]; then
             mkdir -p "$ENGINES_DIR/mame_emulation" || exit 1
 
             MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-mame-large.tar.gz"
+            MAME_SHA256="9728dce5fa845615af0f7ac1c66e355e99f41db79eb673f7b0bdb32f294e890b"
             MAME_TMP="$TMP_DIR/engines-mame-large.tar.gz"
 
             echo "Downloading MAME emulation package..."
@@ -161,7 +181,7 @@ if [ "$ARCH" = "aarch64" ]; then
             fi
 
             echo "Extracting MAME emulation package..."
-            tar -xzf "$MAME_TMP" -C "$ENGINES_DIR/mame_emulation" || {
+            verify_sha256 "$MAME_TMP" "${MAME_SHA256}" && tar -xzf "$MAME_TMP" -C "$ENGINES_DIR/mame_emulation" || {
                 echo "Extraction failed for MAME emulation package." 1>&2
                 rm -f "$MAME_TMP"
                 exit 1
@@ -182,6 +202,7 @@ if [ "$ARCH" = "aarch64" ]; then
             mkdir -p "$ENGINES_DIR/rodent3" || exit 1
 
             RODENT3_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-rodent3-large.tar.gz"
+            RODENT3_SHA256="2eb0a1980094442b81c3b424d651e1d2b67b4377a064e0de7076df37fd9c731b"
             RODENT3_TMP="$TMP_DIR/engines-rodent3-large.tar.gz"
 
             echo "Downloading Rodent III package..."
@@ -195,7 +216,7 @@ if [ "$ARCH" = "aarch64" ]; then
             fi
 
             echo "Extracting Rodent III package..."
-            tar -xzf "$RODENT3_TMP" -C "$ENGINES_DIR/rodent3" || {
+            verify_sha256 "$RODENT3_TMP" "${RODENT3_SHA256}" && tar -xzf "$RODENT3_TMP" -C "$ENGINES_DIR/rodent3" || {
                 echo "Extraction failed for Rodent III package." 1>&2
                 rm -f "$RODENT3_TMP"
                 exit 1
@@ -212,6 +233,7 @@ if [ "$ARCH" = "aarch64" ]; then
             mkdir -p "$ENGINES_DIR/rodent4" || exit 1
 
             RODENT4_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/aarch64_rodent4_large.tar.gz"
+            RODENT4_SHA256="68175699265c297fdc615bc9a91d7e18dd0b3f5687b2f5ad6c5f2ae8b7a31afd"
             RODENT4_TMP="$TMP_DIR/aarch64_rodent4_large.tar.gz"
 
             echo "Downloading Rodent IV package..."
@@ -225,7 +247,7 @@ if [ "$ARCH" = "aarch64" ]; then
             fi
 
             echo "Extracting Rodent IV package..."
-            tar -xzf "$RODENT4_TMP" -C "$ENGINES_DIR/rodent4" || {
+            verify_sha256 "$RODENT4_TMP" "${RODENT4_SHA256}" && tar -xzf "$RODENT4_TMP" -C "$ENGINES_DIR/rodent4" || {
                 echo "Extraction failed for Rodent IV package." 1>&2
                 rm -f "$RODENT4_TMP"
                 exit 1
@@ -251,10 +273,12 @@ if [ "$ARCH" = "x86_64" ]; then
 
         if [ "$ENGINE_VARIANT" = "large" ]; then
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_engines_large.tar.gz"
+            ENGINE_SHA256="0daf5174329ae98d2cd0b1f02bd9f13a17fe02b1d8dc242149b2343e67171f36"
             TMPFILE="$TMP_DIR/x86_64_engines_large.tar.gz"
             ENGINE_DESC="x86_64 large engine package"
         else
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-x86_64-small.tar.gz"
+            ENGINE_SHA256="065ddef4d073eaf181527a8fd2478281a56ce6f4a4f1b132ee141d72236cac52"
             TMPFILE="$TMP_DIR/engines-x86_64-small.tar.gz"
             ENGINE_DESC="x86_64 small engine package"
         fi
@@ -270,7 +294,7 @@ if [ "$ARCH" = "x86_64" ]; then
         fi
 
         echo "Extracting $ENGINE_DESC..."
-        tar -xzf "$TMPFILE" -C "$ENGINES_DIR/x86_64" || {
+        verify_sha256 "$TMPFILE" "${ENGINE_SHA256}" && tar -xzf "$TMPFILE" -C "$ENGINES_DIR/x86_64" || {
             echo "Extraction failed for $ENGINE_DESC." 1>&2
             sh "$RESTORE_SCRIPT" arch "$ARCH"
             rm -f "$TMPFILE"
@@ -289,6 +313,7 @@ if [ "$ARCH" = "x86_64" ]; then
             mkdir -p "$ENGINES_DIR/mame_emulation" || exit 1
 
             MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_mame_large.tar.gz"
+            MAME_SHA256="09b6082ef60126ec0c44eaa5236ed732741f378b89f85d831b173532e3a44de4"
             MAME_TMP="$TMP_DIR/x86_64_mame_large.tar.gz"
 
             echo "Downloading MAME emulation package..."
@@ -302,7 +327,7 @@ if [ "$ARCH" = "x86_64" ]; then
             fi
 
             echo "Extracting MAME emulation package..."
-            tar -xzf "$MAME_TMP" -C "$ENGINES_DIR/mame_emulation" || {
+            verify_sha256 "$MAME_TMP" "${MAME_SHA256}" && tar -xzf "$MAME_TMP" -C "$ENGINES_DIR/mame_emulation" || {
                 echo "Extraction failed for MAME emulation package." 1>&2
                 rm -f "$MAME_TMP"
                 exit 1
@@ -323,6 +348,7 @@ if [ "$ARCH" = "x86_64" ]; then
             mkdir -p "$ENGINES_DIR/rodent3" || exit 1
 
             RODENT3_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_rodent3_large.tar.gz"
+            RODENT3_SHA256="76b85a6b99164dae065c1f21cfb308ed2b3a1070fa84837690ab124b05d3d450"
             RODENT3_TMP="$TMP_DIR/x86_64_rodent3_large.tar.gz"
 
             echo "Downloading Rodent III package..."
@@ -336,7 +362,7 @@ if [ "$ARCH" = "x86_64" ]; then
             fi
 
             echo "Extracting Rodent III package..."
-            tar -xzf "$RODENT3_TMP" -C "$ENGINES_DIR/rodent3" || {
+            verify_sha256 "$RODENT3_TMP" "${RODENT3_SHA256}" && tar -xzf "$RODENT3_TMP" -C "$ENGINES_DIR/rodent3" || {
                 echo "Extraction failed for Rodent III package." 1>&2
                 rm -f "$RODENT3_TMP"
                 exit 1
@@ -353,6 +379,7 @@ if [ "$ARCH" = "x86_64" ]; then
             mkdir -p "$ENGINES_DIR/rodent4" || exit 1
 
             RODENT4_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_rodent4_large.tar.gz"
+            RODENT4_SHA256="7ad323312ea8322d9e1006fe0cb4fce3e6cc0624f8371ac6d2519c2c1bba506e"
             RODENT4_TMP="$TMP_DIR/x86_64_rodent4_large.tar.gz"
 
             echo "Downloading Rodent IV package..."
@@ -366,7 +393,7 @@ if [ "$ARCH" = "x86_64" ]; then
             fi
 
             echo "Extracting Rodent IV package..."
-            tar -xzf "$RODENT4_TMP" -C "$ENGINES_DIR/rodent4" || {
+            verify_sha256 "$RODENT4_TMP" "${RODENT4_SHA256}" && tar -xzf "$RODENT4_TMP" -C "$ENGINES_DIR/rodent4" || {
                 echo "Extraction failed for Rodent IV package." 1>&2
                 rm -f "$RODENT4_TMP"
                 exit 1
@@ -388,6 +415,7 @@ if [ ! -d "$ENGINES_DIR/lc0_weights" ]; then
     mkdir -p "$ENGINES_DIR/lc0_weights" || exit 1
 
     WEIGHTS_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/lc0_weights.tar.gz"
+    WEIGHTS_SHA256="6b4d6b0c23fdd8f3e955a639b597aaefa403452b692ce012c03145b35f84e66f"
     TMPFILE="$TMP_DIR/lc0_weights.tar.gz"
 
     echo "Downloading LC0 weights..."
@@ -401,7 +429,7 @@ if [ ! -d "$ENGINES_DIR/lc0_weights" ]; then
     fi
 
     echo "Extracting LC0 weights..."
-    tar -xzf "$TMPFILE" -C "$ENGINES_DIR/lc0_weights" || {
+    verify_sha256 "$TMPFILE" "${WEIGHTS_SHA256}" && tar -xzf "$TMPFILE" -C "$ENGINES_DIR/lc0_weights" || {
         echo "Extraction failed for LC0 weights." 1>&2
         sh "$RESTORE_SCRIPT" lc0
         rm -f "$TMPFILE"
@@ -420,6 +448,7 @@ if [ ! -d "$ENGINES_DIR/script_engines" ]; then
     mkdir -p "$ENGINES_DIR/script_engines" || exit 1
 
     SCRIPTS_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/script_engines.tar.gz"
+    SCRIPTS_SHA256="a9fecd3933b8a2b2d3d19ecfdce6fce46004eda094b210d6777dcce60116a2d0"
     TMPFILE="$TMP_DIR/script_engines.tar.gz"
 
     echo "Downloading script engines..."
@@ -433,7 +462,7 @@ if [ ! -d "$ENGINES_DIR/script_engines" ]; then
     fi
 
     echo "Extracting script engines..."
-    tar -xzf "$TMPFILE" -C "$ENGINES_DIR/script_engines" || {
+    verify_sha256 "$TMPFILE" "${SCRIPTS_SHA256}" && tar -xzf "$TMPFILE" -C "$ENGINES_DIR/script_engines" || {
         echo "Extraction failed for script engines." 1>&2
         rm -f "$TMPFILE"
         exit 1
@@ -452,6 +481,7 @@ if [ "$ENGINE_VARIANT" = "large" ]; then
         mkdir -p "$ENGINES_DIR/pgn_engine/pgn_audio" || exit 1
 
         AUDIO_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/pgn_audio.tar.gz"
+        AUDIO_SHA256="500218e07a3f4c6587ae2b35858ac66fac79f50ecaeaf074b8bf68cba0ee3462"
         TMPFILE="$TMP_DIR/pgn_audio.tar.gz"
 
         echo "Downloading pgn_audio files..."
@@ -465,7 +495,7 @@ if [ "$ENGINE_VARIANT" = "large" ]; then
         fi
 
         echo "Extracting pgn_audio files..."
-        tar -xzf "$TMPFILE" -C "$ENGINES_DIR/pgn_engine/pgn_audio" || { rm -f "$TMPFILE"; exit 1; }
+        verify_sha256 "$TMPFILE" "${AUDIO_SHA256}" && tar -xzf "$TMPFILE" -C "$ENGINES_DIR/pgn_engine/pgn_audio" || { rm -f "$TMPFILE"; exit 1; }
         rm -f "$TMPFILE"
 
         echo "pgn_audio files installed successfully."

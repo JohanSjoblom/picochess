@@ -368,7 +368,7 @@ class DgtMenu(object):
         self.menu_fav_group_engine_index = 0
         self.menu_starred_engine_index = 0
         self.menu_starred_engine_level = 0
-        self.menu_starred_engine_profile_id = None
+        self.menu_starred_engine_profile_id: str | None = None
         self.menu_starred_manufacturer_index = 0
         self.menu_starred_group_engine_index = 0
         self.menu_engine = EngineTop.MODERN_ENGINE
@@ -3897,7 +3897,7 @@ class DgtMenu(object):
             text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_ok"))
             try:
                 subprocess.Popen(
-                    ["sudo", "-n", "/opt/picochess/Fix_bluetooth.sh"],
+                    ["sudo", "-n", "/usr/local/libexec/picochess/Fix_bluetooth.sh"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     universal_newlines=True,
@@ -3909,7 +3909,7 @@ class DgtMenu(object):
             text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_ok"))
             try:
                 subprocess.Popen(
-                    ["sudo", "-n", "/opt/picochess/reconnect-dgt-bt.sh"],
+                    ["sudo", "-n", "/usr/local/libexec/picochess/reconnect-dgt-bt.sh"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     universal_newlines=True,

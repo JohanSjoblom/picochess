@@ -138,7 +138,7 @@ import re
 from typing import Optional
 
 import chess
-import serial_asyncio  # type: ignore  (pip install pyserial-asyncio)
+import serial_asyncio  # type: ignore[import-untyped]  # pip install pyserial-asyncio
 
 from dgt.api import Event, Message
 from utilities import Observable, DisplayMsg
@@ -475,7 +475,7 @@ class OsaBoard:
 
         # Referee/orientation bookkeeping (kept for parity with the Citrine
         # driver; OSA has no physical flip, so this is informational only).
-        self._computer_is_white = None    # None until the first PLAY_MODE
+        self._computer_is_white: Optional[bool] = None    # None until the first PLAY_MODE
 
         # True once a move (human or engine) has been played in the current game.
         # picochess re-emits Message.PLAY_MODE whenever the side TO MOVE changes
@@ -1108,7 +1108,7 @@ class OsaBoard:
             # Event.TAKE_BACK; re-send the move sequence instead, so the
             # firmware is put back on our move rather than left believing an
             # undo is under way. This is the ONLY case that resends anything.
-            if self._awaiting_human_reply:
+            if self._awaiting_human_reply and self._last_sent_payload is not None:
                 logger.info(
                     "OsaBoard: take-back %r right after our own MOVE/BOARD ON/"
                     "ANALYSIS -> manipulation error, re-sending %s",

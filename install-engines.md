@@ -258,6 +258,23 @@ See Randy's [software-list documentation](https://github.com/RandyR99/mame_for_p
 for details. The release `SHA256SUMS` covers the new archives as well as the
 original 4.4.0 resources.
 
+### Release checksums
+
+`install-engines.sh`, `install-books-games.sh` and the macOS and Windows
+installers pin every release archive they download by SHA-256 and refuse to
+unpack an archive that does not match. When a release adds or re-uploads an
+archive:
+
+1. Upload a `SHA256SUMS` file with the release assets, for example
+   `sha256sum *.tar.gz *.zip *.sh > SHA256SUMS`.
+2. Copy the new values into the matching `*_SHA256` lines (and the `Sha256`
+   fields of `install-picochess-windows.ps1` and the `sha256` entries of
+   `install-picochess-mac.sh`). GitHub also shows each asset's digest in the
+   release API: `gh api repos/JohanSjoblom/picochess/releases/tags/<tag> --jq '.assets[] | "\(.digest) \(.name)"'`.
+
+Until the pins are updated, installs of a re-uploaded archive stop with a
+`SHA-256 mismatch` error instead of unpacking it.
+
 ## Adding a MAME retro engine with AI assistance
 
 This workflow is for Linux and Raspberry Pi installations with the matching

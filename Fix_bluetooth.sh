@@ -37,14 +37,15 @@ require_cmd systemctl
 require_cmd usermod
 
 PICOCHESS_VENV="/opt/picochess/venv"
-VENV_PYTHON="$PICOCHESS_VENV/bin/python"
-VENV_PYTHON=$(readlink -f "$VENV_PYTHON" 2>/dev/null || true)
-if [[ -x "$VENV_PYTHON" ]]; then
-  PYVER=$("$VENV_PYTHON" -c 'import sys; print("python%d.%d" % sys.version_info[:2])')
-  BLUEPY_HELPER="$PICOCHESS_VENV/lib/$PYVER/site-packages/bluepy/bluepy-helper"
-else
-  BLUEPY_HELPER=""
-fi
+# Find the helper without running the venv Python: the venv belongs to the
+# install user, and this script runs as root.
+BLUEPY_HELPER=""
+for candidate in "$PICOCHESS_VENV"/lib/python*/site-packages/bluepy/bluepy-helper; do
+  if [[ -f "$candidate" ]]; then
+    BLUEPY_HELPER="$candidate"
+    break
+  fi
+done
 
 step "Limpiando estado rfkill persistente..." "Clearing persistent rfkill state..."
 if [[ -d /var/lib/rfkill ]]; then

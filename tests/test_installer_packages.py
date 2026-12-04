@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -6,6 +7,12 @@ import unittest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+RELEASE_URL = re.compile(r'releases/download/v[\d.]+/([^"/]+)"\n\s*[A-Z0-9_]+_SHA256="([0-9a-f]{64})"')
+
+
+def pinned_hashes():
+    """Asset name -> SHA-256 pinned next to its download URL in install-engines.sh."""
+    return dict(RELEASE_URL.findall((REPO_ROOT / "install-engines.sh").read_text(encoding="utf-8")))
 
 
 class TestInstallerPackages(unittest.TestCase):
@@ -132,16 +139,24 @@ class TestInstallerPackages(unittest.TestCase):
                         self.assertEqual(b"existing resource", sentinel.read_bytes())
                         self.assertEqual(b"existing resource", weights.read_bytes())
 
-    def install_engines(self, arch, variant, *, existing_weights=False):
+    def install_engines(self, arch, variant, *, existing_weights=False, sha256sum=None):
         # Real script, isolated filesystem; replace downloads/extraction with logs.
+        # The fake download holds its URL, and the fake sha256sum reports the hash the
+        # script pins for that asset, so the real verify_sha256 check passes.
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             fake_bin = root / "bin"
             fake_bin.mkdir()
+            hashes = root / "pinned-hashes"
+            hashes.write_text("".join(f"{digest} {name}\n" for name, digest in pinned_hashes().items()))
             stubs = {
                 "uname": '#!/bin/sh\nprintf "%s\\n" "$TEST_ARCH"\n',
-                "curl": '#!/bin/sh\nprintf "%s\\n" "$4" >> "$DOWNLOAD_LOG"\n',
-                "tar": "#!/bin/sh\nexit 0\n",
+                "curl": '#!/bin/sh\nprintf "%s\\n" "$4" >> "$DOWNLOAD_LOG"\nprintf "%s" "$4" > "$3"\n',
+                "sha256sum": sha256sum or (
+                    '#!/bin/sh\nurl=$(cat "$1")\n'
+                    'printf "%s  %s\\n" "$(grep " ${url##*/}$" "$PINNED_HASHES" | cut -d" " -f1)" "$1"\n'
+                ),
+                "tar": '#!/bin/sh\nprintf "%s\\n" "$2" >> "$TAR_LOG"\n',
             }
             for name, contents in stubs.items():
                 path = fake_bin / name
@@ -158,9 +173,12 @@ class TestInstallerPackages(unittest.TestCase):
                     **self.env, "PATH": f"{fake_bin}:{self.env['PATH']}",
                     "REPO_DIR": str(root), "HOME": str(root),
                     "TEST_ARCH": arch, "DOWNLOAD_LOG": str(log),
+                    "PINNED_HASHES": str(hashes), "TAR_LOG": str(root / "tar-calls"),
                 },
                 capture_output=True, text=True, check=False,
             )
+            if sha256sum:
+                return result, (root / "tar-calls").exists()
             self.assertEqual(0, result.returncode, result.stderr)
             if existing_weights:
                 self.assertEqual(b"user network", (weights / "custom.pb.gz").read_bytes())
@@ -201,6 +219,27 @@ class TestInstallerPackages(unittest.TestCase):
                     urls,
                 )
                 self.assertTrue(any("script_engines" in url for url in urls))
+
+    def test_every_release_download_is_pinned_and_verified(self):
+        for script in ("install-engines.sh", "install-books-games.sh"):
+            with self.subTest(script=script):
+                text = (REPO_ROOT / script).read_text(encoding="utf-8")
+                urls = re.findall(r'_URL="https://github.com/JohanSjoblom/picochess/releases/download/', text)
+                pins = re.findall(r'_SHA256="[0-9a-f]{64}"', text)
+                self.assertTrue(urls)
+                self.assertEqual(len(urls), len(pins))
+                for line in text.splitlines():
+                    if line.strip().startswith(("tar -xzf", "verify_sha256")) and "tar -xzf" in line:
+                        self.assertIn("verify_sha256", line)
+
+    def test_checksum_mismatch_stops_before_extraction(self):
+        wrong = '#!/bin/sh\nprintf "%064d  %s\\n" 0 "$1"\n'
+        for arch in ("aarch64", "x86_64"):
+            with self.subTest(arch=arch):
+                result, extracted = self.install_engines(arch, "small", sha256sum=wrong)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("SHA-256 mismatch", result.stderr)
+                self.assertFalse(extracted)
 
     def test_engine_installer_requires_a_valid_package(self):
         for args in ([], ["medium"], ["invalid"]):

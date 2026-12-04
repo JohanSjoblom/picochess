@@ -129,15 +129,11 @@ echo "Writing Bluetooth diagnostics to $OUT_FILE"
     fi
     echo ""
 
-    echo "-- venv python capabilities --"
-    if command -v getcap >/dev/null 2>&1; then
-        if [ -x /opt/picochess/venv/bin/python ]; then
-            getcap /opt/picochess/venv/bin/python || true
-        else
-            echo "/opt/picochess/venv/bin/python not found"
-        fi
+    echo "-- picochess.service capabilities --"
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl show picochess.service -p AmbientCapabilities || true
     else
-        echo "getcap not found"
+        echo "systemctl not found"
     fi
     echo ""
 

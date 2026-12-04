@@ -71,5 +71,48 @@ class TestOsaDisplaySync(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("NEW", self.sent)
 
 
+class TestOsaReconnect(unittest.IsolatedAsyncioTestCase):
+    async def test_link_drop_reconnects_and_delivers_engine_move(self):
+        board = OsaBoard(asyncio.get_running_loop())
+        board._port = "/dev/rfcomm0"
+        board._connected = True
+        board._reader = asyncio.StreamReader()
+        board._reader.feed_eof()  # the Bluetooth link drops
+        sent = []
+
+        async def record(text, wait_ack=True, ack_timeout=0.0):
+            sent.append(text)
+
+        opens = [False, True]  # rfcomm not back on the first retry
+
+        async def open_port():
+            board._reader = asyncio.StreamReader()
+            return opens.pop(0)
+
+        board._send = record
+        board._open_port = open_port
+        move = chess.Move.from_uci("e7e5")
+        game = chess.Board()
+        game.push_uci("e2e4")
+        with (
+            patch("eboard.osa.board._RECONNECT_DELAY", 0.01),
+            patch("eboard.osa.board.Observable.fire", new=AsyncMock()) as fire,
+            patch("eboard.osa.board.DisplayMsg.show", new=AsyncMock()) as show,
+        ):
+            board._read_task = asyncio.create_task(board._read_loop())
+            await board._read_task
+            await board.send_move(move, game)  # engine move during the outage
+            fire.assert_not_awaited()
+            await asyncio.wait_for(board._reconnect_task, timeout=1.0)
+
+        board._read_task.cancel()
+        self.assertTrue(board._connected)
+        self.assertEqual(sent[0], "OPEN")
+        self.assertIn("MOVE E7-E5", sent)
+        self.assertEqual(fire.await_args.args[0].move, move)
+        states = [m.connected for (m,), _ in show.await_args_list if isinstance(m, Message.EBOARD_CONNECTION)]
+        self.assertEqual(states, [False, True])
+
+
 if __name__ == "__main__":
     unittest.main()

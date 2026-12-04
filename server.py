@@ -29,6 +29,7 @@ import ipaddress
 import subprocess
 from collections import OrderedDict
 from typing import Any, Set, TypedDict
+from urllib.parse import urlsplit
 import asyncio
 import platform
 from web_history import history_scope, reset_history, preserve, project_message
@@ -411,6 +412,14 @@ def _get_remote_ip(request) -> str:
 
 def _is_local_request(request) -> bool:
     return _get_remote_ip(request) in ("127.0.0.1", "::1")
+
+
+def _is_cross_origin_request(request) -> bool:
+    """True when a browser reports that the request was sent by a page of another origin."""
+    origin = request.headers.get("Origin")
+    if origin is None:
+        return False  # non-browser clients (relay, MCP server, curl) send no Origin
+    return urlsplit(origin).netloc.lower() != request.host.lower()
 
 
 def _is_private_request(request) -> bool:
@@ -1084,6 +1093,11 @@ def _allow_onboard_without_auth() -> bool:
 class ServerRequestHandler(tornado.web.RequestHandler):
     def initialize(self, shared=None):
         self.shared = shared
+
+    def prepare(self):
+        # CSRF guard: localhost skips auth and browsers resend cached Basic auth to cross-site POSTs.
+        if self.request.method == "POST" and _is_cross_origin_request(self.request):
+            raise tornado.web.HTTPError(403)
 
     def data_received(self, chunk):
         pass

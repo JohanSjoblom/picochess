@@ -1171,12 +1171,14 @@ class MainLoop:
             if not await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
                 return
 
-            (
-                t_best_move,
-                t_best_score,
-                t_best_mate,
-                t_alt_best_moves,
-            ) = await self.state.picotutor.get_pos_analysis()
+            analysis = await self.state.picotutor.get_pos_analysis()
+            if analysis is None:
+                # Tutor has no analysis for this position yet (or is disabled): end Coach cleanly.
+                logger.debug("call_pico_coach: no Tutor position analysis available")
+                if await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
+                    await self._end_pico_coach(claimed_position_mode)
+                return
+            t_best_move, t_best_score, t_best_mate, t_alt_best_moves = analysis
             logger.debug(
                 "call_pico_coach analysis result: best_move=%s best_score=%s best_mate=%s alt_moves=%d",
                 t_best_move,
@@ -1239,11 +1241,15 @@ class MainLoop:
                             return
                     else:
                         break
-            if claimed_position_mode:
-                self.state.position_mode = False
-                self.state.coach_triggered = False
-                self.state.error_fen = None
-            await self.state.start_clock()
+            await self._end_pico_coach(claimed_position_mode)
+
+    async def _end_pico_coach(self, claimed_position_mode: bool) -> None:
+        """Release the Coach position mode and give back the user clock."""
+        if claimed_position_mode:
+            self.state.position_mode = False
+            self.state.coach_triggered = False
+            self.state.error_fen = None
+        await self.state.start_clock()
 
     def _coach_call_is_current(
         self,

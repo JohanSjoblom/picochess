@@ -2508,6 +2508,8 @@ class UciEngine(object):
 
     async def startup(self, options: dict, rating: Optional[Rating] = None) -> bool:
         """Startup engine. Returns True on success, False on invalid config."""
+        # A level change re-runs startup() without a following set_mode().
+        analysis_was_allowed = self._analysis_allowed
         self._analysis_allowed = False
         parser = configparser.ConfigParser()
         parser.optionxform = str  # type: ignore
@@ -2563,6 +2565,8 @@ class UciEngine(object):
         self._variant_sent = False  # (re-)starting engine config — allow UCI_Variant to be sent
         logger.debug("setting engine with options %s", self.options)
         await self.send()
+        # A rejected option keeps the engine usable with its previous options.
+        self._analysis_allowed = analysis_was_allowed
         self._apply_playing_mode_policy()
 
         logger.debug("Loaded engine [%s]", self.get_name())

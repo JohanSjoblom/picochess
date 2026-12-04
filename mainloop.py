@@ -2462,6 +2462,7 @@ class MainLoop:
             game_end = self.state.check_game_state()
             game_generation = self.state.game_generation
             if game_end:
+                await self.update_elo(game_end.result)
                 self.state.legal_fens = []
                 self.state.legal_fens_after_cmove = []
                 if self.online_mode():
@@ -7252,7 +7253,7 @@ class MainLoop:
                             game_end = self.state.check_game_state()
                             game_generation = self.state.game_generation
                             if game_end:
-                                await self.update_elo(game_end)
+                                await self.update_elo(game_end.result)
                                 self.state.legal_fens = []
                                 self.state.legal_fens_after_cmove = []
                                 if self.online_mode():

@@ -662,10 +662,10 @@ var gameDataTable = $('#GameTable').DataTable({
         }
     },
     'columns': [
-        { data: 'white' },
-        { data: 'black' },
-        { data: 'result', render: function (data, type, row) { return data.replace('1/2-1/2', '\u00BD'); } },
-        { data: 'event' }
+        { data: 'white', render: $.fn.dataTable.render.text() },
+        { data: 'black', render: $.fn.dataTable.render.text() },
+        { data: 'result', render: function (data, type, row) { return escapeHtml(data.replace('1/2-1/2', '\u00BD')); } },
+        { data: 'event', render: $.fn.dataTable.render.text() }
     ]
 });
 
@@ -981,7 +981,7 @@ function WebExporter(columns) {
     };
 
     this.put_comment = function (comment) {
-        this.write_token('<span class="gameComment"><a href="#" class="comment"> ' + comment + ' </a></span>');
+        this.write_token('<span class="gameComment"><a href="#" class="comment"> ' + escapeHtml(comment) + ' </a></span>');
     };
 
     this.put_nags = function (nags) {
@@ -1942,10 +1942,18 @@ function getPgnGameHeader(h) {
     return gameHeaderText;
 }
 
+// PGN headers, comments and game-database rows are untrusted text.
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+
 function getWebGameHeader(h) {
+    var e = escapeHtml;
     var gameHeaderText = '';
-    gameHeaderText += '<h4>' + h.White + ' (' + h.WhiteElo + ') vs ' + h.Black + ' (' + h.BlackElo + ')</h4>';
-    gameHeaderText += '<h5>' + h.Event + ', ' + h.Site + ' ' + h.Date + '</h5>';
+    gameHeaderText += '<h4>' + e(h.White) + ' (' + e(h.WhiteElo) + ') vs ' + e(h.Black) + ' (' + e(h.BlackElo) + ')</h4>';
+    gameHeaderText += '<h5>' + e(h.Event) + ', ' + e(h.Site) + ' ' + e(h.Date) + '</h5>';
     return gameHeaderText;
 }
 
@@ -4005,7 +4013,7 @@ $(function () {
                         }
                         break;
                     case 'Message':
-                        boardStatusEl.html(data.msg);
+                        boardStatusEl.text(data.msg);
                         break;
                     case 'Clock':
                         showBackendClockText(data.msg, data.game_result);
@@ -4105,7 +4113,7 @@ $(function () {
                         setTitle(data['ip_info']);
                         break;
                     case 'Broadcast':
-                        boardStatusEl.html(data.msg);
+                        boardStatusEl.text(data.msg);
                         break;
                     case 'PromotionDlg':
                         // for e-boards that do not feature piece recognition

@@ -1470,7 +1470,8 @@ class ChannelHandler(ServerRequestHandler):
                 _blitz2 = int(parts[2]) if len(parts) > 2 else 0
                 _fisc = int(parts[3]) if len(parts) > 3 else 0
                 tc_init = {
-                    "mode": TimeMode.TOURN,
+                    # TimeControl runs tournaments as BLITZ/FISCHER with moves_to_go, like the DGT menu
+                    "mode": TimeMode.FISCHER if _fisc > 0 else TimeMode.BLITZ,
                     "fixed": 0,
                     "blitz": _blitz,
                     "fischer": _fisc,

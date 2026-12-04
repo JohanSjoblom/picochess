@@ -1701,7 +1701,8 @@ class PicoTutor:
         if not info:
             logger.debug("no best info in get_pos_analysis for turn %s", turn)
             return
-        (best_move, score, mate) = PicoTutor.get_score(info)
+        # score and mate from the side to move (the user), as the best moves are ranked
+        (best_move, score, mate) = PicoTutor.get_score(info, self.board.turn)
         # main pitotutor expects pawns, not centipawns
         if score is not None:
             score = score / 100.0

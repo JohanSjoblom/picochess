@@ -329,7 +329,9 @@ class OsaDisplay(DisplayMsg):
     """
     Registers as a display device so it receives every message via
     ``DisplayMsg.show()``.  On ``COMPUTER_MOVE`` it injects the move into the
-    OSA board; on ``PLAY_MODE`` it records which colour the user plays.
+    OSA board; on ``PLAY_MODE`` it records which colour the user plays; on
+    ``START_NEW_GAME`` and ``TAKE_BACK`` it keeps the driver's game state in
+    step with picochess.
     """
 
     def __init__(self, osa_board, loop):
@@ -355,6 +357,12 @@ class OsaDisplay(DisplayMsg):
                     logger.info("OsaDisplay: PLAY_MODE %s (computer_white=%s)",
                                 mode, computer_white)
                     await self._osa_board.set_computer_color(computer_white)
+                elif isinstance(message, Message.START_NEW_GAME):
+                    if message.newgame:
+                        await self._osa_board.new_game()
+                    self._osa_board.set_turn(message.game.turn)
+                elif isinstance(message, Message.TAKE_BACK):
+                    self._osa_board.set_turn(message.game.turn)
             except Exception as exc:
                 logger.error("OsaDisplay: error processing message: %s", exc)
             finally:
@@ -434,6 +442,11 @@ class OsaBoard:
         # flip the board (doing so left it dark after a take-back).
         self._game_started = False
 
+        # True while the board sits in a fresh game it was just reset to
+        # (connect, new_game() or its own NEW GAME button), so new_game()
+        # does not send a redundant NEW.
+        self._at_new_game = True
+
         # Grace window after connect during which the "New Game" reply to our
         # own NEW command must NOT be re-fired as a board-button event.
         self._connect_time = 0.0
@@ -503,6 +516,7 @@ class OsaBoard:
         self._board_on = True
         self._turn = chess.WHITE
         self._last_sent_sig = None
+        self._at_new_game = True
         self._ack_event.clear()
         self._read_task = self._loop.create_task(self._read_loop())
         await asyncio.sleep(0.1)
@@ -574,8 +588,9 @@ class OsaBoard:
 
     async def new_game(self) -> None:
         """picochess started a fresh game (not the board's own NEW GAME button)."""
-        if not self._connected:
+        if not self._connected or self._at_new_game:
             return
+        self._at_new_game = True
         self._turn = chess.WHITE
         self._last_sent_sig = None
         self._awaiting_human_reply = False
@@ -588,10 +603,11 @@ class OsaBoard:
         self._pending_new_acks += 1
         self._suppress_newgame_until = self._loop.time() + _NEWGAME_SUPPRESS_WINDOW
         await self._send("NEW", ack_timeout=_ACK_TIMEOUT)
-        # No ANALYSIS / BOARD ON here: leave the board in the clean post-NEW
-        # state (the only state PLAY flips from) and let set_computer_color arm
-        # it per colour on the PLAY_MODE picochess emits next. One NEW per game.
-        logger.debug("OsaBoard: new game sent (post-NEW; armed per colour on PLAY_MODE)")
+        # Arm for the human-White default, as connect does: picochess emits the
+        # new game's PLAY_MODE before START_NEW_GAME, so none follows to arm it.
+        # _computer_is_white stays None, so a later PLAY_MODE(True) still flips.
+        await self._arm_after_reset()
+        logger.debug("OsaBoard: new game sent and armed for the human-White default")
 
     async def send_move(self, move: chess.Move, board: chess.Board) -> None:
         """
@@ -631,6 +647,7 @@ class OsaBoard:
 
         self._turn = not board.turn      # opponent is to move now
         self._game_started = True        # orientation is now fixed for this game
+        self._at_new_game = False
 
         # The OSA board never reports back that the engine's move has been
         # replayed on it (no confirmation — that is normal for this board).
@@ -947,6 +964,7 @@ class OsaBoard:
             self._awaiting_human_reply = False
             self._computer_is_white = None
             self._game_started = False    # new game -> orientation choice allowed again
+            self._at_new_game = True
             await Observable.fire(Event.NEW_GAME(pos960=518))
             # ANALYSIS re-arm is handled on the TRAILING edge by
             # _arm_after_newgame_settle (scheduled above), once the board has
@@ -1035,6 +1053,7 @@ class OsaBoard:
         logger.info("OsaBoard: human move %s", move.uci())
         self._turn = not self._turn
         self._game_started = True        # orientation is now fixed for this game
+        self._at_new_game = False
         self._awaiting_human_reply = False  # real reply confirmed; a take-back
                                              # from here on is genuine again
         await Observable.fire(Event.KEYBOARD_MOVE(move=move))

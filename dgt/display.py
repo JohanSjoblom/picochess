@@ -389,7 +389,7 @@ class DgtDisplay(DisplayMsg):
     async def _process_button2(self, dev):
         logger.debug("(%s) clock handle button 2 press", dev)
         if self._inside_main_menu() or self.dgtmenu.inside_picochess_time(dev):
-            text = self.dgtmenu.main_middle(dev)  # button2 can exit the menu (if in "position"), so check
+            text = await self.dgtmenu.main_middle(dev)  # button2 can exit the menu (if in "position"), so check
             if text:
                 await DispatchDgt.fire(text)
             else:

@@ -279,8 +279,14 @@ try {
     }
 
     Write-Host "Starting PicoChess..." -ForegroundColor Green
-    & $venvPython $picoChessScript @PicoChessArguments
-    $picoChessExitCode = $LASTEXITCODE
+    # PicoChess resolves logs/, games/ and other data relative to the working directory.
+    Push-Location -LiteralPath $repositoryPath
+    try {
+        & $venvPython $picoChessScript @PicoChessArguments
+        $picoChessExitCode = $LASTEXITCODE
+    } finally {
+        Pop-Location
+    }
 } catch {
     Write-Host "PicoChess startup failed: $($_.Exception.Message)" -ForegroundColor Red
     $picoChessExitCode = 1

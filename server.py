@@ -364,7 +364,7 @@ def _get_ini_path() -> str:
 def _get_picochess_config():
     from configobj import ConfigObj  # type: ignore[import-untyped]
 
-    return ConfigObj("picochess.ini", default_encoding="utf8")
+    return ConfigObj(_get_ini_path(), default_encoding="utf8")
 
 
 def _bounded_voice_speed(value) -> int:

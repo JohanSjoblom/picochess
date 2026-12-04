@@ -415,3 +415,23 @@ for command in sys.stdin:
         connection.close.assert_called_once_with()
         self.assertIsNone(engine.remote_conn)
         self.assertIsNone(engine.engine)
+
+    async def test_remote_connection_verifies_host_key_unless_opted_out(self):
+        for known_hosts, expected in (
+            (None, "default"),
+            ("/home/pi/.ssh/known_hosts", "/home/pi/.ssh/known_hosts"),
+            ("none", None),
+        ):
+            with self.subTest(known_hosts=known_hosts):
+                shell = UciShell(hostname="test-host", username="user", password="pass", known_hosts=known_hosts)
+                engine = UciEngine("test_engine", shell, "", asyncio.get_running_loop())
+                channel = Mock()
+                channel.wait_closed = AsyncMock()
+                protocol = Mock()
+                protocol.initialize = AsyncMock()
+                connection = Mock()
+                connection.create_subprocess = AsyncMock(return_value=(channel, protocol))
+                with patch("uci.engine.asyncssh.connect", new=AsyncMock(return_value=connection)) as connect:
+                    await engine._open_remote_engine()
+                self.assertEqual(connect.call_args.kwargs.get("known_hosts", "default"), expected)
+                await asyncio.sleep(0)

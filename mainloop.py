@@ -439,6 +439,7 @@ class MainLoop:
                 key_file=self.args.engine_remote_key,
                 password=self.args.engine_remote_pass,
                 remote_home=self.engine_remote_home,
+                known_hosts=self.args.engine_remote_known_hosts,
                 windows=self.remote_windows(),
             )
         self.tutor_remote_engine = self.args.tutor_remote_engine

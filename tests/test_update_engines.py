@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("update_engines", REPO / "update-engines.py")
+assert SPEC is not None and SPEC.loader is not None
 updater = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(updater)
 

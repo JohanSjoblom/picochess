@@ -58,7 +58,7 @@ import re
 from typing import Optional
 
 import chess
-import serial_asyncio  # type: ignore  (pip install pyserial-asyncio)
+import serial_asyncio  # type: ignore[import-untyped]  # pip install pyserial-asyncio
 
 from dgt.api import Event, Message
 from utilities import Observable, DisplayMsg

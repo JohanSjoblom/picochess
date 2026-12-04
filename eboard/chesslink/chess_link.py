@@ -43,6 +43,7 @@ import copy
 
 import eboard.chesslink.chess_link_protocol as clp
 import eboard.chesslink.chess_link_bluepy as tri
+import eboard.chesslink.chess_link_usb as tru
 
 # See document:
 # `magic-board.md <https://github.com/domschl/python-mchess/blob/master/mchess/magic-board.md>_
@@ -203,22 +204,25 @@ class ChessLink:
 
     def _search_board(self):
         if self.mill_config is None or "autodetect" not in self.mill_config or self.mill_config["autodetect"] is True:
-            tr = tri.Transport(self.trque)
-            logger.debug("created obj")
-            if tr.is_init() is True:
-                logger.debug(f"Transport {tr.get_name()} loaded.")
-                if self.mill_config is not None:
-                    btle = self.mill_config["btle_iface"]
+            # USB first: a wired board answers quickly, BLE scanning takes seconds
+            for transport in (tru, tri):
+                tr = transport.Transport(self.trque)
+                logger.debug("created obj")
+                if tr.is_init() is True:
+                    logger.debug(f"Transport {tr.get_name()} loaded.")
+                    if self.mill_config is not None:
+                        btle = self.mill_config["btle_iface"]
+                    else:
+                        btle = 0
+                    address = tr.search_board(btle)
+                    if address is not None:
+                        logger.debug(f"Found board on transport {tr.get_name()} at address {address}")
+                        self.mill_config = {"transport": tr.get_name(), "address": address}
+                        self.trans = tr
+                        self.write_configuration()
+                        return
                 else:
-                    btle = 0
-                address = tr.search_board(btle)
-                if address is not None:
-                    logger.debug(f"Found board on transport {tr.get_name()} at address {address}")
-                    self.mill_config = {"transport": tr.get_name(), "address": address}
-                    self.trans = tr
-                    self.write_configuration()
-            else:
-                logger.warning(f"Transport {tr.get_name()} failed to initialize")
+                    logger.warning(f"Transport {tr.get_name()} failed to initialize")
 
     def _connect(self):
         address = self.mill_config["address"]

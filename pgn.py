@@ -468,7 +468,7 @@ class Emailer(object):
                 # conn.ehlo()  # Can be omitted
                 conn.starttls(context=context)
                 # conn.ehlo()  # Can be omitted
-                logger.debug("SMTP Username, password: " + self.smtp_user + ", " + "XXXXXXX")
+                logger.debug("SMTP Username, password: %s, XXXXXXX", self.smtp_user)
 
             else:
 

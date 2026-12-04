@@ -38,6 +38,8 @@ from server import (
     _current_engine_metadata,
     _engine_menu_labels,
     _engine_menu_payload,
+    _get_ini_path,
+    _get_picochess_config,
     _apply_engine_menu_sort,
     _mode_text,
     mame_set_position_is_engine_turn,
@@ -768,6 +770,13 @@ class TestServerClockMenuHelpers(unittest.TestCase):
         self.assertTrue(_clock_menu_active({"dgtmenu": self.ClockMenu(main=True)}))
         self.assertTrue(_clock_menu_active({"dgtmenu": self.ClockMenu(update=True)}))
         self.assertFalse(_clock_menu_active({"dgtmenu": self.ClockMenu()}))
+
+    @patch("configobj.ConfigObj")
+    def test_picochess_config_uses_the_ini_beside_the_code(self, config_obj):
+        # Settings reads and writes must agree with Configuration, independent of the working directory.
+        _get_picochess_config()
+
+        self.assertEqual(_get_ini_path(), config_obj.call_args.args[0])
 
 
 class TestServerTutorCoachHelpers(unittest.TestCase):

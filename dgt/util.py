@@ -382,12 +382,17 @@ class ModeLoop(object):
     @staticmethod
     def next(item: Mode):
         """Get next item."""
-        return next_item(Mode.menu_items(), item, "errModeNext")
+        return next_item(Mode.menu_items(), ModeLoop._menu_mode(item), "errModeNext")
 
     @staticmethod
     def prev(item: Mode):
         """Get previous item."""
-        return prev_item(Mode.menu_items(), item, "errModePrev")
+        return prev_item(Mode.menu_items(), ModeLoop._menu_mode(item), "errModePrev")
+
+    @staticmethod
+    def _menu_mode(item: Mode):
+        """ENGINE_MATCH is not in the menu cycle; step from its REMOTE position."""
+        return Mode.REMOTE if item == Mode.ENGINE_MATCH else item
 
 
 @enum.unique

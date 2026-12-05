@@ -308,6 +308,31 @@ async def rollback_picotutor_for_alternative(picotutor, game: chess.Board, resyn
     return valid
 
 
+def _read_pgn_engine_games(pgn_file: str) -> list[dict[str, Any]]:
+    """Parse headers and move counts of every game in a PGN engine file (blocking file work)."""
+    games: list[dict[str, Any]] = []
+    try:
+        with open(pgn_file, encoding="utf-8-sig") as f:
+            while True:
+                pgn_game = chess.pgn.read_game(f)
+                if not pgn_game:
+                    break
+                if getattr(pgn_game, "errors", []):
+                    logger.error("Skipping remaining PGN games after parse error: %s", pgn_game.errors)
+                    break
+                headers = dict(pgn_game.headers)
+                games.append(
+                    {
+                        "headers": headers,
+                        "total_halfmoves": sum(1 for _ in pgn_game.mainline_moves()),
+                        "result": headers.get("Result", "*"),
+                    }
+                )
+    except (OSError, ValueError) as exc:
+        logger.debug("Could not read pgn_engine file %s: %s", pgn_file, exc)
+    return games
+
+
 class MainLoop:
     """main turned into a class"""
 
@@ -471,7 +496,7 @@ class MainLoop:
 
     async def display_ip_info(self):
         """Fire an IP_INFO message with the IP adr."""
-        location, ext_ip, int_ip = get_location()
+        location, ext_ip, int_ip = await asyncio.to_thread(get_location)
 
         if self.state.set_location == "auto":
             pass
@@ -5323,32 +5348,14 @@ class MainLoop:
         self.state.flag_pgn_game_over = False
         self._set_game_started(True)
 
-    def _load_pgn_engine_games(self, pgn_file: str) -> None:
+    async def _load_pgn_engine_games(self, pgn_file: str) -> None:
         self.state.pgn_engine_games = []
         self.state.pgn_engine_game_index = -1
         self.state.pgn_engine_total_halfmoves = None
         self.state.pgn_engine_result = "*"
         if not pgn_file:
             return
-        try:
-            with open(pgn_file, encoding="utf-8-sig") as f:
-                while True:
-                    pgn_game = chess.pgn.read_game(f)
-                    if not pgn_game:
-                        break
-                    if getattr(pgn_game, "errors", []):
-                        logger.error("Skipping remaining PGN games after parse error: %s", pgn_game.errors)
-                        break
-                    headers = dict(pgn_game.headers)
-                    self.state.pgn_engine_games.append(
-                        {
-                            "headers": headers,
-                            "total_halfmoves": sum(1 for _ in pgn_game.mainline_moves()),
-                            "result": headers.get("Result", "*"),
-                        }
-                    )
-        except (OSError, ValueError) as exc:
-            logger.debug("Could not read pgn_engine file %s: %s", pgn_file, exc)
+        self.state.pgn_engine_games = await asyncio.to_thread(_read_pgn_engine_games, pgn_file)
 
     def _apply_pgn_engine_game(self, game_info: dict[str, Any]) -> None:
         headers = dict(game_info.get("headers", {}))
@@ -5798,7 +5805,7 @@ class MainLoop:
                 # read metadata directly from the PGN engine file (headers, move counts, end detection)
                 pgn_options = self.engine.get_pgn_options() or {}
                 pgn_file = pgn_options.get("pgn_game_file")
-                self._load_pgn_engine_games(pgn_file)
+                await self._load_pgn_engine_games(pgn_file)
                 self._advance_pgn_engine_game()
                 headers = self.shared.get("headers", {}) or {}
                 pgn_problem = headers.get("Problem", "")
@@ -7990,7 +7997,9 @@ class MainLoop:
                 sfrom=self.args.smtp_from,
             )
             body = "You probably want to forward this file to a picochess developer ;-)"
-            email_logger.send("Picochess LOG", body, "/opt/picochess/logs/{}".format(self.args.log_file))
+            await asyncio.to_thread(
+                email_logger.send, "Picochess LOG", body, "/opt/picochess/logs/{}".format(self.args.log_file)
+            )
 
         elif isinstance(event, Event.SET_VOICE):
             await DisplayMsg.show(
@@ -8013,12 +8022,12 @@ class MainLoop:
                 update_pico_v4()
             else:
                 # only update code to a specific tag
-                checkout_tag(event.tag)
+                await asyncio.to_thread(checkout_tag, event.tag)
             await DisplayMsg.show(Message.EXIT_MENU())
 
         elif isinstance(event, Event.UPDATE_ENGINES):
             await DisplayMsg.show(Message.UPDATE_PICO())
-            update_pico_engines()  # in utilities for now
+            await asyncio.to_thread(update_pico_engines)  # in utilities for now
             await DisplayMsg.show(Message.EXIT_MENU())
 
         elif isinstance(event, Event.REMOTE_ROOM):

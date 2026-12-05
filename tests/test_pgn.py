@@ -6,7 +6,7 @@ import io
 import os
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from dgt.api import Message
 from dgt.util import GameResult, Mode, PlayMode
@@ -428,6 +428,25 @@ class TestPgnDisplay(unittest.TestCase):
         self.loop.run_until_complete(self.testee._process_message(message))
 
         self.testee._save_and_email_pgn.assert_not_called()
+
+    def test_consumer_skips_ignored_messages_without_throttling_sleep(self):
+        for _ in range(20):
+            self.testee.msg_queue.put_nowait(Message.CLOCK_TIME(time_white=1, time_black=1, low_time=False))
+        self.testee.msg_queue.put_nowait(Message.START_NEW_GAME(game=chess.Board(), newgame=True))
+        sleep = AsyncMock()
+
+        async def run():
+            with patch("pgn.asyncio.sleep", sleep):
+                task = asyncio.create_task(self.testee.message_consumer())
+                await self.testee.msg_queue.join()
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+        self.testee.startime = None
+        self.loop.run_until_complete(run())
+
+        self.assertIsNotNone(self.testee.startime)  # START_NEW_GAME still processed
+        self.assertEqual(2, sleep.await_count)  # only the handled message is throttled
 
     def test_abort_still_autosaves_unfinished_game(self):
         board = chess.Board()

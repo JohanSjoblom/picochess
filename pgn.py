@@ -47,6 +47,22 @@ from picotutor import PicoTutor
 
 logger = logging.getLogger(__name__)
 
+MAIL_TIMEOUT = 30  # seconds; an unreachable mail server must not hang the sender forever
+
+# message types PgnDisplay._process_message() acts on; keep in sync with its branches
+PGN_MESSAGES = (
+    Message.SYSTEM_INFO,
+    Message.IP_INFO,
+    Message.STARTUP_INFO,
+    Message.LEVEL,
+    Message.INTERACTION_MODE,
+    Message.ENGINE_STARTUP,
+    Message.ENGINE_READY,
+    Message.GAME_ENDS,
+    Message.START_NEW_GAME,
+    Message.SAVE_GAME,
+)
+
 
 def replay_variant_board(game: chess.Board, board_type: type[chess.Board]) -> chess.Board:
     """Replay a game's moves under variant rules from its actual root position."""
@@ -455,7 +471,7 @@ class Emailer(object):
                     "SMTP Mail delivery: trying to connect to " + self.smtp_server + " via port " + str(self.smtp_port)
                 )
                 context = create_default_context()
-                conn = SMTP(self.smtp_server, self.smtp_port)
+                conn = SMTP(self.smtp_server, self.smtp_port, timeout=MAIL_TIMEOUT)
                 conn.set_debuglevel(1)
                 # conn.ehlo()  # Can be omitted
                 conn.starttls(context=context)
@@ -465,7 +481,7 @@ class Emailer(object):
             else:
 
                 logger.debug("SMTP Mail delivery: trying to connect to " + self.smtp_server)
-                conn = SMTP(self.smtp_server)  # contact smtp server
+                conn = SMTP(self.smtp_server, timeout=MAIL_TIMEOUT)  # contact smtp server
                 conn.set_debuglevel(False)  # no debug info from smtp lib
 
             if self.smtp_user is not None and self.smtp_pass is not None:
@@ -493,6 +509,7 @@ class Emailer(object):
                 "subject": subject,
                 "text": body,
             },
+            timeout=MAIL_TIMEOUT,
         )
         logger.debug(out)
 
@@ -1056,6 +1073,10 @@ class PgnDisplay(DisplayMsg):
                     and not isinstance(message, Message.WEB_ANALYSIS)
                 ):
                     logger.debug("received message from msg_queue: %s", message)
+                if not isinstance(message, PGN_MESSAGES):
+                    # high-rate clock/analysis messages must not wait behind the throttling sleeps
+                    self.msg_queue.task_done()
+                    continue
                 # issue #45 just process one message at a time - dont spawn task
                 # asyncio.create_task(self._process_message(message))
                 try:

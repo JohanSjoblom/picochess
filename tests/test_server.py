@@ -1,5 +1,7 @@
+import base64
 import json
 import asyncio
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
@@ -46,6 +48,7 @@ from server import (
     _orient_scanned_board_fen,
     publish_preserved_mame_history,
     _retag_setup_position_side,
+    _require_auth_if_remote,
     _resolve_web_theme,
     _select_engine_book,
     _select_web_book,
@@ -877,6 +880,25 @@ class TestServerWebDisplayStartup(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertTrue(shared["last_dgt_move_msg"]["pgn"])
                 self.assertEqual([shared["last_dgt_move_msg"]], positions)
+
+
+class TestServerWebDisplayConsumer(unittest.IsolatedAsyncioTestCase):
+    async def test_backlog_is_drained_without_throttling_sleep_per_message(self):
+        display = WebDisplay({}, asyncio.get_running_loop())
+        display.task = AsyncMock()
+        for _ in range(20):
+            display.msg_queue.put_nowait(Message.CLOCK_TIME(time_white=1, time_black=1, low_time=False))
+        sleep = AsyncMock()
+
+        with patch("server.asyncio.sleep", sleep):
+            consumer = asyncio.create_task(display.message_consumer())
+            await display.msg_queue.join()
+            consumer.cancel()
+            await asyncio.gather(consumer, return_exceptions=True)
+
+        self.assertEqual(20, display.task.await_count)
+        delays = [call.args[0] for call in sleep.await_args_list]
+        self.assertEqual([0] * 19 + [0.05], delays)
 
 
 class TestServerWebDisplayTutorCoach(unittest.IsolatedAsyncioTestCase):
@@ -1793,6 +1815,31 @@ class TestServerChannelAuth(unittest.TestCase):
             "set_position_side",
         ):
             self.assertFalse(_channel_action_requires_remote_auth(action), action)
+
+
+class TestServerRemoteAuthOffLoop(unittest.IsolatedAsyncioTestCase):
+    async def test_pam_authenticate_runs_off_the_event_loop_thread(self):
+        loop_thread = threading.current_thread()
+        auth_threads = []
+
+        def authenticate(username, password):
+            auth_threads.append(threading.current_thread())
+            return username == "pi" and password == "secret"
+
+        pam_module = Mock()
+        pam_module.pam.return_value.authenticate.side_effect = authenticate
+        handler = Mock()
+        handler.request.headers = {"Authorization": "Basic " + base64.b64encode(b"pi:secret").decode()}
+
+        with (
+            patch("server._is_local_request", return_value=False),
+            patch("server.pam", pam_module),
+        ):
+            self.assertTrue(await _require_auth_if_remote(handler, "Settings"))
+
+        self.assertEqual("pi", handler.current_user)
+        self.assertEqual(1, len(auth_threads))
+        self.assertIsNot(loop_thread, auth_threads[0])
 
 
 class TestServerModeSwitch(unittest.IsolatedAsyncioTestCase):

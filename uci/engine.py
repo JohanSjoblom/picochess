@@ -109,6 +109,8 @@ ENGINE_KILL_TIMEOUT = 1.0  # finally send SIGKILL, wait time gives OS some time
 ENGINE_READY_POLL_TIMEOUT = 0.5  # short poll; a timeout does not make the ping safe to abandon
 ENGINE_READY_DEADLINE = 5.0  # retire an engine that never completes its active readiness command
 ENGINE_ANALYSER_CANCEL_TIMEOUT = 10.0  # allow bounded shutdown/restart cleanup after cancellation
+REMOTE_ENGINE_CONNECT_TIMEOUT = 15.0  # ssh TCP connect, key exchange and login
+REMOTE_ENGINE_INIT_TIMEOUT = 30.0  # remote command must answer uci with uciok
 
 UCI_ELO = "UCI_Elo"
 UCI_ELO_NON_STANDARD = "UCI Elo"
@@ -1415,6 +1417,7 @@ class UciEngine(object):
             "host": self.remote_host,
             "username": self.remote_user,
             "known_hosts": None,  # accept unknown hosts for now
+            "connect_timeout": REMOTE_ENGINE_CONNECT_TIMEOUT,
         }
         if self.remote_key_file:
             conn_kwargs["client_keys"] = [self.remote_key_file]
@@ -1422,17 +1425,22 @@ class UciEngine(object):
             conn_kwargs["password"] = self.remote_password
         logger.info("opening engine via ssh on %s", self.remote_host)
         self.remote_conn = await asyncssh.connect(**conn_kwargs)
-        remote_cmd = self._remote_engine_command()
-        logger.info("remote command: %s", remote_cmd)
-        if self.is_mame:
-            protocol_cls = TolerantUciProtocol if self.suppress_info else UciProtocol
-        else:
-            protocol_cls = CooperativeTolerantUciProtocol if self.suppress_info else CooperativeUciProtocol
-        channel, engine = await self.remote_conn.create_subprocess(protocol_cls, remote_cmd)
-        if isinstance(engine, CooperativeUciProtocol):
-            engine.output_label = self.whoami
-            engine.discard_stopped_info = self.whoami == "best picotutor"
-        await engine.initialize()
+        try:
+            remote_cmd = self._remote_engine_command()
+            logger.info("remote command: %s", remote_cmd)
+            if self.is_mame:
+                protocol_cls = TolerantUciProtocol if self.suppress_info else UciProtocol
+            else:
+                protocol_cls = CooperativeTolerantUciProtocol if self.suppress_info else CooperativeUciProtocol
+            channel, engine = await self.remote_conn.create_subprocess(protocol_cls, remote_cmd)
+            if isinstance(engine, CooperativeUciProtocol):
+                engine.output_label = self.whoami
+                engine.discard_stopped_info = self.whoami == "best picotutor"
+            # A remote command that never speaks UCI would otherwise wait for uciok forever.
+            await asyncio.wait_for(engine.initialize(), REMOTE_ENGINE_INIT_TIMEOUT)
+        except BaseException:
+            await self._close_remote_connection()
+            raise
         self.loop.create_task(self._log_remote_exit(channel))
         self.transport, self.engine = channel, engine
 
@@ -1873,9 +1881,14 @@ class UciEngine(object):
                 logger.warning("%s continuing direct shutdown after incomplete analyser stop", self.whoami)
         if self.playing and self.playing.is_waiting_for_move():
             self.playing.cancel()  # quit can force full cancel
-        await self._shutdown_standard_engine()
-        await asyncio.sleep(1)  # give it some time to quit
+        await self._shutdown_standard_engine()  # already awaits the process exit
+        if self._keeps_fixed_engine_delays():
+            await asyncio.sleep(1)  # MAME/PGN Replay timing was tuned with this pause
         await self._close_remote_connection()
+
+    def _keeps_fixed_engine_delays(self) -> bool:
+        """MAME adapters and the PGN Replay engine keep their old fixed quit/new-game pauses."""
+        return self.is_mame or "PGN Replay" in self.engine_name
 
     async def _shutdown_standard_engine(self) -> None:
         """Attempt a graceful shutdown and escalate if the engine ignores us."""
@@ -2460,7 +2473,11 @@ class UciEngine(object):
                 if self.playing:
                     self.playing.set_game_id(self.game_id)  # chess lib signals ucinewgame in next call to engine
                     self.playing.cancel()  # cancel any ongoing playing sister
-                await asyncio.sleep(0.3)  # wait for analyser to stop
+                if self._keeps_fixed_engine_delays():
+                    await asyncio.sleep(0.3)  # wait for analyser to stop
+                elif self.playing:
+                    # let a cancelled search settle before the next search command
+                    await self.playing.wait_until_idle(timeout=0.3)
                 # @todo we could wait for ping() isready here - but it could break pgn_engine logic
                 # do not self.engine.send_line("ucinewgame"), see read_pgn_file in picochess.py
                 # it will confuse the engine when switching between playing/non-playing modes

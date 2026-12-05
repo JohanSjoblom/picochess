@@ -314,6 +314,21 @@ class TestPgnDisplay(unittest.TestCase):
         add_picotutor_variations_to_game(other_game, FakePicoTutor(eval_moves))
         self.assertEqual([v.move.uci() for v in other_game.next().variations], ["e2e4", "e2e3"])
 
+    def test_picotutor_export_walks_the_mainline_once_per_game(self):
+        board = chess.Board()
+        eval_moves = {}
+        for uci in ("e2e4", "e7e5", "g1f3", "b8c6"):
+            move = chess.Move.from_uci(uci)
+            board.push(move)
+            eval_moves[(board.ply(), move, board.turn)] = {"nag": chess.pgn.NAG_NULL, "score": 0, "variations": []}
+        self.testee.set_picotutor(FakePicoTutor(eval_moves))
+
+        for export in (self.testee.add_picotutor_evaluation, lambda g: add_picotutor_variations_to_game(g, FakePicoTutor(eval_moves))):
+            game = chess.pgn.Game.from_board(board)
+            with patch.object(chess.pgn.Game, "mainline", autospec=True, side_effect=chess.pgn.Game.mainline) as mainline:
+                export(game)
+            self.assertEqual(mainline.call_count, 1)
+
     def test_pgn_has_variations_detects_root_and_nested_side_lines(self):
         root_variation_game = chess.pgn.Game()
         root_variation_game.add_variation(chess.Move.from_uci("e2e4"))

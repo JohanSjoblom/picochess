@@ -1210,15 +1210,16 @@ class MainLoop:
                         return
             else:
                 l_mate = 0
+            # get_pos_analysis scores for the side to move, which is the user here
             if l_mate > 0:
-                eval_str = "PICMATE_" + str(abs(l_mate))
+                eval_str = "USRMATE_" + str(abs(l_mate))
                 msg = Message.PICOTUTOR_MSG(eval_str=eval_str)
                 await DisplayMsg.show(msg)
                 await asyncio.sleep(5)
                 if not await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
                     return
             elif l_mate < 0:
-                eval_str = "USRMATE_" + str(abs(l_mate))
+                eval_str = "PICMATE_" + str(abs(l_mate))
                 msg = Message.PICOTUTOR_MSG(eval_str=eval_str)
                 await DisplayMsg.show(msg)
                 await asyncio.sleep(5)

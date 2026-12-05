@@ -2529,6 +2529,22 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.controller.state.error_fen)
         self.controller.state.start_clock.assert_awaited_once_with()
 
+    async def test_coach_announces_mate_for_the_side_that_has_it(self):
+        # get_pos_analysis scores for the side to move, which is the user during Coach
+        for mate, expected in ((2, "USRMATE_2"), (-2, "PICMATE_2")):
+            with self.subTest(mate=mate):
+                self.show.reset_mock()
+                self.controller.state.coach_triggered = True
+                self.controller.state.picotutor.get_pos_analysis.return_value = (chess.Move.null(), 999, mate, [])
+
+                await self.controller.call_pico_coach()
+
+                eval_strs = [
+                    msg.eval_str for (msg,), _ in self.show.await_args_list if isinstance(msg, Message.PICOTUTOR_MSG)
+                ]
+                self.assertIn(expected, eval_strs)
+                self.assertFalse(any(s.startswith(("USRMATE", "PICMATE")) and s != expected for s in eval_strs))
+
     async def test_coach_without_tutor_analysis_releases_position_mode_and_restarts_clock(self):
         self.controller.state.picotutor.get_pos_analysis.return_value = None
 

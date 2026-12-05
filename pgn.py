@@ -181,12 +181,11 @@ def add_picotutor_variations_to_node(node: chess.pgn.GameNode, value: dict):
             variation_node = variation_node.add_variation(move)
 
 
-def mainline_node_at_ply(game: chess.pgn.Game, ply: int) -> Optional[chess.pgn.ChildNode]:
-    """Return the mainline node reached at absolute board ply, honouring a custom FEN root."""
+def mainline_nodes_by_ply(game: chess.pgn.Game) -> dict[int, chess.pgn.ChildNode]:
+    """Map each mainline node to the absolute board ply it reaches, honouring a custom FEN root."""
     # Tutor keys use board.ply(), which counts from the FEN move counters, not from the PGN root
-    index = ply - game.board().ply() - 1
-    nodes = list(game.mainline())
-    return nodes[index] if 0 <= index < len(nodes) else None
+    root_ply = game.board().ply()
+    return {root_ply + index: node for index, node in enumerate(game.mainline(), start=1)}
 
 
 def add_picotutor_variations_to_game(game: chess.pgn.Game, picotutor: PicoTutor | None):
@@ -194,8 +193,9 @@ def add_picotutor_variations_to_game(game: chess.pgn.Game, picotutor: PicoTutor 
     if not picotutor:
         return
     eval_moves = picotutor.get_eval_moves()
+    nodes = mainline_nodes_by_ply(game)
     for (halfmove_nr, user_move, turn), value in eval_moves.items():
-        node = mainline_node_at_ply(game, halfmove_nr)
+        node = nodes.get(halfmove_nr)
         if node is None:
             continue
         pgn_move = node.move
@@ -760,18 +760,15 @@ class PgnDisplay(DisplayMsg):
 
         return pgn_game
 
-    def get_node_at_halfmove_nr(self, game: chess.pgn.Game, halfmove_nr: int) -> Optional[chess.pgn.ChildNode]:
-        """get the node reached at absolute ply halfmove_nr - 1 is like 1. e4 from the start position"""
-        return mainline_node_at_ply(game, halfmove_nr)
-
     def add_picotutor_evaluation(self, game: chess.pgn.Game):
         """add picotutor evaluations to the game"""
         # see if we have an evaluation in picotutor
         if self.picotutor:
             eval_moves = self.picotutor.get_eval_moves()
+            nodes = mainline_nodes_by_ply(game)
             for (halfmove_nr, user_move, turn), value in eval_moves.items():
                 # key=(ply halfmove number, move)
-                node = self.get_node_at_halfmove_nr(game, halfmove_nr)
+                node = nodes.get(halfmove_nr)
                 if node:  # game has this ply node
                     pgn_move = node.move
                     if pgn_move == user_move and node.turn() == turn:  # checksum

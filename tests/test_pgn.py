@@ -6,11 +6,12 @@ import io
 import os
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from dgt.api import Message
 from dgt.util import GameResult, Mode, PlayMode
 from pgn import (
+    Emailer,
     ModeInfo,
     PgnDisplay,
     add_picotutor_variations_to_game,
@@ -57,6 +58,30 @@ class FakeEmailer:
 
     def send(self, subject, text, file_name):
         self.sent.append((subject, text, file_name))
+
+
+class TestEmailer(unittest.TestCase):
+    def test_starttls_smtp_does_not_enable_debug_output_that_logs_credentials(self):
+        emailer = Emailer(email="to@example.org")
+        emailer.set_smtp(
+            sserver="smtp.example.org",
+            suser="user",
+            spass="secret",
+            sfrom="from@example.org",
+            sport=587,
+            sstarttls=True,
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".pgn", delete=False) as pgn_file:
+            pgn_file.write("*")
+        self.addCleanup(os.remove, pgn_file.name)
+
+        with patch("pgn.SMTP") as smtp:
+            emailer._use_smtp(subject="game", body="body", path=pgn_file.name)
+
+        conn = smtp.return_value
+        conn.login.assert_called_once_with("user", "secret")
+        for debug_call in conn.set_debuglevel.call_args_list:
+            self.assertFalse(debug_call.args[0])
 
 
 class TestPgnDisplay(unittest.TestCase):

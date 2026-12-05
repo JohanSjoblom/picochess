@@ -113,6 +113,7 @@ $resourceDefinitions = @{
         Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/books.tar.gz"
         Archive = "books.tar.gz"
         ArchiveType = "TarGz"
+        Sha256 = "9180E22FE93EF23E6538410584FD49CA098B885C2BF8E4AEC1BD11CA95268778"
         Destination = "books"
         Marker = "books.ini"
     }
@@ -120,6 +121,7 @@ $resourceDefinitions = @{
         Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/openingdata.tar.gz"
         Archive = "openingdata.tar.gz"
         ArchiveType = "TarGz"
+        Sha256 = "498FC77D8ABA7E56992F798CFC8CC375FE7F5B42D19634D7C77D8E38CBDE891E"
         Destination = "obooksrv"
         Marker = "opening.data"
     }
@@ -127,6 +129,7 @@ $resourceDefinitions = @{
         Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/gamesdb.tar.gz"
         Archive = "gamesdb.tar.gz"
         ArchiveType = "TarGz"
+        Sha256 = "7BAC6A0BF402DD1C23E7DA8DDF8A19F3391A6BE607470280671818E88C350C79"
         Destination = "gamesdb"
         Marker = "get_games.tcl"
     }

@@ -59,6 +59,10 @@ class TestPgnEngineGameRotation(unittest.TestCase):
     def test_backward_rotation_survives_isready_before_each_new_game(self):
         self.assertEqual([self.next_white() for _ in range(4)], ["W3", "W2", "W1", "W3"])
 
+    def test_forward_rotation_plays_each_game_in_file_order(self):
+        self.send("setoption name game_sequence value forward")
+        self.assertEqual([self.next_white() for _ in range(4)], ["W1", "W2", "W3", "W1"])
+
     def test_rewritten_file_is_reloaded(self):
         self.assertEqual(self.next_white(), "W3")
         self.pgn.write_text(pgn_games("N1", "N2"))

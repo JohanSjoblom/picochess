@@ -251,7 +251,8 @@ def newgame():
     elif p_game_sequence == "random":
         game_index = int(random.randint(0, game_counter - 1))
     elif p_game_sequence == "forward":
-        game_index = max_games - game_counter
+        # each played game is removed from game_list, so the next one is always first
+        game_index = 0
     elif p_game_sequence == "backward":
         game_index = game_counter - 1
     else:

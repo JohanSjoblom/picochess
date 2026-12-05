@@ -26,11 +26,19 @@ def freeze_time(value):
 
 @patch("utilities.get_location")
 class TestTheme(unittest.TestCase):
-    def test_calc_theme_for_known_astral_location(self, mocked_get_location):
-        with freeze_time("2022-12-21 22:00:00"):
+    @patch("theme._local_time")
+    @patch("theme._location_info_from_location", return_value=None)
+    def test_calc_theme_for_known_astral_location(self, mocked_location_info, mocked_local_time, mocked_get_location):
+        mocked_get_location.return_value = ("Vienna", "127.0.0.1", "127.0.0.1")
+        vienna = datetime.timezone(datetime.timedelta(hours=1))
+        # 16:30 in Vienna is after the December sunset but before the 17:00 time fallback.
+        mocked_local_time.return_value = datetime.datetime(2022, 12, 21, 16, 30, tzinfo=vienna)
+        with freeze_time("2022-12-21 16:30:00"):
             self.assertEqual("dark", theme.calc_theme("auto", "auto"))
+        mocked_local_time.return_value = datetime.datetime(2022, 12, 21, 13, 0, tzinfo=vienna)
         with freeze_time("2022-12-21 13:00:00"):
             self.assertEqual("light", theme.calc_theme("auto", "auto"))
+        mocked_location_info.assert_not_called()
 
     def test_calc_theme_for_known_astral_location_from_settings(self, _):
         with freeze_time("2022-12-21 22:00:00"):

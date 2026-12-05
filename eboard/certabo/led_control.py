@@ -34,7 +34,7 @@ class CertaboLedControl(object):
         self.leds_initially_detected = False
         self.has_rgb_leds = False
         self.translator = RgbLedCommandTranslator()
-        threading.Thread(target=self._main_loop).start()
+        threading.Thread(target=self._main_loop, daemon=True).start()
 
     def _main_loop(self):
         while not self.stopped:

@@ -318,9 +318,9 @@ class Transport:
         """
         Get name of this transport.
 
-        :returns: 'chess_link_usb'
+        :returns: 'eboard.chesslink.chess_link_usb'
         """
-        return "chesslink.chess_link_usb"
+        return "eboard.chesslink.chess_link_usb"
 
     def is_init(self):
         """

@@ -1,0 +1,170 @@
+import asyncio
+import unittest
+from unittest.mock import AsyncMock, patch
+
+import chess
+
+from dgt.api import Message
+from eboard.osa.board import OsaBoard, OsaDisplay, _osa_to_move
+from utilities import msgdisplay_devices
+
+
+class TestOsaDisplaySync(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        loop = asyncio.get_running_loop()
+        self.board = OsaBoard(loop)
+        self.board._connected = True
+        self.sent = []
+
+        async def record(text, wait_ack=True, ack_timeout=0.0):
+            self.sent.append(text)
+
+        self.board._send = record
+        self.display = OsaDisplay(self.board, loop)
+        self.consumer = asyncio.create_task(self.display.message_consumer())
+
+    async def asyncTearDown(self):
+        self.consumer.cancel()
+        msgdisplay_devices.remove(self.display)
+
+    async def _show(self, message):
+        await self.display.add_to_queue(message)
+        await asyncio.wait_for(self.display.msg_queue.join(), timeout=2.0)
+
+    async def _engine_moves_first(self):
+        game = chess.Board()
+        game.push_uci("e2e4")
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()):
+            await self.board._handle_move_line("e2-e4")  # human move
+            await self.board.send_move(chess.Move.from_uci("e7e5"), game)
+        self.sent.clear()
+
+    async def test_completion_echo_of_engine_move_is_not_a_human_move(self):
+        await self._engine_moves_first()
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()) as fire:
+            await self.board._handle_move_line("e7-e5   00:00")  # protocol echo
+            await self.board._handle_move_line("e7-e5   00:04")  # physical completion
+            fire.assert_not_awaited()
+            self.assertEqual(self.board._turn, chess.WHITE)
+            self.assertTrue(self.board._awaiting_human_reply)
+
+            await self.board._handle_move_line("  2. g1-f3   00:09")  # human reply
+            self.assertEqual(fire.await_args.args[0].move, chess.Move.from_uci("g1f3"))
+            self.assertIsNone(self.board._last_sent_sig)
+
+    async def test_castling_reply_to_engine_castling_is_forwarded(self):
+        game = chess.Board("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()) as fire:
+            await self.board.send_move(chess.Move.from_uci("e1g1"), game)
+            await self.board._handle_move_line("  1. O-O   00:00")  # echo
+            fire.reset_mock()
+            await self.board._handle_move_line("O-O   00:05")  # human castles too
+            self.assertEqual(fire.await_args.args[0].move, chess.Move.from_uci("e8g8"))
+
+    async def test_take_back_resyncs_side_to_move(self):
+        game = chess.Board()
+        game.push_uci("e2e4")
+        self.board._turn = chess.WHITE  # stale: one ply was taken back on the board
+
+        await self._show(Message.TAKE_BACK(game=game))
+
+        self.assertEqual(self.board._turn, chess.BLACK)
+
+    async def test_picochess_new_game_resets_board_state(self):
+        await self._engine_moves_first()
+
+        await self._show(Message.START_NEW_GAME(game=chess.Board(), newgame=True))
+
+        self.assertEqual(self.sent, ["NEW", "ANALYSIS", "BOARD ON"])
+        self.assertFalse(self.board._awaiting_human_reply)
+        self.assertEqual(self.board._turn, chess.WHITE)
+        await self.board.set_computer_color(True)  # user picks Black before a move
+        self.assertEqual(self.sent[-3:], ["NEW", "BOARD OFF", "PLAY"])
+
+    async def test_board_button_new_game_is_not_sent_back(self):
+        await self._engine_moves_first()
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()):
+            await self.board._handle_line("New Game")
+        self.board._newgame_arm_task.cancel()
+        self.sent.clear()
+
+        await self._show(Message.START_NEW_GAME(game=chess.Board(), newgame=True))
+
+        self.assertNotIn("NEW", self.sent)
+
+    async def test_user_black_resets_armed_board_before_flip(self):
+        # connect, new_game() and a board reset all leave the board armed
+        # (ANALYSIS + BOARD ON), and PLAY only flips from the clean post-NEW state.
+        await self.board._arm_after_reset()
+        self.sent.clear()
+
+        await self.board.set_computer_color(True)
+
+        self.assertEqual(self.sent, ["NEW", "BOARD OFF", "PLAY"])
+        self.assertEqual(self.board._pending_new_acks, 1)  # its "New Game" reply is swallowed
+
+    async def test_user_black_cancels_pending_board_reset_rearm(self):
+        with patch("eboard.osa.board.Observable.fire", new=AsyncMock()):
+            await self.board._handle_line("New Game")  # physical reset
+        arm_task = self.board._newgame_arm_task
+
+        await self.board.set_computer_color(True)
+        await asyncio.sleep(0)
+
+        self.assertTrue(arm_task.cancelled())
+        self.assertNotIn("ANALYSIS", self.sent)
+
+
+class TestOsaReconnect(unittest.IsolatedAsyncioTestCase):
+    async def test_link_drop_reconnects_and_delivers_engine_move(self):
+        board = OsaBoard(asyncio.get_running_loop())
+        board._port = "/dev/rfcomm0"
+        board._connected = True
+        board._reader = asyncio.StreamReader()
+        board._reader.feed_eof()  # the Bluetooth link drops
+        sent = []
+
+        async def record(text, wait_ack=True, ack_timeout=0.0):
+            sent.append(text)
+
+        opens = [False, True]  # rfcomm not back on the first retry
+
+        async def open_port():
+            board._reader = asyncio.StreamReader()
+            return opens.pop(0)
+
+        board._send = record
+        board._open_port = open_port
+        move = chess.Move.from_uci("e7e5")
+        game = chess.Board()
+        game.push_uci("e2e4")
+        with (
+            patch("eboard.osa.board._RECONNECT_DELAY", 0.01),
+            patch("eboard.osa.board.Observable.fire", new=AsyncMock()) as fire,
+            patch("eboard.osa.board.DisplayMsg.show", new=AsyncMock()) as show,
+        ):
+            board._read_task = asyncio.create_task(board._read_loop())
+            await board._read_task
+            await board.send_move(move, game)  # engine move during the outage
+            fire.assert_not_awaited()
+            await asyncio.wait_for(board._reconnect_task, timeout=1.0)
+
+        board._read_task.cancel()
+        self.assertTrue(board._connected)
+        self.assertEqual(sent[0], "OPEN")
+        self.assertIn("MOVE E7-E5", sent)
+        self.assertEqual(fire.await_args.args[0].move, move)
+        states = [m.connected for (m,), _ in show.await_args_list if isinstance(m, Message.EBOARD_CONNECTION)]
+        self.assertEqual(states, [False, True])
+
+
+class TestOsaMoveParsing(unittest.TestCase):
+    def test_promotion_piece_with_or_without_separator(self):
+        for line in ("e7-e8/Q", "e7-e8=Q", "e7-e8Q", "d7xe8N  00:31"):
+            with self.subTest(line=line):
+                move = _osa_to_move(line, chess.WHITE)
+                self.assertEqual(move.promotion, chess.KNIGHT if "N" in line else chess.QUEEN)
+
+
+if __name__ == "__main__":
+    unittest.main()

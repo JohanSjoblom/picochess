@@ -398,6 +398,11 @@ The tutor-side rule is:
 - `_should_run_tutor()` should stay cheap and policy-focused: tutor analysis
   runs only when analysis is enabled, coach or watcher is on, and PicoTutor is
   either analysing both sides or it is the user's turn on the tutor board.
+- PicoTutor analyses standard chess only. `tutor_analysis_allowed()` in
+  `analysis_policy.py` combines that rule with the PONDER exclusion. With a
+  chess variant selected, the selected engine supplies clock and web analysis;
+  switching back to standard chess resyncs Tutor to the current game before its
+  analysis resumes. Coach and Watcher menu settings stay unchanged.
 - `PicoTutor.start()` may start `best_engine` deep analysis and the shallow
   `obvious_engine` helper when tutor is active. The architecture rule is that
   tutor `best_engine` replaces the selected engine's deep `ContinuousAnalysis`

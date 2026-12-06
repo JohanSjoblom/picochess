@@ -25,7 +25,7 @@ from analysis_policy import (
     decide_tutor_analysis,
     selected_engine_analysis_multipv,
     should_stop_analysis_after_game_end,
-    tutor_analysis_allowed_in_mode,
+    tutor_analysis_allowed,
 )
 from analysis_depth import depth_gated_analysis_info, selected_engine_analysis_depth
 from web_analysis import web_analysis_payload
@@ -58,13 +58,14 @@ from move_policy import (
 )
 
 from dgt.api import Event, EventApi, Message
-from dgt.util import Mode, PlayMode
+from dgt.util import Mode, PicoCoach, PicoComment, PlayMode
 from mainloop import (
     rollback_picotutor_for_alternative,
     should_report_local_timeout,
 )
 from picostate import PicochessState
-from uci.engine import AnalyserStopOutcome
+from picotutor import PicoTutor
+from uci.engine import AnalyserStopOutcome, UciShell
 
 
 def start_patch(test_case, target, attribute, replacement):
@@ -847,10 +848,11 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
         self.assertIs(messages[2], opening_message)
 
     def test_tutor_analysis_is_disabled_in_ponder_mode(self):
-        self.assertFalse(tutor_analysis_allowed_in_mode(Mode.PONDER))
+        self.assertFalse(tutor_analysis_allowed(Mode.PONDER, "chess"))
         self.assertFalse(
             decide_tutor_analysis(
                 TutorAnalysisContext(
+                    variant="chess",
                     interaction_mode=Mode.PONDER,
                     pgn_mode=False,
                     engine_should_skip_analyser=False,
@@ -861,10 +863,12 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
         )
 
     def test_non_playing_analysis_mode_still_prefers_tutor_when_allowed(self):
-        self.assertTrue(tutor_analysis_allowed_in_mode(Mode.ANALYSIS))
+        self.assertTrue(tutor_analysis_allowed(Mode.ANALYSIS, "chess"))
+        self.assertFalse(tutor_analysis_allowed(Mode.ANALYSIS, "atomic"))
         self.assertTrue(
             decide_tutor_analysis(
                 TutorAnalysisContext(
+                    variant="chess",
                     interaction_mode=Mode.ANALYSIS,
                     pgn_mode=False,
                     engine_should_skip_analyser=False,
@@ -878,6 +882,7 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
         self.assertTrue(
             decide_tutor_analysis(
                 TutorAnalysisContext(
+                    variant="chess",
                     interaction_mode=Mode.NORMAL,
                     pgn_mode=False,
                     engine_should_skip_analyser=False,
@@ -891,6 +896,7 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
         self.assertFalse(
             decide_tutor_analysis(
                 TutorAnalysisContext(
+                    variant="chess",
                     interaction_mode=Mode.NORMAL,
                     pgn_mode=False,
                     engine_should_skip_analyser=False,
@@ -902,18 +908,20 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
 
     def test_tutor_analysis_routing_matrix(self):
         """Lock every current input combination before routing is reorganized."""
-        for mode, pgn_mode, skip_engine, engine_plays, user_turn in product(
+        for mode, variant, pgn_mode, skip_engine, engine_plays, user_turn in product(
             Mode.items(),
+            ("chess", "atomic"),
             (False, True),
             (False, True),
             (False, True),
             (False, True),
         ):
-            expected = mode != Mode.PONDER and (
+            expected = mode != Mode.PONDER and variant == "chess" and (
                 pgn_mode or skip_engine or not engine_plays or user_turn
             )
             with self.subTest(
                 mode=mode,
+                variant=variant,
                 pgn_mode=pgn_mode,
                 skip_engine=skip_engine,
                 engine_plays=engine_plays,
@@ -924,6 +932,7 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
                     decide_tutor_analysis(
                         TutorAnalysisContext(
                             interaction_mode=mode,
+                            variant=variant,
                             pgn_mode=pgn_mode,
                             engine_should_skip_analyser=skip_engine,
                             engine_is_playing=engine_plays,
@@ -2499,6 +2508,7 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
         self.controller.board_type = mainloop.dgt.util.EBoard.NOEBOARD
         self.controller.state = SimpleNamespace(
             interaction_mode=Mode.NORMAL,
+            variant="chess",
             play_mode=mainloop.PlayMode.USER_WHITE,
             game=self.board,
             get_fen=self.board.fen,
@@ -2949,3 +2959,126 @@ class TestPonderHitContinuationClockEvents(unittest.IsolatedAsyncioTestCase):
         )
         self.assertLess(calls[0].lineno, push.lineno)
         self.assertLess(push.lineno, publish.lineno)
+
+
+class _StopAfterEngineSwitch(Exception):
+    pass
+
+
+class TestTutorFollowsVariantSwitch(unittest.IsolatedAsyncioTestCase):
+    """Tutor analyses standard chess only: a switch to a variant engine stops it, the switch back resyncs it."""
+
+    def setUp(self):
+        self.tutor = PicoTutor(
+            i_ucishell=UciShell(hostname="", username="", key_file="", password=""),
+            i_engine_path="engines/x86_64/a-stock8",
+        )
+        for name in ("best_engine", "obvious_engine"):
+            tutor_engine = Mock(start_analysis=AsyncMock(), stop=AsyncMock())
+            tutor_engine.loaded_ok.return_value = True
+            setattr(self.tutor, name, tutor_engine)
+        dgtmenu = SimpleNamespace(
+            get_picowatcher=Mock(return_value=True),
+            get_picocoach=Mock(return_value=PicoCoach.COACH_OFF),
+            get_picoexplorer=Mock(return_value=False),
+            get_picocomment=Mock(return_value=PicoComment.COM_OFF),
+            get_engine_rspeed=Mock(return_value=1.0),
+            get_engine_rdisplay=Mock(return_value=False),
+        )
+        self.state = SimpleNamespace(
+            position_checkpoint_restore_pending=False,
+            interaction_mode=Mode.ANALYSIS,
+            play_mode=PlayMode.USER_WHITE,
+            variant="chess",
+            game=chess.Board(),
+            _threecheck_board=None,
+            _atomic_board=None,
+            _racingkings_board=None,
+            _antichess_board=None,
+            picotutor=self.tutor,
+            flag_picotutor=True,
+            dgtmenu=dgtmenu,
+            engine_file="engines/x86_64/stockfish",
+            artwork_in_use=False,
+            rating=None,
+            game_declared=False,
+            loaded_pgn_finished=False,
+            best_sent_depth=SimpleNamespace(reset=Mock()),
+            engine_board_copy=Mock(),
+            new_game_msg=Mock(return_value="new game"),
+            is_user_turn=Mock(return_value=True),
+        )
+        self.controller = object.__new__(mainloop.MainLoop)
+        self.controller.state = self.state
+        self.controller.engine = self.fake_engine("chess")
+        self.controller.shared = None
+        self.controller.loop = None
+        self.controller.uci_local_shell = None
+        self.controller._clear_set_position_ack = Mock()
+        self.controller._clear_position_checkpoint = Mock()
+        self.controller.get_rid_of_engine_move = AsyncMock()
+        self.controller.stop_search = AsyncMock()
+        self.controller._start_or_stop_analysis_as_needed = AsyncMock()
+        self.controller.emulation_mode = Mock(return_value=False)
+        self.controller.remote_engine_mode = Mock(return_value=False)
+        self.controller.pgn_mode = Mock(return_value=False)
+        self.controller.calc_engine_mame_par = Mock(return_value="")
+        for target, attribute in (
+            (mainloop.DisplayMsg, "show"),
+            (mainloop.ModeInfo, "set_variant"),
+            (mainloop.ModeInfo, "set_retro_features"),
+        ):
+            start_patch(self, target, attribute, AsyncMock() if attribute == "show" else Mock())
+        # stop the handler once the engine switch has reached Tutor and analysis routing
+        start_patch(self, mainloop, "clear_preserved_mame_history", Mock(side_effect=_StopAfterEngineSwitch))
+
+    def fake_engine(self, variant):
+        return SimpleNamespace(
+            variant=variant,
+            get_name=Mock(return_value="Engine"),
+            get_pgn_options=Mock(return_value={}),
+            open_engine=AsyncMock(),
+            loaded_ok=Mock(return_value=True),
+            startup=AsyncMock(return_value=True),
+            newgame=AsyncMock(),
+            quit=AsyncMock(),
+            set_mode=Mock(),
+            should_skip_engine_analyser=Mock(return_value=False),
+            is_thinking=Mock(return_value=False),
+            get_mame_capabilities=Mock(return_value=SimpleNamespace(retro_info=Mock(return_value=""))),
+        )
+
+    async def select_engine(self, variant):
+        start_patch(self, mainloop, "UciEngine", Mock(return_value=self.fake_engine(variant)))
+        with self.assertRaises(_StopAfterEngineSwitch):
+            await self.controller.process_main_events(
+                Event.NEW_ENGINE(eng={"file": f"engines/x86_64/{variant}"}, eng_text={}, options={}, show_ok=False)
+            )
+
+    def tutor_owns_analysis(self):
+        return self.controller.is_coach_analyser() and self.tutor.can_use_coach_analyser()
+
+    async def test_variant_engine_stops_tutor_and_standard_engine_resyncs_it(self):
+        self.state.game.push_san("e4")
+        await self.controller.set_picotutor_position(new_game=True)
+        await self.controller.engine_mode()
+        self.assertTrue(self.tutor_owns_analysis())
+
+        await self.select_engine("atomic")
+        self.assertEqual("atomic", self.state.variant)
+        self.assertFalse(self.controller.picotutor_mode())
+        self.assertFalse(self.tutor_owns_analysis())  # the selected engine drives the clock
+        self.tutor.best_engine.stop.assert_awaited()
+        self.state.game.push_san("e5")  # Tutor no longer follows the game
+
+        self.tutor.best_engine.start_analysis.reset_mock()
+        await self.select_engine("chess")
+        self.assertEqual("chess", self.state.variant)
+        self.assertTrue(self.state.dgtmenu.get_picowatcher())
+        # leaving atomic resets the game, and Tutor follows it before it analyses again
+        self.assertEqual(self.state.game.fen(), self.tutor.board.fen())
+        self.assertEqual(self.state.game.move_stack, self.tutor.board.move_stack)
+        self.assertTrue(self.tutor.analyse_both_sides)
+        self.assertTrue(self.tutor_owns_analysis())
+        analysed_board = self.tutor.best_engine.start_analysis.await_args.args[0]
+        self.assertEqual(self.state.game.fen(), analysed_board.fen())

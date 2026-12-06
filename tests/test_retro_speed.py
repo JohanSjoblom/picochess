@@ -193,6 +193,7 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
             position_checkpoint_restore_pending=False,
             best_sent_depth=SimpleNamespace(reset=Mock()),
             engine_file=self.OLD_FILE,
+            variant="chess",
             artwork_in_use=False,
             dgtmenu=self.dgtmenu,
             rating=None,

@@ -1,0 +1,7 @@
+# The image needs only these files; the code is mounted at run time.
+*
+!requirements.txt
+!install-engines.sh
+!restore-engines-from-backup.sh
+!install-books-games.sh
+!docker/entrypoint.sh

@@ -24,6 +24,8 @@ The experimental MCP server lives in `mcp-server/`. Read
 limitations. Compatible AI clients can use it to inspect a running PicoChess,
 play moves, and exercise game, analysis, engine, and Tutor workflows through
 the same HTTP and WebSocket interfaces as the browser.
+[`docker-testing.md`](docker-testing.md) describes Docker containers that run a
+`noeboard` PicoChess for `aarch64` and `x86_64` for this purpose.
 
 Consider these tools for integration testing alongside the regression checks
 below. They require a running PicoChess instance; `make_move` requires

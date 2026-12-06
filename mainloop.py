@@ -1173,9 +1173,11 @@ class MainLoop:
 
             analysis = await self.state.picotutor.get_pos_analysis()
             if analysis is None:
-                # Tutor has no analysis for this position yet (or is disabled): end Coach cleanly.
+                # Tutor has no analysis for this position yet (or is disabled): answer the
+                # request after "Analysis" and give the clock back at once, without a delay.
                 logger.debug("call_pico_coach: no Tutor position analysis available")
                 if await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
+                    await DisplayMsg.show(Message.PICOTUTOR_MSG(eval_str="NOEVAL"))
                     await self._end_pico_coach(claimed_position_mode)
                 return
             t_best_move, t_best_score, t_best_mate, t_alt_best_moves = analysis

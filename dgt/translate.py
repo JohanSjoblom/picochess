@@ -991,6 +991,44 @@ class DgtTranslate(object):
                     small_text="anal ",
                 )
                 ittxt = entxt
+            elif msg == "NOEVAL":
+                # Coach was asked for an evaluation but Tutor has no result yet
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="No analysis yet",
+                    large_text="No analysis",
+                    medium_text="NoAnalys",
+                    small_text="noanal",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Noch keine Analyse",
+                    large_text="KeineAnalys",
+                    medium_text="keineAna",
+                    small_text="k.anal",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Nog geen analyse",
+                    large_text="Geen analys",
+                    medium_text="geen ana",
+                    small_text="g.anal",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Pas encore d'analyse",
+                    large_text="Pas analyse",
+                    medium_text="pas anal",
+                    small_text="p.anal",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Aún sin análisis",
+                    large_text="Sin analis.",
+                    medium_text="sin anal",
+                    small_text="s.anal",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Nessuna analisi",
+                    large_text="No analisi",
+                    medium_text="noanalis",
+                    small_text="noanal",
+                )
             elif "BRAIN_WRONG" in msg:
                 entxt = Dgt.DISPLAY_TEXT(
                     web_text="Brain: wrong piece!",

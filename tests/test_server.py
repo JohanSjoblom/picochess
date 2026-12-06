@@ -475,6 +475,35 @@ class TestMameSetPositionTurnGuard(unittest.IsolatedAsyncioTestCase):
             {"success": True, "fen": root_fen, "uci960": False}
         )
 
+    async def test_variant_set_position_rejects_history_the_variant_board_cannot_replay(self):
+        # Legal in standard chess, but in atomic the pawn explodes on 2. exd5, so 3. d6 has no pawn
+        board = chess.Board()
+        for san in ("e4", "d5", "exd5", "Nf6", "d6"):
+            board.push_san(san)
+        arguments = {
+            "action": "set_position",
+            "fen": board.fen(),
+            "pgn": str(chess.pgn.Game.from_board(board)),
+            "uci960": "false",
+        }
+        for variant, accepted in (("atomic", False), ("chess", True)):
+            with self.subTest(variant=variant):
+                handler = Mock()
+                handler.shared = self.shared(turn="w", is_mame=False)
+                handler.shared["variant"] = variant
+                handler.get_argument.side_effect = lambda name, default=None: arguments.get(name, default)
+
+                with patch("server.Observable.fire", new_callable=AsyncMock) as fire:
+                    await ChannelHandler.post(handler)
+
+                if accepted:
+                    fire.assert_awaited_once()
+                    handler.set_status.assert_not_called()
+                else:
+                    fire.assert_not_awaited()
+                    handler.set_status.assert_called_once_with(400)
+                    handler.write.assert_called_once_with({"error": "Move 3. d6 is illegal in atomic"})
+
 
 class TestServerDisplayTextHelpers(unittest.TestCase):
     def setUp(self):

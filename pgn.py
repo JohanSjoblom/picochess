@@ -50,6 +50,14 @@ logger = logging.getLogger(__name__)
 EMAIL_TIMEOUT_SECONDS = 30  # bound each SMTP/Mailgun network wait
 
 
+VARIANT_BOARD_TYPES: dict[str, type[chess.Board]] = {
+    "atomic": chess.variant.AtomicBoard,
+    "antichess": chess.variant.AntichessBoard,
+    "racingkings": chess.variant.RacingKingsBoard,
+    "3check": chess.variant.ThreeCheckBoard,
+}
+
+
 def replay_variant_board(game: chess.Board, board_type: type[chess.Board]) -> chess.Board:
     """Replay a game's moves under variant rules from its actual root position."""
     board = board_type(game.root().fen())
@@ -69,13 +77,7 @@ def game_with_legal_pending_move(game: chess.Board, move_uci: object, variant: s
         logger.debug("ignoring invalid pending engine move at game end: %r", move_uci)
         return game
 
-    variant_boards: dict[str, type[chess.Board]] = {
-        "atomic": chess.variant.AtomicBoard,
-        "antichess": chess.variant.AntichessBoard,
-        "racingkings": chess.variant.RacingKingsBoard,
-        "3check": chess.variant.ThreeCheckBoard,
-    }
-    board_type = variant_boards.get(variant)
+    board_type = VARIANT_BOARD_TYPES.get(variant)
     legality_board = game
     if board_type is not None:
         try:

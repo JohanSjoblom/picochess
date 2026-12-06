@@ -283,6 +283,14 @@ class TestServerEventHandler(unittest.TestCase):
         self.assertEqual(cached, client.messages[0])
         self.assertEqual({"event": "Header", "headers": headers}, client.messages[1])
 
+    def test_open_sends_no_header_event_before_there_are_headers(self):
+        client = self.Client({"headers": {}})
+
+        with patch.object(EventHandler, "clients", set()), patch("server.client_ips", []):
+            EventHandler.open(client)
+
+        self.assertNotIn("Header", [message.get("event") for message in client.messages])
+
     def test_open_does_not_send_separate_history_snapshot(self):
         snapshot = {
             "event": "MameHistory",

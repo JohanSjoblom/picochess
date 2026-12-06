@@ -356,6 +356,8 @@ async def main() -> None:
         sample_beeper = False
 
     shared: dict = {
+        # PGN save and replay read the headers even when no web server creates them
+        "headers": {},
         "web_speech_local": args.web_speech_local,
         "web_speech_remote": args.web_speech_remote,
         "web_audio_backend_remote": bool(args.web_audio_backend_remote),

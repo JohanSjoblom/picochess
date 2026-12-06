@@ -82,6 +82,49 @@ class TestVariantContracts(unittest.TestCase):
                 state.reset_variant_board()
                 self.assertEqual([], state.get_variant_board().move_stack)
 
+    def test_replacing_the_game_syncs_every_variant_board(self):
+        # A root that is legal in every variant: no checks, kings on the first and last rank.
+        root_fen = "4k3/8/8/8/8/8/8/R3K3 w - - 0 1"
+        move = chess.Move.from_uci("a1a7")
+        attributes = {
+            "atomic": ("_atomic_board", chess.variant.AtomicBoard),
+            "3check": ("_threecheck_board", chess.variant.ThreeCheckBoard),
+            "racingkings": ("_racingkings_board", chess.variant.RacingKingsBoard),
+            "antichess": ("_antichess_board", chess.variant.AntichessBoard),
+        }
+        for name, (attribute, board_class) in attributes.items():
+            with self.subTest(variant=name):
+                state = PicochessState(
+                    self.loop,
+                    Mock(spec=DgtTranslate),
+                    Mock(spec=DgtMenu),
+                )
+                state.variant = name
+                old_board = board_class()
+                old_board.push(next(iter(old_board.legal_moves)))
+                setattr(state, attribute, old_board)
+
+                state.game = chess.Board(root_fen)
+                state.game.push(move)
+                state.sync_variant_board()
+
+                variant_board = state.get_variant_board()
+                self.assertIs(old_board, variant_board)
+                self.assertEqual([move], variant_board.move_stack)
+                self.assertEqual(state.game.board_fen(), variant_board.board_fen())
+                self.assertEqual(root_fen.split()[0], variant_board.root().board_fen())
+
+    def test_sync_replays_atomic_explosions_from_the_root(self):
+        fen = "7k/6p1/8/8/8/8/6Q1/K7 w - - 0 1"
+        self.state.variant = "atomic"
+        self.state._atomic_board = chess.variant.AtomicBoard()
+        self.state.game = chess.Board(fen)
+        self.state.game.push(chess.Move.from_uci("g2g7"))
+
+        self.state.sync_variant_board()
+
+        self.assertIsNone(self.state._atomic_board.king(chess.BLACK))
+
     def test_mainloop_selects_one_variant_board_and_clears_the_others(self):
         variants = {
             "atomic": chess.variant.AtomicBoard,
@@ -308,6 +351,42 @@ class TestVariantContracts(unittest.TestCase):
                     controller.state.searchmoves.book.assert_called_once()
                 else:
                     controller.state.searchmoves.book.assert_not_called()
+
+    def test_threecheck_non_playing_analysis_reads_the_variant_board(self):
+        self.state.variant = "3check"
+        self.state._threecheck_board = chess.variant.ThreeCheckBoard()
+        analysed_fen = self.state.get_fen()
+        self.assertNotEqual(analysed_fen, self.state.game.fen())
+        info = {
+            "depth": 14,
+            "pv": [chess.Move.from_uci("e2e4"), chess.Move.from_uci("e7e5")],
+            "score": chess.engine.PovScore(chess.engine.Cp(20), chess.WHITE),
+        }
+
+        async def get_analysis(board):
+            # same FEN guard as UciEngine.get_analysis
+            if board.fen() == analysed_fen:
+                return {"info": [info], "fen": analysed_fen}
+            return {"info": [], "fen": ""}
+
+        controller = object.__new__(MainLoop)
+        controller.state = self.state
+        controller.engine = SimpleNamespace(get_analysis=get_analysis, is_thinking=Mock(return_value=False))
+        controller.state.picotutor = SimpleNamespace(can_use_coach_analyser=Mock(return_value=False))
+        controller.playing_game_analysis_stopped = Mock(return_value=False)
+        controller.is_coach_analyser = Mock(return_value=False)
+        controller.eng_plays = Mock(return_value=False)
+        controller.pgn_mode = Mock(return_value=False)
+        controller._start_or_stop_analysis_as_needed = AsyncMock()
+        controller.send_web_analysis = AsyncMock()
+
+        with patch("mainloop.Observable.fire", AsyncMock()) as fire:
+            result = self.loop.run_until_complete(controller.analyse(allow_autoplay=False))
+
+        self.assertIs(info, result)
+        controller.send_web_analysis.assert_awaited_once()
+        self.assertEqual(3, fire.await_count)
+        self.assertEqual(14, self.state.best_sent_depth.last_seen_depth)
 
 
 if __name__ == "__main__":

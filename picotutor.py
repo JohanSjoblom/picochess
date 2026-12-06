@@ -181,8 +181,8 @@ class PicoTutor:
         return None if no PGN file loaded or PGN move not found"""
         if self.pgn_game:
             node: chess.pgn.GameNode = self.pgn_game
-            # special case - starting position
-            if current_board.fen() == chess.Board.starting_fen:
+            # special case - the PGN root, which may be a custom FEN
+            if current_board.fen() == node.board().fen():
                 if node.variations:
                     return node.variations[0].move  # Return the first move
                 else:
@@ -1701,7 +1701,8 @@ class PicoTutor:
         if not info:
             logger.debug("no best info in get_pos_analysis for turn %s", turn)
             return
-        (best_move, score, mate) = PicoTutor.get_score(info)
+        # score and mate from the side to move (the user), as the best moves are ranked
+        (best_move, score, mate) = PicoTutor.get_score(info, self.board.turn)
         # main pitotutor expects pawns, not centipawns
         if score is not None:
             score = score / 100.0

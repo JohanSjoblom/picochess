@@ -77,7 +77,13 @@ from dgt.util import EBoard as EBoardType
 from timecontrol import TimeControl
 from dgt.iface import DgtIface
 from eboard.eboard import EBoard as EBoardProtocol
-from pgn import ModeInfo, add_picotutor_variations_to_game, game_with_legal_pending_move, replay_variant_board
+from pgn import (
+    VARIANT_BOARD_TYPES,
+    ModeInfo,
+    add_picotutor_variations_to_game,
+    game_with_legal_pending_move,
+    replay_variant_board,
+)
 import picotutor_constants as picotutor_c
 
 
@@ -364,7 +370,7 @@ def _get_ini_path() -> str:
 def _get_picochess_config():
     from configobj import ConfigObj  # type: ignore[import-untyped]
 
-    return ConfigObj("picochess.ini", default_encoding="utf8")
+    return ConfigObj(_get_ini_path(), default_encoding="utf8")
 
 
 def _bounded_voice_speed(value) -> int:
@@ -990,6 +996,22 @@ def _board_from_web_pgn_prefix(
     return board, bool(board.chess960)
 
 
+def _reject_history_illegal_in_variant(board: chess.Board, variant: str) -> None:
+    """Raise ValueError when a Set Pos move history cannot be replayed under the active variant's rules."""
+    board_type = VARIANT_BOARD_TYPES.get(variant)
+    if board_type is None:
+        return
+    # The PGN prefix is parsed with standard rules; the live variant board must replay the same moves.
+    standard_board = board.root()
+    variant_board = board_type(standard_board.fen())
+    for move in board.move_stack:
+        if not variant_board.is_legal(move):
+            move_number = f"{standard_board.fullmove_number}{'.' if standard_board.turn else '...'}"
+            raise ValueError(f"Move {move_number} {standard_board.san(move)} is illegal in {variant}")
+        variant_board.push(move)
+        standard_board.push(move)
+
+
 def _channel_action_requires_remote_auth(action: str) -> bool:
     """Require remote auth for settings/admin actions exposed through /channel."""
     return action in CHANNEL_REMOTE_AUTH_ACTIONS
@@ -1299,6 +1321,7 @@ class ChannelHandler(ServerRequestHandler):
                 uci960_hint = _truthy_web_arg(self.get_argument("uci960", "false"))
                 if pgn_prefix:
                     bit_board, uci960_enabled = _board_from_web_pgn_prefix(pgn_prefix, fen, uci960_hint)
+                    _reject_history_illegal_in_variant(bit_board, self.shared.get("variant", "chess"))
                     event_game = bit_board
                 else:
                     bit_board, uci960_enabled = _validate_setup_position_fen(fen, uci960_hint)
@@ -1470,7 +1493,8 @@ class ChannelHandler(ServerRequestHandler):
                 _blitz2 = int(parts[2]) if len(parts) > 2 else 0
                 _fisc = int(parts[3]) if len(parts) > 3 else 0
                 tc_init = {
-                    "mode": TimeMode.TOURN,
+                    # TimeControl runs tournaments as BLITZ/FISCHER with moves_to_go, like the DGT menu
+                    "mode": TimeMode.FISCHER if _fisc > 0 else TimeMode.BLITZ,
                     "fixed": 0,
                     "blitz": _blitz,
                     "fischer": _fisc,

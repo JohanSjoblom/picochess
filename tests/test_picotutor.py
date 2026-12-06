@@ -515,6 +515,51 @@ class TestPicotutor(unittest.TestCase):
         self.assertEqual([variation["moves"][0] for variation in variations], ["g1f3", "e2e4", "d2d4"])
         self.assertEqual(len(variations), 3)
 
+    def test_get_pos_analysis_reports_score_and_mate_for_side_to_move(self):
+        tutor = PicoTutor.__new__(PicoTutor)
+        tutor.board = chess.Board()
+        tutor.board.push_uci("e2e4")  # Black, the user, is to move
+        tutor.analysis_enabled = True
+        tutor.coach_on = True
+        tutor.watcher_on = False
+        tutor.eval_legal_moves = AsyncMock()
+        tutor.alt_best_moves = {chess.WHITE: [], chess.BLACK: []}
+        best_move = chess.Move.from_uci("e7e5")
+        # the snapshot before the user move is stored under the opposite colour
+        tutor.best_info = {
+            chess.WHITE: [{"pv": [best_move], "score": chess.engine.PovScore(chess.engine.Cp(-400), chess.WHITE)}],
+            chess.BLACK: [],
+        }
+
+        _move, score, mate, _alt = asyncio.run(tutor.get_pos_analysis())
+        self.assertEqual(4.0, score)
+        self.assertEqual(0, mate)
+
+        tutor.best_info[chess.WHITE] = [
+            {"pv": [best_move], "score": chess.engine.PovScore(chess.engine.Mate(-2), chess.WHITE)}
+        ]
+        _move, score, mate, _alt = asyncio.run(tutor.get_pos_analysis())
+        self.assertEqual(2, mate)
+        self.assertGreater(score, 0)
+
+    def test_get_next_pgn_move_matches_the_pgn_root(self):
+        tutor = PicoTutor.__new__(PicoTutor)
+        fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"
+        game = chess.pgn.Game.from_board(chess.Board(fen))
+        game.add_main_variation(chess.Move.from_uci("e2e4")).add_main_variation(chess.Move.from_uci("e8d7"))
+        tutor.pgn_game = game
+
+        self.assertEqual(chess.Move.from_uci("e2e4"), tutor.get_next_pgn_move(chess.Board(fen)))
+        # the standard start is not the root of this PGN, so it has no next move
+        self.assertIsNone(tutor.get_next_pgn_move(chess.Board()))
+        after_first = chess.Board(fen)
+        after_first.push_uci("e2e4")
+        self.assertEqual(chess.Move.from_uci("e8d7"), tutor.get_next_pgn_move(after_first))
+
+        tutor.pgn_game = chess.pgn.Game()
+        tutor.pgn_game.add_main_variation(chess.Move.from_uci("d2d4"))
+        self.assertEqual(chess.Move.from_uci("d2d4"), tutor.get_next_pgn_move(chess.Board()))
+
 
 class TestPicotutorAnalysisControl(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):

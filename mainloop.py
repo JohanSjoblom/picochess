@@ -1171,12 +1171,14 @@ class MainLoop:
             if not await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
                 return
 
-            (
-                t_best_move,
-                t_best_score,
-                t_best_mate,
-                t_alt_best_moves,
-            ) = await self.state.picotutor.get_pos_analysis()
+            analysis = await self.state.picotutor.get_pos_analysis()
+            if analysis is None:
+                # Tutor has no analysis for this position yet (or is disabled): end Coach cleanly.
+                logger.debug("call_pico_coach: no Tutor position analysis available")
+                if await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
+                    await self._end_pico_coach(claimed_position_mode)
+                return
+            t_best_move, t_best_score, t_best_mate, t_alt_best_moves = analysis
             logger.debug(
                 "call_pico_coach analysis result: best_move=%s best_score=%s best_mate=%s alt_moves=%d",
                 t_best_move,
@@ -1208,15 +1210,16 @@ class MainLoop:
                         return
             else:
                 l_mate = 0
+            # get_pos_analysis scores for the side to move, which is the user here
             if l_mate > 0:
-                eval_str = "PICMATE_" + str(abs(l_mate))
+                eval_str = "USRMATE_" + str(abs(l_mate))
                 msg = Message.PICOTUTOR_MSG(eval_str=eval_str)
                 await DisplayMsg.show(msg)
                 await asyncio.sleep(5)
                 if not await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
                     return
             elif l_mate < 0:
-                eval_str = "USRMATE_" + str(abs(l_mate))
+                eval_str = "PICMATE_" + str(abs(l_mate))
                 msg = Message.PICOTUTOR_MSG(eval_str=eval_str)
                 await DisplayMsg.show(msg)
                 await asyncio.sleep(5)
@@ -1239,11 +1242,15 @@ class MainLoop:
                             return
                     else:
                         break
-            if claimed_position_mode:
-                self.state.position_mode = False
-                self.state.coach_triggered = False
-                self.state.error_fen = None
-            await self.state.start_clock()
+            await self._end_pico_coach(claimed_position_mode)
+
+    async def _end_pico_coach(self, claimed_position_mode: bool) -> None:
+        """Release the Coach position mode and give back the user clock."""
+        if claimed_position_mode:
+            self.state.position_mode = False
+            self.state.coach_triggered = False
+            self.state.error_fen = None
+        await self.state.start_clock()
 
     def _coach_call_is_current(
         self,
@@ -1621,15 +1628,7 @@ class MainLoop:
         if bit_board.is_valid():
             logger.debug("molli PGN fen is valid!")
             self.state.game = chess.Board(bit_board.fen())
-            # Sync variant boards with new position
-            if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                self.state._threecheck_board.set_fen(bit_board.fen())
-            elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                self.state._atomic_board.set_fen(bit_board.fen())
-            elif self.state.variant == "racingkings" and self.state._racingkings_board is not None:
-                self.state._racingkings_board.set_fen(bit_board.fen())
-            elif self.state.variant == "antichess" and self.state._antichess_board is not None:
-                self.state._antichess_board.set_fen(bit_board.fen())
+            self.state.sync_variant_board()
             self.state.done_computer_fen = None
             self.state.done_move = self.state.pb_move = chess.Move.null()
             self.state.searchmoves.reset()
@@ -2021,7 +2020,7 @@ class MainLoop:
             logger.debug("molli fischer_inc in switch_online [%s]", fischer_inc)
 
             ModeInfo.set_online_mode(mode=True)
-            ModeInfo.set_online_self.own_user(name=own_user)
+            ModeInfo.set_online_own_user(name=own_user)
             ModeInfo.set_online_opponent(name=opp_user)
 
             if len(own_color) > 1:
@@ -2326,15 +2325,17 @@ class MainLoop:
                     # @todo - check valid here - dont reset position if valid
                     await self.set_picotutor_position()
                 logger.info("wrong color move -> sliding, reverting to: %s", self.state.game.fen())
-            legal_moves = list(_move_board.legal_moves)
-            move = legal_moves[state.last_legal_fens.index(fen)]
-            ok = await self.user_move(
-                move,
-                sliding=True,
-                legal_fens_before_move=list(self.state.last_legal_fens),
-            )
-            if not ok:
-                handled_fen = False
+            # without a pop the index belongs to an earlier position, not to _move_board
+            if handled_fen:
+                legal_moves = list(_move_board.legal_moves)
+                move = legal_moves[state.last_legal_fens.index(fen)]
+                ok = await self.user_move(
+                    move,
+                    sliding=True,
+                    legal_fens_before_move=list(self.state.last_legal_fens),
+                )
+                if not ok:
+                    handled_fen = False
 
         # allow playing/correcting moves for pico's side in TRAINING mode:
         elif fen in legal_fens_pico and self.state.interaction_mode in (Mode.TRAINING, Mode.PGNREPLAY):
@@ -2462,6 +2463,7 @@ class MainLoop:
             game_end = self.state.check_game_state()
             game_generation = self.state.game_generation
             if game_end:
+                await self.update_elo(game_end.result)
                 self.state.legal_fens = []
                 self.state.legal_fens_after_cmove = []
                 if self.online_mode():
@@ -2986,7 +2988,7 @@ class MainLoop:
                     analysed_fen = getattr(play_result, "analysed_fen", "")
                 else:
                     # tutor not replacing engine analysis, so try normal engine analysis
-                    info_result = await self._require_engine().get_analysis(self.state.game)
+                    info_result = await self._require_engine().get_analysis(move_check_board)
                     info_list = info_result.get("info")
                     analysed_fen = str(info_result.get("fen") or "")
                 if info_list:
@@ -3885,7 +3887,11 @@ class MainLoop:
             await DisplayMsg.show(Message.WRONG_FEN())
             return
         if not self.state.set_ponder_turn(turn):
-            logger.warning("side change is only available in standard PONDER")
+            if self.state.interaction_mode == Mode.PONDER and self.state.variant == "chess":
+                logger.info("PONDER side change rejected: the other king would be in check")
+                await DisplayMsg.show(Message.WRONG_FEN())
+            else:
+                logger.warning("side change is only available in standard PONDER")
             return
 
         logger.info(
@@ -4052,13 +4058,15 @@ class MainLoop:
             )
         elif source_action == AnalysisSourceAction.ENGINE_NON_PLAYING:
             # we need to analyse both sides without tutor - use engine analyser
-            result = await engine.get_analysis(self.state.game)
+            # read with the board the analyser was started on (variant FEN differs)
+            analysis_board = self.state.get_move_check_board()
+            result = await engine.get_analysis(analysis_board)
             info_list = result.get("info")
             info_list_source = "engine"
             analysed_fen = result.get("fen", "")
             web_engine_snapshot = WebAnalysisSnapshot(info_list, analysed_fen)
             info_list = depth_gated_analysis_info(
-                self.state.best_sent_depth, info_list, analysed_fen, self.state.game
+                self.state.best_sent_depth, info_list, analysed_fen, analysis_board
             )
             await self._start_or_stop_analysis_as_needed()
         else:
@@ -4087,7 +4095,7 @@ class MainLoop:
                 analysed_fen = result.get("fen", "")
                 web_engine_snapshot = WebAnalysisSnapshot(info_list, analysed_fen)
                 info_list = depth_gated_analysis_info(
-                    self.state.best_sent_depth, info_list, analysed_fen, self.state.game
+                    self.state.best_sent_depth, info_list, analysed_fen, analysis_board
                 )
             await self._start_or_stop_analysis_as_needed()
         if web_engine_snapshot and web_engine_snapshot.info:
@@ -4161,7 +4169,9 @@ class MainLoop:
             cache_ponder = move
             if ponder_move is not None:
                 cache_ponder = ponder_move
-            self.state.best_sent_depth.set_best(info, analysed_fen, self.state.game, cache_ponder)
+            self.state.best_sent_depth.set_best(
+                info, analysed_fen, self.state.get_move_check_board(), cache_ponder
+            )
             # send depth before score as score is assembling depth in receiver end
             events.append(Event.NEW_DEPTH(depth=depth, fen=analysed_fen))
         if send_pv:
@@ -4353,11 +4363,7 @@ class MainLoop:
 
                     if accepted_fen:
                         self.state.game = chess.Board(accepted_fen)
-                        # Sync variant boards with new position
-                        if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                            self.state._threecheck_board.set_fen(accepted_fen)
-                        elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                            self.state._atomic_board.set_fen(accepted_fen)
+                        self.state.sync_variant_board()
                         self._update_variant_shared()
                         await self.engine.newgame(self.state.engine_board_copy(), False)
                         self.state.best_sent_depth.reset()
@@ -4592,6 +4598,8 @@ class MainLoop:
             fen_board_valid = False
             logger.warning("Invalid board setup in PGN headers: %s", fen_header)
             self.state.game = chess.Board()
+        # start the variant board at the PGN root before the loaded moves are pushed
+        self.state.sync_variant_board()
         l_move = chess.Move.null()
 
         update_speed = 1.0
@@ -5589,8 +5597,8 @@ class MainLoop:
                 (
                     self.login,
                     own_color,
-                    self.self.own_user,
-                    self.self.opp_user,
+                    self.own_user,
+                    self.opp_user,
                     self.game_time,
                     self.fischer_inc,
                 ) = read_online_user_info()
@@ -5932,18 +5940,12 @@ class MainLoop:
                 event_game,
                 preserve_history=preserve_history,
             )
-            setup_fen = self.state.game.fen()
             if getattr(event, "from_scan", False):
                 clear_preserved_mame_history(self.shared)
 
             # Reset variant boards if active (new position = new state)
-            if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                self.state._threecheck_board.set_fen(setup_fen)
-                self._update_variant_shared()
-            elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                self.state._atomic_board.set_fen(setup_fen)
-            elif self.state.variant == "racingkings" and self.state._racingkings_board is not None:
-                self.state._racingkings_board.set_fen(setup_fen)
+            self.state.sync_variant_board()
+            self._update_variant_shared()
 
             # see new_game
             await self.stop_search_and_clock()
@@ -6506,11 +6508,7 @@ class MainLoop:
                 bit_board.set_fen(bit_board.fen())
                 if bit_board.is_valid():
                     self.state.game = chess.Board(bit_board.fen())
-                    # Sync variant boards with new position
-                    if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                        self.state._threecheck_board.set_fen(bit_board.fen())
-                    elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                        self.state._atomic_board.set_fen(bit_board.fen())
+                    self.state.sync_variant_board()
                     #  await self.stop_search_and_clock()
                     await self.engine.newgame(self.state.engine_board_copy())
                     self.state.best_sent_depth.reset()
@@ -7252,7 +7250,7 @@ class MainLoop:
                             game_end = self.state.check_game_state()
                             game_generation = self.state.game_generation
                             if game_end:
-                                await self.update_elo(game_end)
+                                await self.update_elo(game_end.result)
                                 self.state.legal_fens = []
                                 self.state.legal_fens_after_cmove = []
                                 if self.online_mode():
@@ -7990,7 +7988,9 @@ class MainLoop:
                 sfrom=self.args.smtp_from,
             )
             body = "You probably want to forward this file to a picochess developer ;-)"
-            email_logger.send("Picochess LOG", body, "/opt/picochess/logs/{}".format(self.args.log_file))
+            await asyncio.to_thread(
+                email_logger.send, "Picochess LOG", body, "/opt/picochess/logs/{}".format(self.args.log_file)
+            )
 
         elif isinstance(event, Event.SET_VOICE):
             await DisplayMsg.show(

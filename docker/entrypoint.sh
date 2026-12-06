@@ -28,4 +28,8 @@ ln -sfn /state/logs "$APP/logs"
 [ -f "$APP/talker/voices/voices.ini" ] || cp "$APP/voices-example.ini" "$APP/talker/voices/voices.ini"
 
 cd "$APP"
+# A command instead of picochess.py options runs in the synced copy, e.g. the unit tests.
+if [ $# -gt 0 ] && [ "${1#-}" = "$1" ]; then
+    exec "$@"
+fi
 exec python picochess.py "$@"

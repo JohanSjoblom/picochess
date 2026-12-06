@@ -18,6 +18,11 @@ Linux host it is the other way round. Emulating the other architecture on
 Linux needs QEMU binfmt support, for example
 `docker run --privileged --rm tonistiigi/binfmt --install all`.
 
+The `x86_64` service has also been tested natively on x86_64 Linux in an LXC
+container. When Docker runs on another machine, open the web client at
+`http://<host>:8080` or `:8081` instead of `localhost`, and use that address
+as `PICOCHESS_URL` for the MCP server.
+
 ## Build and run
 
 From the PicoChess folder:
@@ -35,9 +40,9 @@ Ctrl+C or `docker compose down`.
 
 The first build downloads about 750 MB per architecture from the upstream
 release: the small engine pack (`install-engines.sh small`, Stockfish and LC0),
-the 590 MB LC0 weights, script engines, books and opening data. Each image is
-about 1.2 GB. Rebuild only when `requirements.txt` or the installers change;
-the image does not contain the PicoChess code.
+the 590 MB LC0 weights, script engines, books and opening data. Each image
+takes about 2 GB on disk. Rebuild only when `requirements.txt` or the
+installers change; the image does not contain the PicoChess code.
 
 ## What the container does
 

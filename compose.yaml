@@ -1,0 +1,27 @@
+# PicoChess test containers with board-type = noeboard; see docker-testing.md.
+#   docker compose up --build aarch64   -> http://localhost:8080
+#   docker compose up --build x86_64    -> http://localhost:8081
+x-picochess: &picochess
+  build: .
+  init: true
+  # PicoChess shuts down cleanly on SIGINT.
+  stop_signal: SIGINT
+
+services:
+  aarch64:
+    <<: *picochess
+    platform: linux/arm64
+    image: picochess-test:aarch64
+    ports: ["8080:80"]
+    volumes: [".:/src:ro", "state-aarch64:/state"]
+
+  x86_64:
+    <<: *picochess
+    platform: linux/amd64
+    image: picochess-test:x86_64
+    ports: ["8081:80"]
+    volumes: [".:/src:ro", "state-x86_64:/state"]
+
+volumes:
+  state-aarch64:
+  state-x86_64:

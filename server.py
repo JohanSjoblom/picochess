@@ -2015,7 +2015,7 @@ class EventHandler(WebSocketHandler):
         # The cached board message may contain PGN headers from before an engine
         # change.  Send the authoritative current headers afterwards so a client
         # that connected after the change cannot restore the stale engine name.
-        if self.shared and "headers" in self.shared:
+        if self.shared and self.shared.get("headers"):
             try:
                 self.write_message({"event": "Header", "headers": dict(self.shared["headers"])})
             except Exception as exc:  # pragma: no cover - websocket errors
@@ -2112,7 +2112,7 @@ class InfoHandler(ServerRequestHandler):
             if "ip_info" in self.shared:
                 self.write(self.shared["ip_info"])
         if action == "get_headers":
-            if "headers" in self.shared:
+            if self.shared.get("headers"):
                 self.write(dict(self.shared["headers"]))
         if action == "get_clock_text":
             if "clock_text" in self.shared:

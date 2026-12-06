@@ -125,9 +125,9 @@ def should_stop_analysis_after_game_end(
     )
 
 
-def tutor_analysis_allowed_in_mode(interaction_mode: Mode) -> bool:
-    """PONDER must always show analysis from the selected engine, never from tutor."""
-    return interaction_mode != Mode.PONDER
+def tutor_analysis_allowed(interaction_mode: Mode, variant: str) -> bool:
+    """Tutor analyses standard chess only, and never in PONDER, which always shows the selected engine."""
+    return interaction_mode != Mode.PONDER and variant == "chess"
 
 
 @dataclass(frozen=True)
@@ -135,6 +135,7 @@ class TutorAnalysisContext:
     """Inputs that determine whether Tutor replaces selected-engine analysis."""
 
     interaction_mode: Mode
+    variant: str
     pgn_mode: bool
     engine_should_skip_analyser: bool
     engine_is_playing: bool
@@ -143,7 +144,7 @@ class TutorAnalysisContext:
 
 def decide_tutor_analysis(context: TutorAnalysisContext) -> bool:
     """Return whether Tutor should own deep analysis for this cycle."""
-    if not tutor_analysis_allowed_in_mode(context.interaction_mode):
+    if not tutor_analysis_allowed(context.interaction_mode, context.variant):
         return False
     if context.pgn_mode or context.engine_should_skip_analyser:
         return True

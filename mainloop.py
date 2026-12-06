@@ -55,7 +55,7 @@ from analysis_policy import (
     decide_tutor_analysis,
     selected_engine_analysis_multipv,
     should_stop_analysis_after_game_end,
-    tutor_analysis_allowed_in_mode,
+    tutor_analysis_allowed,
 )
 from analysis_depth import depth_gated_analysis_info, selected_engine_analysis_depth
 from web_analysis import WebAnalysisSnapshot, web_analysis_payload
@@ -681,7 +681,7 @@ class MainLoop:
                 remote_binary_override=remote_tutor_override,
             )
             await self.state.picotutor.set_analysis_enabled(
-                tutor_analysis_allowed_in_mode(self.state.interaction_mode)
+                tutor_analysis_allowed(self.state.interaction_mode, self.state.variant)
             )
             await self.state.picotutor.set_status(
                 self.state.dgtmenu.get_picowatcher(),
@@ -704,7 +704,7 @@ class MainLoop:
                 loop=self.loop,
             )
             await self.state.picotutor.set_analysis_enabled(
-                tutor_analysis_allowed_in_mode(self.state.interaction_mode)
+                tutor_analysis_allowed(self.state.interaction_mode, self.state.variant)
             )
             await self.state.picotutor.set_status(
                 self.state.dgtmenu.get_picowatcher(),
@@ -1144,7 +1144,7 @@ class MainLoop:
             return ""
 
     async def call_pico_coach(self):
-        if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
+        if not tutor_analysis_allowed(self.state.interaction_mode, self.state.variant):
             return
         if (
             (self.state.game.turn == chess.WHITE and self.state.play_mode == PlayMode.USER_WHITE)
@@ -1661,11 +1661,8 @@ class MainLoop:
         # PONDER is an independent physical-analysis sandbox. Keep the
         # tutor board, move history, and evaluations frozen at its anchor;
         # selected-engine analysis is the only backend analysis in PONDER.
-        if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
-            return False
-
-        # Disable PicoTutor for chess variants (3check, etc.)
-        if self.state.variant != "chess":
+        # Chess variants (3check, etc.) disable PicoTutor as well.
+        if not tutor_analysis_allowed(self.state.interaction_mode, self.state.variant):
             return False
 
         # issue #61 - pgn_mode shall not prevent picotutor
@@ -3640,6 +3637,7 @@ class MainLoop:
         return decide_tutor_analysis(
             TutorAnalysisContext(
                 interaction_mode=self.state.interaction_mode,
+                variant=self.state.variant,
                 pgn_mode=self.pgn_mode(),
                 engine_should_skip_analyser=bool(self.engine and self.engine.should_skip_engine_analyser()),
                 engine_is_playing=self.eng_plays(),
@@ -3686,7 +3684,7 @@ class MainLoop:
 
     def tutor_analysis_enabled_for_current_mode(self) -> bool:
         """Return whether tutor analysis should run for the current mode."""
-        if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
+        if not tutor_analysis_allowed(self.state.interaction_mode, self.state.variant):
             return False
         if self.playing_game_analysis_stopped():
             return False
@@ -5456,6 +5454,7 @@ class MainLoop:
             old_file = self.state.engine_file
             old_options = {}
             old_options = self.engine.get_pgn_options()
+            old_variant = self.state.variant
             old_rspeed = self.state.dgtmenu.get_engine_rspeed()
             engine_fallback = False
             # Stop the old engine cleanly
@@ -5694,6 +5693,10 @@ class MainLoop:
                 # Still notify the display layer about the new game (variant info etc.)
                 await DisplayMsg.show(self.state.new_game_msg(newgame=False))
 
+            if old_variant != "chess" and self.state.variant == "chess":
+                # Tutor's board stopped following the game in the variant; resync it before
+                # engine_mode() re-enables Tutor analysis. A reset game also drops old evaluations.
+                await self.set_picotutor_position(new_game=not self.state.game.move_stack)
             await self.engine_mode()
 
             if not engine_fallback and self.state.dgtmenu.get_engine_rspeed() != old_rspeed:

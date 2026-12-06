@@ -71,6 +71,22 @@ class TestDutchTutorHintTranslation(unittest.TestCase):
                 self.assertIn(german_move, german_hint.medium_text)
 
 
+class TestCoachNoAnalysisTranslation(unittest.TestCase):
+    def test_no_analysis_reply_is_translated_for_every_language(self):
+        expected = {
+            "en": "No analysis yet",
+            "de": "Noch keine Analyse",
+            "nl": "Nog geen analyse",
+            "fr": "Pas encore d'analyse",
+            "es": "Aún sin análisis",
+            "it": "Nessuna analisi",
+        }
+        for language, web_text in expected.items():
+            with self.subTest(language=language):
+                translate = DgtTranslate("none", 0, language, "version")
+                self.assertEqual(web_text, translate.text("C10_picotutor_msg", "NOEVAL").web_text)
+
+
 class TestDisplayTextLengths(unittest.TestCase):
     LIMITS = {
         "small_text": 6,

@@ -2555,7 +2555,7 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(expected, eval_strs)
                 self.assertFalse(any(s.startswith(("USRMATE", "PICMATE")) and s != expected for s in eval_strs))
 
-    async def test_coach_without_tutor_analysis_releases_position_mode_and_restarts_clock(self):
+    async def test_coach_without_tutor_analysis_says_so_and_restarts_clock_at_once(self):
         self.controller.state.picotutor.get_pos_analysis.return_value = None
 
         await self.controller.call_pico_coach()
@@ -2564,6 +2564,11 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.controller.state.coach_triggered)
         self.assertIsNone(self.controller.state.error_fen)
         self.controller.state.start_clock.assert_awaited_once_with()
+        shown = [c.args[0] for c in self.show.await_args_list]
+        eval_strs = [msg.eval_str for msg in shown if isinstance(msg, Message.PICOTUTOR_MSG)]
+        self.assertEqual(["ANALYSIS", "NOEVAL"], eval_strs)
+        # no pause for the reply: the only delays are the ones before "Analysis"
+        self.assertEqual([call(0.5), call(0.5), call(2)], self.sleep.await_args_list)
 
     async def test_coach_does_not_claim_position_mode_during_engine_turn(self):
         self.controller.state.game.turn = chess.BLACK

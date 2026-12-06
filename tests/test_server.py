@@ -1,5 +1,7 @@
+import ast
 import json
 import asyncio
+import re
 import unittest
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
@@ -1857,20 +1859,41 @@ class TestServerTournamentTimeControl(unittest.IsolatedAsyncioTestCase):
 
         return fire.await_args.args[0].tc_init
 
-    async def test_tournament_with_increment_uses_running_fischer_clock(self):
-        tc_init = await self._post_tournament("40 90 30 30")
+    @staticmethod
+    def _web_tournament_presets():
+        """The raw values the web clock's tournament picker sends."""
+        html = (Path(__file__).parents[1] / "web" / "picoweb" / "templates" / "clock.html").read_text(encoding="utf-8")
+        entry = re.search(r"tournament:\s*\{.*?raw:\s*\[([^\]]*)\]", html, re.S).group(1)
+        return re.findall(r"'([^']*)'", entry)
 
-        self.assertEqual(TimeMode.FISCHER, tc_init["mode"])
-        self.assertEqual(
-            (40, 90, 30, 30), (tc_init["moves_to_go"], tc_init["blitz"], tc_init["blitz2"], tc_init["fischer"])
+    @staticmethod
+    def _dgt_tournament_presets():
+        """The TimeControl arguments of DgtMenu.tc_tournaments, read from dgt/menu.py."""
+        tree = ast.parse((Path(__file__).parents[1] / "dgt" / "menu.py").read_text(encoding="utf-8"))
+        presets = next(
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Attribute) and target.attr == "tc_tournaments" for target in node.targets)
         )
-        self.assertGreater(TimeControl(**tc_init).clock_time[chess.WHITE], 0)
+        result = []
+        for call in presets.elts:
+            preset = {"blitz": 0, "fischer": 0, "moves_to_go": 0, "blitz2": 0}
+            preset["mode"] = getattr(TimeMode, call.args[0].attr)
+            preset.update({keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords})
+            result.append(preset)
+        return result
 
-    async def test_tournament_without_increment_uses_running_blitz_clock(self):
-        tc_init = await self._post_tournament("40 120 90 0")
-
-        self.assertEqual(TimeMode.BLITZ, tc_init["mode"])
-        self.assertGreater(TimeControl(**tc_init).clock_time[chess.WHITE], 0)
+    async def test_every_web_tournament_preset_runs_its_dgt_preset(self):
+        web_presets = self._web_tournament_presets()
+        dgt_presets = self._dgt_tournament_presets()
+        self.assertEqual(9, len(dgt_presets))
+        self.assertEqual(len(dgt_presets), len(web_presets))
+        for raw, expected in zip(web_presets, dgt_presets):
+            with self.subTest(raw=raw):
+                tc_init = await self._post_tournament(raw)
+                self.assertEqual(expected, {key: tc_init[key] for key in expected})
+                self.assertGreater(TimeControl(**tc_init).clock_time[chess.WHITE], 0)
 
 
 class TestServerModeSwitch(unittest.IsolatedAsyncioTestCase):

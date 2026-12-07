@@ -369,3 +369,49 @@ for command in sys.stdin:
         connection.close.assert_called_once_with()
         self.assertIsNone(engine.remote_conn)
         self.assertIsNone(engine.engine)
+
+    async def test_remote_start_bounds_a_hanging_remote_command_start(self):
+        engine = UciEngine("test_engine", UciShell(), "", asyncio.get_running_loop())
+        engine.remote_host = "test-host"
+        engine.is_remote = True
+        connection = Mock()
+
+        async def never_starts(*_args):
+            await asyncio.Event().wait()
+
+        connection.create_subprocess = AsyncMock(side_effect=never_starts)
+        connection.wait_closed = AsyncMock()
+        with patch("uci.engine.asyncssh.connect", new=AsyncMock(return_value=connection)), patch(
+            "uci.engine.REMOTE_ENGINE_INIT_TIMEOUT", 0.01
+        ):
+            await asyncio.wait_for(engine.open_engine(), 1)
+        connection.close.assert_called_once_with()
+        self.assertIsNone(engine.remote_conn)
+        self.assertIsNone(engine.engine)
+
+    async def test_remote_start_shares_one_deadline_for_command_start_and_uci_handshake(self):
+        engine = UciEngine("test_engine", UciShell(), "", asyncio.get_running_loop())
+        engine.remote_host = "test-host"
+        engine.is_remote = True
+        protocol = Mock()
+        protocol.initialize = AsyncMock(side_effect=asyncio.Event().wait)  # never sends uciok
+        connection = Mock()
+        connection.wait_closed = AsyncMock()
+
+        async def slow_start(*_args):
+            await asyncio.sleep(0.4)  # uses most of the 0.5 s budget
+            return Mock(), protocol
+
+        connection.create_subprocess = AsyncMock(side_effect=slow_start)
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        with patch("uci.engine.asyncssh.connect", new=AsyncMock(return_value=connection)), patch(
+            "uci.engine.REMOTE_ENGINE_INIT_TIMEOUT", 0.5
+        ):
+            await asyncio.wait_for(engine.open_engine(), 3)
+        # Separate budgets would give up only after 0.4 + 0.5 s.
+        self.assertLess(loop.time() - started, 0.75)
+        protocol.initialize.assert_awaited_once_with()
+        connection.close.assert_called_once_with()
+        self.assertIsNone(engine.remote_conn)
+        self.assertIsNone(engine.engine)

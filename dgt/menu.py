@@ -689,6 +689,7 @@ class DgtMenu(object):
 
         # During "picochess" is displayed, some special actions allowed
         self.picochess_displayed: Set[str] = set()
+        self.picochess_tag_lookups: Dict[str, object] = {}  # dev -> token of its pending tag lookup
         self.updt_top = False  # inside the update-menu?
         self.updt_devs: Set[str] = set()  # list of devices which are inside the update-menu
         self.updt_tags: List[List[str]] = []
@@ -1054,15 +1055,25 @@ class DgtMenu(object):
     def disable_picochess_displayed(self, dev):
         """Disable picochess display."""
         self.picochess_displayed.discard(dev)
+        self.picochess_tag_lookups.pop(dev, None)
 
     async def enable_picochess_displayed(self, dev):
-        """Enable picochess display."""
-        self.picochess_displayed.add(dev)
-        self.updt_tags = await asyncio.to_thread(get_tags)
+        """Enable the update menu for dev once its tags are ready and "picochess" is still shown."""
+        lookup = object()
+        self.picochess_tag_lookups[dev] = lookup
+        tags = await asyncio.to_thread(get_tags)
+        if self.picochess_tag_lookups.get(dev) is not lookup:
+            return  # the display moved on (or a newer lookup started) while the tags were read
+        del self.picochess_tag_lookups[dev]
+        if not tags:
+            return
         try:
-            self.updt_version = [item[1] for item in self.updt_tags].index(version)
+            updt_version = [item[1] for item in tags].index(version)
         except ValueError:
-            self.updt_version = len(self.updt_tags) - 1
+            updt_version = len(tags) - 1
+        self.updt_tags = tags
+        self.updt_version = updt_version
+        self.picochess_displayed.add(dev)
 
     def inside_picochess_time(self, dev):
         """Picochess displayed on clock."""

@@ -1089,6 +1089,49 @@ class TestEngine(unittest.IsolatedAsyncioTestCase):
 
         sleep.assert_not_awaited()
 
+    def _modern_engine_with_running_search(self):
+        eng = UciEngine("engines/aarch64/stockfish", UciShell(), "", self.loop)
+        eng.engine = MockEngine()
+        eng.playing = PlayingContinuousAnalysis(
+            engine=eng.engine,
+            loop=asyncio.get_running_loop(),
+            engine_lease=EngineLease(),
+            engine_debug_name="engine",
+        )
+        eng.playing._waiting = True
+        return eng
+
+    async def test_newgame_waits_for_a_modern_engine_search_to_settle(self):
+        eng = self._modern_engine_with_running_search()
+        order = []
+
+        async def finish_search():
+            await asyncio.sleep(0.05)
+            order.append("search idle")
+            eng.playing._waiting = False
+
+        finisher = asyncio.create_task(finish_search())
+        started = self.loop.time()
+        await eng.newgame(chess.Board())
+        order.append("newgame returned")
+        await finisher
+
+        self.assertEqual(["search idle", "newgame returned"], order)
+        self.assertLess(self.loop.time() - started, 0.25)  # no fixed 0.3 s pause
+
+    async def test_newgame_continues_with_a_warning_when_a_modern_engine_keeps_searching(self):
+        eng = self._modern_engine_with_running_search()
+        game_id = eng.game_id
+        started = self.loop.time()
+
+        with self.assertLogs("uci.engine", level="WARNING") as logs:
+            await asyncio.wait_for(eng.newgame(chess.Board()), 2)
+
+        self.assertGreaterEqual(self.loop.time() - started, 0.25)
+        self.assertLess(self.loop.time() - started, 1.0)
+        self.assertTrue(any("still searching" in line for line in logs.output))
+        self.assertEqual(game_id + 1, eng.game_id)
+
     async def test_newgame_waits_for_cancelled_playing_search_before_ucinewgame(self):
         eng = UciEngine("engines/aarch64/mame/test", UciShell(), "", self.loop)
         eng.engine = MockEngine()

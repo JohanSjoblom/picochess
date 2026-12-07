@@ -1,3 +1,4 @@
+import asyncio
 import os
 import threading
 
@@ -864,6 +865,60 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(1, len(tag_threads))
         self.assertIsNot(loop_thread, tag_threads[0])
         self.assertEqual(1, menu.updt_version)
+
+    async def _start_held_tag_lookup(self, menu, tags):
+        """Start enable_picochess_displayed("ser") with get_tags held until the returned event is set."""
+        release = threading.Event()
+        started = threading.Event()
+
+        def held_tags():
+            started.set()
+            release.wait(5)
+            return tags
+
+        patcher = patch("dgt.menu.get_tags", side_effect=held_tags)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(release.set)
+        task = asyncio.create_task(menu.enable_picochess_displayed("ser"))
+        await asyncio.to_thread(started.wait, 5)
+        return task, release
+
+    @patch("platform.machine")
+    async def test_middle_button_during_tag_lookup_does_not_enter_update_menu(self, machine_mock):
+        menu = self.create_menu(machine_mock)
+        task, release = await self._start_held_tag_lookup(menu, [("v4.1.0", "41.0"), ("v4.2.0", "42.0")])
+
+        self.assertFalse(menu.inside_picochess_time("ser"))
+        await menu.main_middle("ser")  # used to raise IndexError on the empty updt_tags
+        self.assertFalse(menu.inside_updt_menu())
+
+        release.set()
+        await task
+        self.assertTrue(menu.inside_picochess_time("ser"))
+
+    @patch("platform.machine")
+    async def test_late_tag_lookup_does_not_enable_update_menu_after_display_moved_on(self, machine_mock):
+        menu = self.create_menu(machine_mock)
+        task, release = await self._start_held_tag_lookup(menu, [("v4.1.0", "41.0"), ("v4.2.0", "42.0")])
+
+        menu.disable_picochess_displayed("ser")
+        release.set()
+        await task
+
+        self.assertFalse(menu.inside_picochess_time("ser"))
+        self.assertEqual([], menu.updt_tags)
+
+    @patch("platform.machine")
+    async def test_empty_tag_list_keeps_update_menu_disabled(self, machine_mock):
+        menu = self.create_menu(machine_mock)
+
+        with patch("dgt.menu.get_tags", return_value=[]):
+            await menu.enable_picochess_displayed("ser")
+
+        self.assertFalse(menu.inside_picochess_time("ser"))
+        await menu.main_middle("ser")
+        self.assertFalse(menu.inside_updt_menu())
 
     @patch("platform.machine")
     async def test_sys_info_ip_temporarily_suppresses_no_eboard_spinner(self, machine_mock):

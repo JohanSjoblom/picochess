@@ -2478,7 +2478,8 @@ class UciEngine(object):
                     await asyncio.sleep(0.3)  # wait for analyser to stop
                 elif self.playing:
                     # let a cancelled search settle before the next search command
-                    await self.playing.wait_until_idle(timeout=0.3)
+                    if not await self.playing.wait_until_idle(timeout=0.3):
+                        logger.warning("%s still searching 0.3 s after new game, continuing", self.whoami)
                 # @todo we could wait for ping() isready here - but it could break pgn_engine logic
                 # do not self.engine.send_line("ucinewgame"), see read_pgn_file in picochess.py
                 # it will confuse the engine when switching between playing/non-playing modes

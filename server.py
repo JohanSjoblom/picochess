@@ -51,6 +51,7 @@ from utilities import (
     keep_essential_headers,
     ensure_important_headers,
     get_opening_books,
+    eboard_change_requires_manual_restart,
     write_picochess_ini,
     version as pico_version,
 )
@@ -1867,19 +1868,27 @@ class ChannelHandler(ServerRequestHandler):
                 await Observable.fire(Event.SHOW_ENGINENAME(show_enginename=False))
                 logger.info("web display: engine name hidden")
         elif action == "eboard":
-            eboard_type = self.get_argument("type", "").strip()
-            _valid_eboards = {"dgt", "certabo", "chesslink", "chessnut", "ichessone", "citrine", "osa", "none"}
-            if eboard_type in _valid_eboards:
-                # "none" means no board; write "noeboard" so EBoard['NOEBOARD'] resolves correctly
-                # on next startup (EBoard has no 'NONE' member).
-                ini_value = "noeboard" if eboard_type == "none" else eboard_type
-                if dgtmenu:
-                    dgtmenu.set_board_type(EBoardType[ini_value.upper()])
-                write_picochess_ini("board-type", ini_value)
-                # Only reboot when the board type actually changes (mirrors DGT menu behaviour).
-                current = ModeInfo.get_eboard_type()
-                if current is None or current.name.lower() != ini_value:
+            board_name = self.get_argument("type", "").strip()
+            board = EBoardType.__members__.get("NOEBOARD" if board_name == "none" else board_name.upper())
+            if board is None:
+                self.set_status(400)
+                self.write({"error": "Invalid eboard type"})
+                return
+            ini_value = board.name.lower()
+            if not write_picochess_ini("board-type", ini_value):
+                self.set_status(500)
+                self.write({"error": "Could not save the eboard setting"})
+                return
+            if dgtmenu:
+                dgtmenu.set_board_type(board)
+            response = {"board_type": ini_value}
+            if board != ModeInfo.get_eboard_type():
+                if eboard_change_requires_manual_restart():
+                    language = dgttranslate.language if dgttranslate else "en"
+                    response["restart_message"] = get_menu_text(language, "system.eboard_restart")
+                else:
                     await Observable.fire(Event.REBOOT(dev="web"))
+            self.write(response)
         elif action == "wifi_hotspot":
             try:
                 subprocess.Popen(

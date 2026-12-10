@@ -8413,6 +8413,14 @@ class DgtTranslate(object):
                 medium_text="okLingua",
                 small_text="okling",
             )
+        if text_id == "restartpico":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Restart PicoChess to apply board type",
+                large_text="RestartPico",
+                medium_text="Rst Pico",
+                small_text="restrt",
+            )
+            detxt = nltxt = frtxt = estxt = ittxt = entxt
         if text_id == "okeboard":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",

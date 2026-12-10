@@ -162,6 +162,34 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(menu.get_engine_rsound())
 
     @patch("platform.machine")
+    async def test_eboard_change_uses_host_restart_policy(self, machine_mock):
+        menu = self.create_menu(machine_mock)
+        menu.int_ip = "127.0.0.1"
+        for system in ("Windows", "Darwin", "Linux"):
+            for board in (EBoard.CHESSNUT, EBoard.NOEBOARD, EBoard.DGT):
+                with self.subTest(system=system, board=board):
+                    menu.state = MenuState.SYS_EBOARD_TYPE
+                    menu.set_board_type(board)
+                    with (
+                        patch("platform.system", return_value=system),
+                        patch("dgt.menu.write_picochess_ini", return_value=True) as write_ini,
+                        patch("dgt.menu.Observable.fire", new_callable=AsyncMock) as events,
+                        patch("dgt.menu.DispatchDgt.fire", new_callable=AsyncMock) as messages,
+                    ):
+                        await menu.main_down()
+
+                    write_ini.assert_called_once_with("board-type", board.name.lower())
+                    self.assertEqual(EBoard.DGT, menu.current_board_type)
+                    reboot_requested = any(repr(call.args[0]) == EventApi.REBOOT for call in events.await_args_list)
+                    reboot_expected = board != EBoard.DGT and system == "Linux"
+                    self.assertEqual(reboot_expected, reboot_requested)
+                    text = messages.await_args.args[0]
+                    if board != EBoard.DGT and system in ("Windows", "Darwin"):
+                        self.assertEqual("Restart PicoChess to apply board type", text.web_text)
+                    else:
+                        self.assertEqual("ok eboard", text.large_text)
+
+    @patch("platform.machine")
     async def test_retro_view_item_fires_next_view_event(self, machine_mock):
         for emulation, expected in ((True, 1), (False, 0)):
             menu = self.create_menu(machine_mock, rdisplay=True)

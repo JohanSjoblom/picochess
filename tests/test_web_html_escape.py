@@ -32,6 +32,29 @@ assert(exporter.toString().includes('&lt;img'), exporter.toString());
         result = subprocess.run(["node", "-e", program], capture_output=True, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_nonstandard_result_header_is_rendered_as_text(self):
+        app = (Path(__file__).parents[1] / "web/picoweb/static/js/app.js").read_text()
+        functions = []
+        for name in ("escapeHtml", "writeVariationTree"):
+            start = app.index("function " + name + "(")
+            end = app.index("\n}", start) + 2
+            functions.append(app[start:end])
+        program = "\n".join(functions) + r"""
+var assert = require('assert');
+var html = null;
+function $(dom) { return { html: function (value) { html = value; } }; }
+function bindPgnFenLinks() {}
+function applyPgnVariationVisibility() {}
+writeVariationTree('#pgn', '1. e4', {gameHeader: '', result: '<img src=x onerror=alert(1)>'});
+var tags = html.match(/<[a-z]+/gi);
+assert.deepStrictEqual(tags, ['<div', '<span'], html);
+assert(html.includes('&lt;img src=x onerror=alert(1)&gt;'), html);
+writeVariationTree('#pgn', '', {gameHeader: '', result: undefined});
+assert(!html.includes('undefined'), html);
+"""
+        result = subprocess.run(["node", "-e", program], capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1962,11 +1962,14 @@ class TestServerRemoteAuthOffLoop(unittest.IsolatedAsyncioTestCase):
 
 class TestServerCrossOriginGuard(unittest.TestCase):
     @staticmethod
-    def _request(method="POST", host="localhost:8080", origin=None):
+    def _request(method="POST", host="localhost:8080", origin=None, protocol="http", forwarded_proto=None):
         request = Mock()
         request.method = method
         request.host = host
+        request.protocol = protocol
         request.headers = {} if origin is None else {"Origin": origin}
+        if forwarded_proto is not None:
+            request.headers["X-Forwarded-Proto"] = forwarded_proto
         return request
 
     def test_same_origin_and_non_browser_requests_are_allowed(self):
@@ -1979,6 +1982,33 @@ class TestServerCrossOriginGuard(unittest.TestCase):
         self.assertTrue(_is_cross_origin_request(self._request(origin="http://evil.example")))
         self.assertTrue(_is_cross_origin_request(self._request(origin="http://localhost:9999")))
         self.assertTrue(_is_cross_origin_request(self._request(origin="null")))
+        self.assertTrue(_is_cross_origin_request(self._request(origin="http://localhost:bad")))
+
+    def test_scheme_mismatch_is_cross_origin(self):
+        self.assertTrue(_is_cross_origin_request(self._request(origin="https://localhost:8080")))
+        https_request = self._request(host="pico.local", origin="http://pico.local", protocol="https")
+        self.assertTrue(_is_cross_origin_request(https_request))
+
+    def test_default_ports_match_explicit_ports(self):
+        for host, origin, protocol in (
+            ("pico.local", "http://pico.local:80", "http"),
+            ("pico.local:80", "http://pico.local", "http"),
+            ("pico.local", "https://pico.local:443", "https"),
+            ("[::1]", "http://[::1]:80", "http"),
+        ):
+            with self.subTest(host=host, origin=origin):
+                self.assertFalse(_is_cross_origin_request(self._request(host=host, origin=origin, protocol=protocol)))
+        self.assertTrue(_is_cross_origin_request(self._request(host="pico.local", origin="https://pico.local:80")))
+        self.assertTrue(_is_cross_origin_request(self._request(host="pico.local:8080", origin="http://pico.local")))
+
+    def test_tls_reverse_proxy_that_keeps_host(self):
+        # e.g. nginx: proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme;
+        proxied = self._request(host="chess.example", origin="https://chess.example", forwarded_proto="https")
+        self.assertFalse(_is_cross_origin_request(proxied))
+        plain_http_page = self._request(host="chess.example", origin="http://chess.example", forwarded_proto="https")
+        self.assertTrue(_is_cross_origin_request(plain_http_page))
+        rewritten_host = self._request(host="localhost:8080", origin="https://chess.example", forwarded_proto="https")
+        self.assertTrue(_is_cross_origin_request(rewritten_host))
 
     def test_prepare_rejects_cross_origin_post_only(self):
         handler = Mock()

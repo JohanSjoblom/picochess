@@ -12,13 +12,21 @@ import eboard.chesslink.chess_link_usb as chess_link_usb
 
 
 class FakeSerial:
-    """Serial port that replays a fixed reply, or chatters forever."""
+    """Serial port that replays a fixed reply, or chatters forever, one byte every `delay` seconds."""
 
-    def __init__(self, reply=None):
+    def __init__(self, reply=None, delay=0.01):
         self.reply = iter(reply) if reply is not None else itertools.repeat("U")
+        self.delay = delay
+        self.timeout = 2
         self.dtr = 1
+        self.clock = None  # shared [seconds], set by fake_ports
 
     def read(self):
+        # Like pyserial: wait up to `timeout` for the next byte, then give up with b"".
+        if self.delay > self.timeout:
+            self.clock[0] += self.timeout
+            return b""
+        self.clock[0] += self.delay
         return next(self.reply, "").encode()
 
     def write(self, data):
@@ -33,7 +41,10 @@ class FakeSerial:
 
 @contextlib.contextmanager
 def fake_ports(ports):
-    """One fake device per serial port, and a clock that moves a second per call."""
+    """One fake device per serial port, and a clock that moves only while a device reads."""
+    clock = [0.0]
+    for device in ports.values():
+        device.clock = clock
     devices = iter(ports.values())
     with mock.patch.object(
         chess_link_usb.serial.tools.list_ports,
@@ -42,9 +53,9 @@ def fake_ports(ports):
     ), mock.patch.object(chess_link_usb.Transport, "usb_port_check", return_value=True), mock.patch.object(
         chess_link_usb.serial, "Serial", side_effect=lambda *args, **kwargs: next(devices)
     ), mock.patch.object(
-        chess_link_usb.time, "monotonic", side_effect=itertools.count(0.0, 1.0)
+        chess_link_usb.time, "monotonic", new=lambda: clock[0]
     ):
-        yield
+        yield clock
 
 
 class TestChessLinkTransport(unittest.TestCase):
@@ -73,6 +84,15 @@ class TestChessLinkTransport(unittest.TestCase):
         with fake_ports({"/dev/ttyACM0": FakeSerial(), "/dev/ttyUSB0": FakeSerial(version)}):
             port = chess_link_usb.Transport(None).search_board()
         self.assertEqual(port, "/dev/ttyUSB0")
+
+    def test_port_scan_moves_on_from_a_slow_version_reply(self):
+        version = clp.add_block_crc("v0110")
+        slow = FakeSerial(version, delay=1.9)
+        with fake_ports({"/dev/ttyACM0": slow, "/dev/ttyUSB0": FakeSerial(version)}) as clock:
+            port = chess_link_usb.Transport(None).search_board()
+        self.assertEqual(port, "/dev/ttyUSB0")
+        # The slow port gave up exactly at its 5 s deadline; the fast reply took 7 reads.
+        self.assertAlmostEqual(clock[0], chess_link_usb.PROBE_TIMEOUT + 7 * 0.01)
 
     def test_search_falls_back_to_ble_when_usb_device_never_answers(self):
         link = cl.ChessLink.__new__(cl.ChessLink)

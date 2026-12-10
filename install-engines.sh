@@ -27,8 +27,12 @@ verify_sha256() {
 extract_verified() {
     verify_sha256 "$1" "$2" || return 1
     extract_created=
-    [ -e "$3" ] || extract_created=1
-    mkdir -p "$3" && tar -xzf "$1" -C "$3" && return 0
+    if [ ! -d "$3" ]; then
+        # A file or dangling link here makes mkdir fail; leave it untouched.
+        mkdir -p "$3" || return 1
+        extract_created=1
+    fi
+    tar -xzf "$1" -C "$3" && return 0
     # Remove only a partial extraction into a directory this call created.
     [ -n "$extract_created" ] && rm -rf "$3"
     return 1

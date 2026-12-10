@@ -620,7 +620,7 @@ class OsaBoard:
         self._computer_is_white = None
         self._game_started = False        # new game -> orientation choice allowed again
         self._new_game_pending = True
-        if self._connected:               # else _reconnect resets the board
+        if self._link_ready():            # else _reconnect resets the board
             await self._reset_board()
 
     async def _reset_board(self) -> None:
@@ -646,11 +646,14 @@ class OsaBoard:
         NORMAL is never sent: it resets the board orientation (it un-flips an
         engine-as-White board), and ANALYSIS alone displays the injected move.
         """
-        if not self._connected:
-            # Link down: picochess keeps waiting for this move to be played on
-            # the board; _reconnect sends it once the board answers again.
+        if not self._link_ready():
+            # Link down or still being restored: picochess keeps waiting for this
+            # move; _reconnect sends it once the board is re-armed.
             self._pending_move = (move, board.copy())
             return
+        await self._deliver_move(move, board)
+
+    async def _deliver_move(self, move: chess.Move, board: chess.Board) -> None:
         payload = _uci_to_osa(move, board)
         self._last_sent_sig = _move_signature(payload)
         self._last_sent_payload = payload
@@ -954,6 +957,10 @@ class OsaBoard:
                 break
         self._on_link_lost()
 
+    def _link_ready(self) -> bool:
+        """Connected and not restoring: _reconnect owns the board until its work is done."""
+        return self._connected and not (self._reconnect_task and not self._reconnect_task.done())
+
     def _on_link_lost(self) -> None:
         """The link dropped (read EOF/error or write error): start reconnecting."""
         self._connected = False
@@ -999,14 +1006,18 @@ class OsaBoard:
             logger.info("OsaBoard: reconnected on %s", self._port)
             await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=True))
             await DisplayMsg.show(Dgt.DISPLAY_TIME(force=True, wait=True, devs={"ser", "i2c", "web"}))
-            if self._new_game_pending:
-                await self._reset_board()
-            if self._finish_move_pending and self._connected:
-                await self._finish_move()
-            if self._pending_move and self._connected:
-                move, board = self._pending_move
-                self._pending_move = None
-                await self.send_move(move, board)
+            # Work may arrive while this runs (a move during the NEW ack wait), so drain it all.
+            while self._connected:
+                if self._new_game_pending:
+                    await self._reset_board()
+                elif self._finish_move_pending:
+                    await self._finish_move()
+                elif self._pending_move:
+                    move, board = self._pending_move
+                    self._pending_move = None
+                    await self._deliver_move(move, board)
+                else:
+                    break
             if self._connected:
                 break
         self._reconnect_task = None           # a later drop starts a fresh reconnect

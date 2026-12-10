@@ -117,11 +117,13 @@ class TestOsaDisplaySync(unittest.IsolatedAsyncioTestCase):
 
 class FakeWriter:
     """Serial link whose board answers each command with the ready prompt, or
-    never (ack=False). The link drops when fail_on is written (every later write
-    fails too), or right after the board answers eof_after."""
+    never (ack=False); the ack for hold is left to the test. The link drops when
+    fail_on is written (every later write fails too), or right after the board
+    answers eof_after."""
 
-    def __init__(self, board, ack=True, fail_on=None, eof_after=None):
+    def __init__(self, board, ack=True, fail_on=None, eof_after=None, hold=None):
         self.board, self.ack, self.fail_on, self.eof_after = board, ack, fail_on, eof_after
+        self.hold = hold
         self.sent = []
         self.dead = False
 
@@ -131,7 +133,7 @@ class FakeWriter:
             self.dead = True
             raise OSError("link down")
         self.sent.append(text)
-        if self.ack:
+        if self.ack and text != self.hold:
             self.board._reader.feed_data(b">\x17")
         if text == self.eof_after:
             self.board._reader.feed_eof()
@@ -255,6 +257,39 @@ class TestOsaReconnect(unittest.IsolatedAsyncioTestCase):
             ["OPEN", "NEW", "ANALYSIS", "BOARD ON", "BOARD OFF", "MOVE E2-E4", "BOARD ON", "ANALYSIS"],
         )
         self.assertFalse(board._new_game_pending)
+        self.assertEqual(fire.await_args.args[0].move, move)
+
+    async def test_engine_move_during_reconnect_reset_waits_until_board_is_rearmed(self):
+        reopened = FakeWriter(None, hold="NEW")
+        board = self._board([reopened])
+        reopened.board = board
+        board._writer = FakeWriter(board)
+        board._at_new_game = False
+        move = chess.Move.from_uci("e2e4")
+        with (
+            patch("eboard.osa.board._RECONNECT_DELAY", 0.01),
+            patch("eboard.osa.board.Observable.fire", new=AsyncMock()) as fire,
+            patch("eboard.osa.board.DisplayMsg.show", new=AsyncMock()),
+        ):
+            board._reader.feed_eof()  # the Bluetooth link drops
+            while board._reconnect_task is None:
+                await asyncio.sleep(0)
+            reconnect = board._reconnect_task
+            await board.new_game()
+            while "NEW" not in reopened.sent:  # the reconnect waits for the NEW ack
+                await asyncio.sleep(0.005)
+            engine = asyncio.create_task(board.send_move(move, chess.Board()))
+            for _ in range(5):
+                await asyncio.sleep(0)
+            board._reader.feed_data(b">\x17")  # the board acknowledges NEW
+            await asyncio.wait_for(engine, timeout=1.0)
+            await asyncio.wait_for(reconnect, timeout=1.0)
+        board._read_task.cancel()
+        self.assertEqual(
+            reopened.sent,
+            ["OPEN", "NEW", "ANALYSIS", "BOARD ON", "BOARD OFF", "MOVE E2-E4", "BOARD ON", "ANALYSIS"],
+        )
+        self.assertEqual(fire.await_count, 1)
         self.assertEqual(fire.await_args.args[0].move, move)
 
     async def test_reconnect_waits_for_open_ack_before_sending_engine_move(self):

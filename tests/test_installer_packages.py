@@ -256,6 +256,20 @@ class TestInstallerPackages(unittest.TestCase):
                 extracted = (root / "tar-calls").read_text().splitlines()
                 self.assertTrue(any(line.endswith("small.tar.gz") for line in extracted), extracted)
 
+    def test_checksum_mismatch_keeps_an_existing_file_at_the_target(self):
+        wrong = '#!/bin/sh\nprintf "%064d  %s\\n" 0 "$1"\n'
+        for arch in ("aarch64", "x86_64"):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                target = root / "engines" / arch
+                target.parent.mkdir()
+                target.write_text("user data")
+                result, extracted = self.install_engines(arch, "small", sha256sum=wrong, root=root)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("SHA-256 mismatch", result.stderr)
+                self.assertFalse(extracted)
+                self.assertEqual("user data", target.read_text())
+
     def test_engine_installer_requires_a_valid_package(self):
         for args in ([], ["medium"], ["invalid"]):
             with self.subTest(args=args):

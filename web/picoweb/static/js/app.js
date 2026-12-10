@@ -1305,7 +1305,7 @@ function buildPgnPrefixForNode(node) {
 }
 
 function writeVariationTree(dom, gameMoves, gameHistoryEl) {
-    $(dom).html(gameHistoryEl.gameHeader + '<div class="gameMoves">' + gameMoves + ' <span class="gameResult">' + gameHistoryEl.result + '</span></div>');
+    $(dom).html(gameHistoryEl.gameHeader + '<div class="gameMoves">' + gameMoves + ' <span class="gameResult">' + escapeHtml(gameHistoryEl.result || '') + '</span></div>');
     bindPgnFenLinks();
     applyPgnVariationVisibility();
 }

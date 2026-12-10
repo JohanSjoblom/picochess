@@ -31,6 +31,11 @@ import time
 
 import eboard.chesslink.chess_link_protocol as clp
 
+# Overall time for one port to answer the version request. The serial timeout
+# only bounds each read, so a device that keeps sending other bytes would
+# otherwise hold the scan on its port forever.
+PROBE_TIMEOUT = 5.0
+
 try:
     import serial  # type: ignore
     import serial.tools.list_ports  # type: ignore
@@ -112,7 +117,7 @@ class Transport:
             self.usb_dev = serial.Serial(port, 38400, timeout=2, write_timeout=1)
             self.usb_dev.dtr = 0
             self.write_mt("V")
-            version = self.usb_read_synchr(self.usb_dev, "v", 7)
+            version = self.usb_read_synchr(self.usb_dev, "v", 7, time.monotonic() + PROBE_TIMEOUT)
             if len(version) != 7:
                 self.usb_dev.close()
                 logger.debug(f"Message length {len(version)} instead of 7")
@@ -190,13 +195,18 @@ class Transport:
             logger.debug(f"Written '{msg}' as < {bts} > ok")
         return True
 
-    def usb_read_synchr(self, usbdev, cmd, num):
+    def usb_read_synchr(self, usbdev, cmd, num, deadline):
         """
         Synchronous reads for initial hardware detection.
+
+        :param deadline: time.monotonic() value after which the probe gives up.
         """
         rep = []
         start = False
         while start is False:
+            if time.monotonic() > deadline:
+                logger.debug(f"No '{cmd}' reply before the probe deadline")
+                return []
             try:
                 b = chr(ord(usbdev.read()) & 127)
             except Exception as e:

@@ -482,6 +482,10 @@ class OsaBoard:
         # be sent meanwhile is delivered once the board answers again.
         self._reconnect_task: Optional[asyncio.Task] = None
         self._pending_move: Optional[tuple[chess.Move, chess.Board]] = None
+        # Work the outage interrupted, finished by _reconnect in this order: a
+        # picochess New Game, then the BOARD ON / ANALYSIS tail of a delivered MOVE.
+        self._new_game_pending = False
+        self._finish_move_pending = False
 
         self.board_version = "Saitek OSA"
 
@@ -605,7 +609,8 @@ class OsaBoard:
     async def new_game(self) -> None:
         """picochess started a fresh game (not the board's own NEW GAME button)."""
         self._pending_move = None
-        if not self._connected or self._at_new_game:
+        self._finish_move_pending = False
+        if self._at_new_game:
             return
         self._at_new_game = True
         self._turn = chess.WHITE
@@ -614,6 +619,12 @@ class OsaBoard:
         self._board_on = False
         self._computer_is_white = None
         self._game_started = False        # new game -> orientation choice allowed again
+        self._new_game_pending = True
+        if self._connected:               # else _reconnect resets the board
+            await self._reset_board()
+
+    async def _reset_board(self) -> None:
+        """Send picochess's New Game to the board; stays pending if the link drops."""
         # Arm the "New Game" suppression BEFORE sending NEW (see _handshake): the
         # board's "New Game" reply lands during the ack wait, so the counter must
         # already be set or it gets misread as a physical user reset.
@@ -624,6 +635,7 @@ class OsaBoard:
         # new game's PLAY_MODE before START_NEW_GAME, so none follows to arm it.
         # _computer_is_white stays None, so a later PLAY_MODE(True) still flips.
         await self._arm_after_reset()
+        self._new_game_pending = not self._connected
         logger.debug("OsaBoard: new game sent and armed for the human-White default")
 
     async def send_move(self, move: chess.Move, board: chess.Board) -> None:
@@ -649,19 +661,13 @@ class OsaBoard:
 
         cmd = f"MOVE {payload}"
         logger.info("OsaBoard → move %s  (cmd %r)", move.uci(), cmd)
-        await self._send(cmd)
-        if not self._connected:
-            # The link dropped before the board got the move: keep it pending
-            # and confirm it to picochess only once _reconnect delivers it.
+        if not await self._send(cmd) and not self._connected:
+            # The link dropped before the board acknowledged the move: keep it
+            # pending and confirm it to picochess only once _reconnect delivers it.
             self._pending_move = (move, board.copy())
             return
 
-        await self._send("BOARD ON")     # light up the move on the board
-        self._board_on = True
-        await self._send("ANALYSIS")      # display the move + re-arm reception
-        self._awaiting_human_reply = True  # any take-back until the human's
-                                            # real reply move is confirmed is a
-                                            # manipulation error, not a real undo
+        await self._finish_move()
 
         # NO extra BOARD ON here. The per-move tail is exactly
         # MOVE -> BOARD ON -> ANALYSIS  for BOTH colours:
@@ -683,6 +689,17 @@ class OsaBoard:
         # human. (The board's serial echo of the same move is still discarded
         # by the _last_sent_sig check, so picochess receives it only once.)
         await Observable.fire(Event.KEYBOARD_MOVE(move=move))
+
+    async def _finish_move(self) -> None:
+        """MOVE tail: BOARD ON · ANALYSIS. Stays pending if the link drops, so
+        _reconnect re-arms the board without sending the delivered MOVE again."""
+        await self._send("BOARD ON")     # light up the move on the board
+        self._board_on = True
+        await self._send("ANALYSIS")      # display the move + re-arm reception
+        self._awaiting_human_reply = True  # any take-back until the human's
+                                            # real reply move is confirmed is a
+                                            # manipulation error, not a real undo
+        self._finish_move_pending = not self._connected
 
     def set_turn(self, turn: chess.Color) -> None:
         """Keep the driver's notion of side-to-move in sync (for castling).
@@ -949,41 +966,50 @@ class OsaBoard:
         """Reopen the port until the board answers OPEN again, keeping the game.
 
         Only OPEN is sent, no NEW: the board keeps its own position across a
-        Bluetooth drop, and picochess keeps its game."""
-        logger.warning("OsaBoard: link to %s lost, reconnecting …", self._port)
-        await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=False))
-        await DisplayMsg.show(Message.DGT_NO_EBOARD_ERROR(text=Dgt.DISPLAY_TEXT(
-            web_text="no OSA e-Board", large_text="no OSA", medium_text="no OSA",
-            small_text="noOSA", wait=True, beep=False, maxtime=0.1, devs={"i2c", "web"})))
-        if self._read_task and not self._read_task.done():
-            self._read_task.cancel()          # write error while the reader still runs
+        Bluetooth drop, and picochess keeps its game. Then the work the outage
+        interrupted is finished; if the link drops again meanwhile, start over."""
         delay = _RECONNECT_DELAY
         while True:
-            await asyncio.sleep(delay)
-            delay = min(delay * 2, _RECONNECT_MAX_DELAY)
-            if self._writer is not None:
-                try:
-                    self._writer.close()
-                except Exception:
-                    pass
-                self._writer = None
-            if not await self._open_port():
-                continue
-            self._ack_event.clear()
-            self._read_task = self._loop.create_task(self._read_loop())
-            if await self._send("OPEN", ack_timeout=_ACK_TIMEOUT):
+            logger.warning("OsaBoard: link to %s lost, reconnecting …", self._port)
+            await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=False))
+            await DisplayMsg.show(Message.DGT_NO_EBOARD_ERROR(text=Dgt.DISPLAY_TEXT(
+                web_text="no OSA e-Board", large_text="no OSA", medium_text="no OSA",
+                small_text="noOSA", wait=True, beep=False, maxtime=0.1, devs={"i2c", "web"})))
+            if self._read_task and not self._read_task.done():
+                self._read_task.cancel()          # write error while the reader still runs
+            while True:
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, _RECONNECT_MAX_DELAY)
+                if self._writer is not None:
+                    try:
+                        self._writer.close()
+                    except Exception:
+                        pass
+                    self._writer = None
+                if not await self._open_port():
+                    continue
+                self._ack_event.clear()
+                self._read_task = self._loop.create_task(self._read_loop())
+                # The ack counts only while the reader still runs: it may have hit EOF right after.
+                if await self._send("OPEN", ack_timeout=_ACK_TIMEOUT) and not self._read_task.done():
+                    break
+                # The board did not answer, or the link dropped again: try a fresh port.
+                self._read_task.cancel()
+            self._connected = True
+            logger.info("OsaBoard: reconnected on %s", self._port)
+            await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=True))
+            await DisplayMsg.show(Dgt.DISPLAY_TIME(force=True, wait=True, devs={"ser", "i2c", "web"}))
+            if self._new_game_pending:
+                await self._reset_board()
+            if self._finish_move_pending and self._connected:
+                await self._finish_move()
+            if self._pending_move and self._connected:
+                move, board = self._pending_move
+                self._pending_move = None
+                await self.send_move(move, board)
+            if self._connected:
                 break
-            # The port opened but the board did not answer: try a fresh port.
-            self._read_task.cancel()
-        self._connected = True
         self._reconnect_task = None           # a later drop starts a fresh reconnect
-        logger.info("OsaBoard: reconnected on %s", self._port)
-        await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=True))
-        await DisplayMsg.show(Dgt.DISPLAY_TIME(force=True, wait=True, devs={"ser", "i2c", "web"}))
-        if self._pending_move:
-            move, board = self._pending_move
-            self._pending_move = None
-            await self.send_move(move, board)
 
     async def _handle_line(self, line: str) -> None:
         """Route one decoded line to the right handler."""

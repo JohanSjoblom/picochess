@@ -15,6 +15,13 @@ def pinned_hashes():
     return dict(RELEASE_URL.findall((REPO_ROOT / "install-engines.sh").read_text(encoding="utf-8")))
 
 
+# Reports the hash the installer pins for the downloaded asset, so verification passes.
+PINNED_SHA256SUM = (
+    '#!/bin/sh\nurl=$(cat "$1")\n'
+    'printf "%s  %s\\n" "$(grep " ${url##*/}$" "$PINNED_HASHES" | cut -d" " -f1)" "$1"\n'
+)
+
+
 class TestInstallerPackages(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -152,10 +159,7 @@ class TestInstallerPackages(unittest.TestCase):
             stubs = {
                 "uname": '#!/bin/sh\nprintf "%s\\n" "$TEST_ARCH"\n',
                 "curl": '#!/bin/sh\nprintf "%s\\n" "$4" >> "$DOWNLOAD_LOG"\nprintf "%s" "$4" > "$3"\n',
-                "sha256sum": sha256sum or (
-                    '#!/bin/sh\nurl=$(cat "$1")\n'
-                    'printf "%s  %s\\n" "$(grep " ${url##*/}$" "$PINNED_HASHES" | cut -d" " -f1)" "$1"\n'
-                ),
+                "sha256sum": sha256sum or PINNED_SHA256SUM,
                 "tar": '#!/bin/sh\nprintf "%s\\n" "$2" >> "$TAR_LOG"\n',
             }
             for name, contents in stubs.items():
@@ -228,6 +232,11 @@ class TestInstallerPackages(unittest.TestCase):
                 pins = re.findall(r'_SHA256="[0-9a-f]{64}"', text)
                 self.assertTrue(urls)
                 self.assertEqual(len(urls), len(pins))
+                # extract_verified checks the hash before its own tar call.
+                helper = re.search(r"^extract_verified\(\) \{\n(.*?)^\}\n", text, re.M | re.S)
+                if helper:
+                    self.assertTrue(helper.group(1).lstrip().startswith("verify_sha256"))
+                    text = text.replace(helper.group(0), "")
                 for line in text.splitlines():
                     if line.strip().startswith(("tar -xzf", "verify_sha256")) and "tar -xzf" in line:
                         self.assertIn("verify_sha256", line)
@@ -269,6 +278,21 @@ class TestInstallerPackages(unittest.TestCase):
                 self.assertIn("SHA-256 mismatch", result.stderr)
                 self.assertFalse(extracted)
                 self.assertEqual("user data", target.read_text())
+
+    def test_failed_mkdir_keeps_a_dangling_link_at_the_target(self):
+        for arch in ("aarch64", "x86_64"):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                target = root / "engines" / arch
+                target.parent.mkdir()
+                target.symlink_to(root / "missing")
+                # A custom sha256sum returns the result; this one still matches the pin.
+                result, extracted = self.install_engines(arch, "small", sha256sum=PINNED_SHA256SUM, root=root)
+                self.assertNotEqual(0, result.returncode)
+                self.assertNotIn("SHA-256 mismatch", result.stderr)
+                self.assertFalse(extracted)
+                self.assertTrue(target.is_symlink())
+                self.assertEqual(root / "missing", Path(os.readlink(target)))
 
     def test_engine_installer_requires_a_valid_package(self):
         for args in ([], ["medium"], ["invalid"]):

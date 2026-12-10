@@ -252,10 +252,14 @@ class TestUserMoveRace(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_other_task_runs_between_clock_mutation_and_move_push(self):
         loop = asyncio.get_running_loop()
+        moves_seen_by_add_time = []
         moves_seen_by_other_task = []
-        self.time_control.add_time.side_effect = lambda _color: loop.call_soon(
-            lambda: moves_seen_by_other_task.append(list(self.board.move_stack))
-        )
+
+        def add_time(_color):
+            moves_seen_by_add_time.append(list(self.board.move_stack))
+            loop.call_soon(lambda: moves_seen_by_other_task.append(list(self.board.move_stack)))
+
+        self.time_control.add_time.side_effect = add_time
         self.controller.stop_search_and_clock_with_outcome = AsyncMock(
             return_value=mainloop.SearchStopOutcome()
         )
@@ -263,6 +267,9 @@ class TestUserMoveRace(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.controller.user_move(self.move, sliding=False))
         await asyncio.sleep(0)
 
+        # The increment is added while the move is still unplayed ...
+        self.assertEqual([[]], moves_seen_by_add_time)
+        # ... and no other task can observe the clock change before the push.
         self.assertEqual([[self.move]], moves_seen_by_other_task)
 
     async def test_replacement_positions_are_published_after_push_before_tutor_feedback(self):

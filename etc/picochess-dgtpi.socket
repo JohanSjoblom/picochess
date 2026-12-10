@@ -1,0 +1,12 @@
+[Unit]
+Description=PicoChess DGTPi clock service socket
+
+[Socket]
+ListenStream=/run/picochess-dgtpi.sock
+SocketUser=root
+# install-dgtpi-clock.sh sets the install user's group
+SocketGroup=pi
+SocketMode=0660
+
+[Install]
+WantedBy=sockets.target

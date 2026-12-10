@@ -32,9 +32,9 @@ import time
 import os
 
 import eboard.chesslink.chess_link_protocol as clp
+from eboard.ble_transport import BLUEPY_FIX_CMD, use_root_bluepy_helper
 
 try:
-    import bluepy  # type: ignore
     from bluepy.btle import Scanner, DefaultDelegate, Peripheral  # type: ignore
 
     bluepy_ble_support = True
@@ -81,11 +81,10 @@ class Transport:
         self.worker_threader = None
         self.conn_state = None
 
-        self.bp_path = os.path.dirname(os.path.abspath(bluepy.__file__))
-        self.bp_helper = os.path.join(self.bp_path, "bluepy-helper")
+        self.bp_helper = use_root_bluepy_helper()
         if not os.path.exists(self.bp_helper):
             logger.warning(f"Unexpected: {self.bp_helper} does not exist!")
-        self.fix_cmd = "sudo setcap 'cap_net_raw,cap_net_admin+eip' " + self.bp_helper
+        self.fix_cmd = BLUEPY_FIX_CMD
 
     def quit(self):
         """

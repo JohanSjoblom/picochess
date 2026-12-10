@@ -28,12 +28,12 @@ import configparser
 import subprocess
 import asyncio
 import time
-from ctypes import cdll, c_int
 
 from subprocess import Popen, PIPE
 
 from dgt.translate import DgtTranslate
 from dgt.api import Dgt, Message
+from dgt.pi_clock_service import open_dgtpicom
 from dgt.util import game_ending_from_result
 
 from configobj import ConfigObj, ConfigObjError, DuplicateError  # type: ignore
@@ -507,32 +507,24 @@ def shutdown_dgtpi():
     """Shutdown and close communication to DGTPI, clearing the clock screen."""
     logging.debug("shutting down dgtpi system")
     try:
-        dgt_functions = cdll.LoadLibrary("etc/dgtpicom.so")
-
-        # Set function prototypes
-        dgt_functions.dgtpicom_init.restype = c_int
-        dgt_functions.dgtpicom_configure.restype = c_int
-        dgt_functions.dgtpicom_off.argtypes = [c_int]
-        dgt_functions.dgtpicom_off.restype = c_int
-        dgt_functions.dgtpicom_stop.restype = None
-
+        com = open_dgtpicom()
         # Init and configure
-        if dgt_functions.dgtpicom_init() < 0:
+        if com.init() < 0:
             logging.debug("dgtpicom_init failed in shutdown")
-        if dgt_functions.dgtpicom_configure() < 0:
+        if com.configure() < 0:
             logging.debug("dgtpicom_configure may have failed in shutdown")
 
         time.sleep(0.2)  # allow clock to settle
         max_retries = 3
         for attempt in range(max_retries):
-            result = dgt_functions.dgtpicom_off(1)
+            result = com.off(1)
             if result == 0:
                 logging.debug("dgtpicom succesfully closed on attempt %d", attempt + 1)
                 break
             else:
                 logging.debug("dgtpicom_off attempt %d failed with return code %s", attempt + 1, result)
             time.sleep(0.2)
-        dgt_functions.dgtpicom_stop()
+        com.stop()
         time.sleep(0.2)
     except Exception as e:
         logging.error("Exception during shutdown_dgtpi: %s", e)

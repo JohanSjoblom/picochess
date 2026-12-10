@@ -1,0 +1,16 @@
+[Unit]
+Description=PicoChess DGTPi clock service
+Requires=picochess-dgtpi.socket
+
+[Service]
+# Only this process gets /dev/mem access for dgtpicom.so. It runs from
+# root-owned copies made by install-dgtpi-clock.sh, not from /opt/picochess.
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/picochess/dgtpi-clock-service.py /usr/local/libexec/picochess/dgtpicom.so
+WorkingDirectory=/usr/local/libexec/picochess
+CapabilityBoundingSet=CAP_SYS_RAWIO CAP_DAC_OVERRIDE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+Restart=on-failure

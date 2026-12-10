@@ -18,7 +18,6 @@
 import asyncio
 import logging
 from threading import Lock
-from ctypes import cdll, c_byte, create_string_buffer, pointer
 
 from utilities import DisplayMsg, hms_time, AsyncRepeatingTimer
 from eboard.eboard import EBoard
@@ -26,6 +25,7 @@ from dgt.api import Message
 from dgt.util import ClockIcons, ClockSide
 from dgt.iface import DgtIface
 from dgt.board import Rev2Info
+from dgt.pi_clock_service import open_dgtpicom
 from pgn import ModeInfo
 
 
@@ -42,7 +42,7 @@ class DgtPi(DgtIface):
         super(DgtPi, self).__init__(dgtboard, loop)
 
         self.lib_lock = Lock()
-        self.lib = cdll.LoadLibrary("etc/dgtpicom.so")
+        self.com = open_dgtpicom()
 
         # keep the last time to find out errorous DGT_MSG_BWTIME messages (error: current time > last time)
         self.r_time = 3600 * 10  # max value cause 10h cant be reached by clock
@@ -55,11 +55,11 @@ class DgtPi(DgtIface):
 
     async def _startup_i2c_clock(self):
         try:
-            while await asyncio.to_thread(self.lib.dgtpicom_init) < 0:
+            while await asyncio.to_thread(self.com.init) < 0:
                 logger.warning("Init() failed - Jack half connected?")
                 await DisplayMsg.show(Message.DGT_JACK_CONNECTED_ERROR())
                 await asyncio.sleep(0.5)  # dont flood the log
-            if await asyncio.to_thread(self.lib.dgtpicom_configure) < 0:
+            if await asyncio.to_thread(self.com.configure) < 0:
                 logger.warning("Configure() failed - Jack connected back?")
                 await DisplayMsg.show(Message.DGT_JACK_CONNECTED_ERROR())
             await DisplayMsg.show(Message.DGT_CLOCK_VERSION(main=2, sub=2, dev="i2c", text=None))
@@ -69,15 +69,12 @@ class DgtPi(DgtIface):
     async def process_incoming_clock_forever(self):
         try:
             await self._startup_complete.wait()
-            but = c_byte(0)
-            buttime = c_byte(0)
-            clktime = create_string_buffer(6)
+            times = [0] * 6
             counter = 0
             logger.debug("incoming_clock ready")
             while True:
-                res = await asyncio.to_thread(self._read_clock_blocking, but, buttime, clktime)
+                res, ack3, times = await asyncio.to_thread(self._read_clock_blocking, times)
                 if res > 0:
-                    ack3 = but.value
                     if ack3 == 0x01:
                         logger.debug("(i2c) clock button 0 pressed")
                         await DisplayMsg.show(Message.DGT_BUTTON(button=0, dev="i2c"))
@@ -108,7 +105,6 @@ class DgtPi(DgtIface):
                 if res < 0:
                     logger.warning("GetButtonMessage returned error %i", res)
 
-                times = list(clktime.raw)
                 counter = (counter + 1) % 10
                 if counter == 0:
                     if ModeInfo.get_clock_side() == "left":
@@ -135,35 +131,35 @@ class DgtPi(DgtIface):
         except asyncio.CancelledError:
             logger.debug("incoming_clock cancelled")
 
-    def _read_clock_blocking(self, but, buttime, clktime):
+    def _read_clock_blocking(self, last_times):
         """Read the button and time events (worker thread)."""
         with self.lib_lock:
-            res = self.lib.dgtpicom_get_button_message(pointer(but), pointer(buttime))
-            if res > 0 and but.value == 0x20:
-                self.lib.dgtpicom_configure()  # restart the clock - cause its OFF
-            self.lib.dgtpicom_get_time(clktime)
-        return res
+            res, button, _ = self.com.get_button_message()
+            if res > 0 and button == 0x20:
+                self.com.configure()  # restart the clock - cause its OFF
+            times = self.com.get_time() or last_times  # keep the last time if the service is down
+        return res, button, times
 
     def _run_configure(self):
-        res = self.lib.dgtpicom_configure()
+        res = self.com.configure()
         if res < 0:
             logger.warning("Configure() also failed %i, resetting the dgtpi clock", res)
-            self.lib.dgtpicom_stop()
-            self.lib.dgtpicom_init()
+            self.com.stop()
+            self.com.init()
 
     def _display_on_dgt_pi(self, text: str, beep=False, left_icons=ClockIcons.NONE, right_icons=ClockIcons.NONE):
         if len(text) > 11:
             logger.warning("(i2c) clock message too long [%s]", text)
         logger.debug("[%s]", text)
         with self.lib_lock:
-            res = self.lib.dgtpicom_set_text(
-                bytes(text, "utf-8"), 0x03 if beep else 0x00, left_icons.value, right_icons.value
+            res = self.com.set_text(
+                text, 0x03 if beep else 0x00, left_icons.value, right_icons.value
             )
             if res < 0:
                 logger.warning('SetText("%s") returned error %i, running configure', text, res)
                 self._run_configure()
-                res = self.lib.dgtpicom_set_text(
-                    bytes(text, "utf-8"),
+                res = self.com.set_text(
+                    text,
                     0x03 if beep else 0x00,
                     left_icons.value,
                     right_icons.value,
@@ -215,11 +211,11 @@ class DgtPi(DgtIface):
             return True
         if self.side_running != ClockSide.NONE or message.force:
             with self.lib_lock:
-                res = self.lib.dgtpicom_end_text()
+                res = self.com.end_text()
                 if res < 0:
                     logger.warning("EndText() returned error %i, running configure", res)
                     self._run_configure()
-                    res = self.lib.dgtpicom_end_text()
+                    res = self.com.end_text()
             if res < 0:
                 logger.warning("finally failed %i", res)
                 return False
@@ -270,11 +266,11 @@ class DgtPi(DgtIface):
             if side == ClockSide.RIGHT:
                 l_run = 1
         with self.lib_lock:
-            res = self.lib.dgtpicom_run(l_run, r_run)
+            res = self.com.run(l_run, r_run)
             if res < 0:
                 logger.warning("Run() returned error %i, running configure", res)
                 self._run_configure()
-                res = self.lib.dgtpicom_run(l_run, r_run)
+                res = self.com.run(l_run, r_run)
         if res < 0:
             logger.warning("finally failed %i", res)
             return False
@@ -318,22 +314,22 @@ class DgtPi(DgtIface):
         """Send the times and run flags to the clock (worker thread)."""
         with self.lib_lock:
             if ModeInfo.get_clock_side() == "left":
-                res = self.lib.dgtpicom_set_and_run(
+                res = self.com.set_and_run(
                     l_run, l_hms[0], l_hms[1], l_hms[2], r_run, r_hms[0], r_hms[1], r_hms[2]
                 )
             else:
-                res = self.lib.dgtpicom_set_and_run(
+                res = self.com.set_and_run(
                     l_run, r_hms[0], r_hms[1], r_hms[2], r_run, l_hms[0], l_hms[1], l_hms[2]
                 )
             if res < 0:
                 logger.warning("SetAndRun() returned error %i, running configure", res)
                 self._run_configure()
                 if ModeInfo.get_clock_side() == "left":
-                    res = self.lib.dgtpicom_set_and_run(
+                    res = self.com.set_and_run(
                         l_run, l_hms[0], l_hms[1], l_hms[2], r_run, r_hms[0], r_hms[1], r_hms[2]
                     )
                 else:
-                    res = self.lib.dgtpicom_set_and_run(
+                    res = self.com.set_and_run(
                         l_run, r_hms[0], r_hms[1], r_hms[2], r_run, l_hms[0], l_hms[1], l_hms[2]
                     )
         return res

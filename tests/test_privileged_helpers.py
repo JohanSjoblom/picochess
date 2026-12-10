@@ -89,29 +89,114 @@ class TestPrivilegedHelperSudoers(unittest.TestCase):
             self.assertIn('"/usr/local/libexec/picochess/Fix_bluetooth.sh"', text, source)
 
 
-class TestFixBluetoothBluepyLookup(unittest.TestCase):
-    def test_finds_bluepy_helper_without_running_venv_python(self):
+class TestFixBluetoothBluepyHelper(unittest.TestCase):
+    def test_gives_rights_only_to_the_root_owned_helper(self):
+        script = (REPO_ROOT / "Fix_bluetooth.sh").read_text(encoding="utf-8")
+        self.assertIn('BLUEPY_HELPER="/usr/local/libexec/picochess/bluepy-helper"', script)
+        self.assertNotIn("/opt/picochess/venv", script)
+
+
+class TestInstallBluepyHelper(unittest.TestCase):
+    PINNED = "2a71edafe103565fb990256ff3624c1653036a837dfc90e1e32b839f83971cec"
+
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        self.root = Path(self.temp_dir.name)
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.libexec = self.root / "libexec"
+        self.log = self.root / "log"
+        stubs = {
+            "wget": 'echo "wget $4" >> "$LOG"; echo source > "$3"',
+            "sha256sum": 'echo "$TEST_SHA256  $1"',
+            "tar": 'mkdir -p "$4/bluepy-1.3.0/bluepy"',
+            "make": 'echo "make $*" >> "$LOG"; echo helper > "$2/bluepy-helper"',
+            "install": 'echo "install $*" >> "$LOG"\n'
+            'if [ "$1" = "-d" ]; then eval "mkdir -p \\"\\${$#}\\""; exit 0; fi\n'
+            'eval "src=\\${$(($# - 1))}"; eval "dst=\\${$#}"; cp "$src" "$dst"',
+            "setcap": 'echo "setcap $*" >> "$LOG"',
+            "chgrp": 'echo "chgrp $*" >> "$LOG"',
+            "id": "echo pi",
+        }
+        for name, body in stubs.items():
+            write_executable(self.bin / name, "#!/bin/sh\n" + body + "\n")
+
+    def run_script(self, sha256):
+        self.log.write_text("", encoding="utf-8")
+        result = subprocess.run(
+            ["sh", str(REPO_ROOT / "install-bluepy-helper.sh")],
+            env={
+                "PATH": f"{self.bin}:{os.environ['PATH']}",
+                "BLUEPY_HELPER_DIR": str(self.libexec),
+                "INSTALL_USER": "pi",
+                "TEST_SHA256": sha256,
+                "LOG": str(self.log),
+            },
+            capture_output=True, text=True, check=False,
+        )
+        return result, self.log.read_text(encoding="utf-8")
+
+    def test_checksum_mismatch_builds_and_installs_nothing(self):
+        result, log = self.run_script("0" * 64)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("SHA-256 mismatch", result.stderr)
+        self.assertNotIn("make", log)
+        self.assertNotIn("setcap", log)
+        self.assertFalse((self.libexec / "bluepy-helper").exists())
+
+    def test_installs_a_root_owned_helper_for_the_install_group(self):
+        result, log = self.run_script(self.PINNED)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("files.pythonhosted.org/packages/source/b/bluepy/bluepy-1.3.0.tar.gz", log)
+        self.assertIn("install -o root -g pi -m 0750 ", log)
+        self.assertIn(f"setcap cap_net_raw,cap_net_admin+eip {self.libexec}/bluepy-helper", log)
+        self.assertEqual(self.PINNED, (self.libexec / "bluepy-helper.sha256").read_text().strip())
+
+    def test_an_installed_helper_of_the_pinned_version_is_not_rebuilt(self):
+        self.run_script(self.PINNED)
+        (self.libexec / "bluepy-helper").chmod(0o755)  # the stub install does not set the mode
+        result, log = self.run_script(self.PINNED)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn("wget", log)
+        self.assertIn(f"chgrp pi {self.libexec}/bluepy-helper", log)
+        self.assertIn("setcap", log)
+
+
+class TestInstallerDgtpiUpdate(unittest.TestCase):
+    """An automatic update runs the installer without the dgtpi flag."""
+
+    def run_section(self, ini, dgt3000=False):
+        installer = (REPO_ROOT / "install-picochess.sh").read_text(encoding="utf-8")
+        section = installer[
+            installer.index("# Install DGTPi clock support, or remove legacy GPIO support"):
+            installer.index("# Install Bluetooth unblock service")
+        ]
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            venv = root / "venv"
-            helper = venv / "lib" / "python3.13" / "site-packages" / "bluepy" / "bluepy-helper"
-            helper.parent.mkdir(parents=True)
-            helper.write_text("", encoding="utf-8")
-            executed = root / "python-executed"
-            (venv / "bin").mkdir()
-            write_executable(venv / "bin" / "python", f'#!/bin/sh\ntouch "{executed}"\necho python3.13\n')
-
-            script = (REPO_ROOT / "Fix_bluetooth.sh").read_text(encoding="utf-8")
-            start = script.index('PICOCHESS_VENV="/opt/picochess/venv"')
-            end = script.index('step "Limpiando')
-            snippet = script[start:end].replace("/opt/picochess/venv", str(venv))
-            result = subprocess.run(
-                ["bash", "-c", f'{snippet}\necho "$BLUEPY_HELPER"'], check=False, capture_output=True, text=True
+            repo = Path(temp)
+            (repo / "picochess.ini").write_text(ini, encoding="utf-8")
+            write_executable(repo / "install-dgtpi-clock.sh", '#!/bin/sh\necho "clock installed for $INSTALL_USER"\n')
+            script = (
+                f'. "{REPO_ROOT / "install-managed-files.sh"}"\n'
+                'configure_dgtpi_clock_timing() { echo "timing configured"; }\n'
+                'remove_dgtpi_clock_support() { echo "clock removed"; }\n'
+                f'REPO_DIR="{repo}"; INSTALL_USER=pi; INSTALL_DGTPI=false\n'
+                f'INSTALL_DGT3000={"true" if dgt3000 else "false"}\n' + section
             )
+            result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False)
+        self.assertEqual(0, result.returncode, result.stderr)
+        return result.stdout
 
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout.strip(), str(helper))
-            self.assertFalse(executed.exists())
+    def test_existing_dgtpi_setting_installs_the_clock_service(self):
+        output = self.run_section("dgtpi = True\n")
+        self.assertIn("clock installed for pi", output)
+        self.assertNotIn("timing configured", output)
+
+    def test_web_and_dgt3000_setups_do_not_install_it(self):
+        self.assertNotIn("clock installed", self.run_section("# dgtpi = True\n"))
+        output = self.run_section("dgtpi = True\n", dgt3000=True)
+        self.assertNotIn("clock installed", output)
+        self.assertIn("clock removed", output)
 
 
 if __name__ == "__main__":

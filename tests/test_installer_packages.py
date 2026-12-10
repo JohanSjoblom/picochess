@@ -139,14 +139,14 @@ class TestInstallerPackages(unittest.TestCase):
                         self.assertEqual(b"existing resource", sentinel.read_bytes())
                         self.assertEqual(b"existing resource", weights.read_bytes())
 
-    def install_engines(self, arch, variant, *, existing_weights=False, sha256sum=None):
+    def install_engines(self, arch, variant, *, existing_weights=False, sha256sum=None, root=None):
         # Real script, isolated filesystem; replace downloads/extraction with logs.
         # The fake download holds its URL, and the fake sha256sum reports the hash the
         # script pins for that asset, so the real verify_sha256 check passes.
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = root or Path(directory)  # a caller's root keeps the installed state between runs
             fake_bin = root / "bin"
-            fake_bin.mkdir()
+            fake_bin.mkdir(exist_ok=True)
             hashes = root / "pinned-hashes"
             hashes.write_text("".join(f"{digest} {name}\n" for name, digest in pinned_hashes().items()))
             stubs = {
@@ -240,6 +240,21 @@ class TestInstallerPackages(unittest.TestCase):
                 self.assertNotEqual(0, result.returncode)
                 self.assertIn("SHA-256 mismatch", result.stderr)
                 self.assertFalse(extracted)
+
+    def test_checksum_mismatch_leaves_no_directory_and_the_retry_installs(self):
+        wrong = '#!/bin/sh\nprintf "%064d  %s\\n" 0 "$1"\n'
+        for arch in ("aarch64", "x86_64"):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                result, extracted = self.install_engines(arch, "small", sha256sum=wrong, root=root)
+                self.assertNotEqual(0, result.returncode)
+                self.assertFalse(extracted)
+                self.assertFalse((root / "engines" / arch).exists())
+
+                self.install_engines(arch, "small", root=root)
+                self.assertTrue((root / "engines" / arch).is_dir())
+                extracted = (root / "tar-calls").read_text().splitlines()
+                self.assertTrue(any(line.endswith("small.tar.gz") for line in extracted), extracted)
 
     def test_engine_installer_requires_a_valid_package(self):
         for args in ([], ["medium"], ["invalid"]):

@@ -15,25 +15,31 @@ function makeElement(tag) {
     el.appendChild = function(child) { el.children.push(child); return child; };
     el.addEventListener = function(type, fn) { el.listeners[type] = fn; };
     el.setAttribute = function() {};
+    el.classList = {add: function() {}, remove: function() {}, toggle: function() {}};
     Object.defineProperty(el, 'innerHTML', {set: function() { el.children = []; }, get: function() { return ''; }});
     return el;
 }
 var elementsById = {};
 var document = {
     getElementById: function(id) { return elementsById[id] || (elementsById[id] = makeElement('div')); },
-    createElement: makeElement
+    createElement: makeElement,
+    querySelectorAll: function() { return []; }
 };
 function labelOf(el) { return el.children.map(function(c) { return c.textContent; }).join(' '); }
 """
 
 
-def _function(template: str, name: str) -> str:
-    """Return the source of a nested function, up to the brace at its own indentation."""
-    start = template.index("function " + name + "(")
+def _block(template: str, marker: str) -> str:
+    """Return the source starting at marker, up to the brace at its own indentation."""
+    start = template.index(marker)
     line_start = template.rindex("\n", 0, start) + 1
     indent = template[line_start:start]
     end = template.index("\n" + indent + "}", start) + len(indent) + 2
     return template[start:end]
+
+
+def _function(template: str, name: str) -> str:
+    return _block(template, "function " + name + "(")
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is required for browser JavaScript tests")
@@ -48,42 +54,75 @@ class TestWebClockMenu(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
-    def test_side_to_move_tile_changes_backend_side_only_in_ponder(self):
+    def test_side_to_move_controls_change_backend_side_only_in_ponder(self):
+        overlay_click_handler = _block(self.template, "overlay.addEventListener('click', function(e) {") + ");"
         result = self.run_node(
-            ("_positionSubLabel", "_applyPonderPositionSide", "renderPositionTiles"),
+            ("_positionSubLabel", "_castlingSub", "_updatePositionParamSubs", "_applyPonderPositionSide",
+             "renderPositionTiles"),
             r"""
 var window = {_picoSystemInfo: {interaction_mode: 'normal'}};
-var _positionSettings = {sideToMove: 'white', boardOrientation: 'normal', uci960: false, scannedFen: 'FEN0'};
+var _positionSettings = {sideToMove: 'white', boardOrientation: 'normal', uci960: false, scannedFen: 'FEN0',
+                         castling: {wk: true, wq: true, bk: true, bq: true}};
 var posts = [];
 function fetch(url, options) {
     posts.push({url: url, params: Object.fromEntries(options.body)});
     return Promise.resolve({json: function() { return {success: true, fen: 'FEN' + posts.length}; }});
 }
 function menuKey(key) { return key; }
-function _castlingSub() { return ''; }
 function navigateTo() {}
-function sideTile() {
-    return elementsById['ovl-pos-tile-grid'].children.find(function(t) { return labelOf(t).indexOf('Side to Move') >= 0; });
+function goBack() {}
+function close() {}
+var overlay = makeElement('div');
+"""
+            + overlay_click_handler
+            + r"""
+function clickTile() {
+    renderPositionTiles();
+    elementsById['ovl-pos-tile-grid'].children.find(function(t) {
+        return labelOf(t).indexOf('Side to Move') >= 0;
+    }).listeners.click();
 }
-renderPositionTiles();
-sideTile().listeners.click();
-var normal = {side: _positionSettings.sideToMove, posts: posts.length};
+function clickValue(value) {
+    var btn = makeElement('button');
+    btn.dataset = {posParam: 'side', posValue: value};
+    overlay.listeners.click({target: {closest: function(selector) {
+        return selector === '#ovl-pos-value-list .pico-picker-item[data-pos-param]' ? btn : null;
+    }}});
+}
+var updates = {};
+function count(name, click) {
+    var before = posts.length;
+    click();
+    updates[name] = {count: posts.length - before, side: _positionSettings.sideToMove};
+}
+count('normal tile', clickTile);
+count('normal list', function() { clickValue('white'); });
 window._picoSystemInfo.interaction_mode = 'PONDER';
-sideTile().listeners.click();
+count('ponder tile', clickTile);
+count('ponder list', function() { clickValue('white'); });
 setTimeout(function() {
-    console.log(JSON.stringify({normal: normal, side: _positionSettings.sideToMove, posts: posts,
-                                fen: _positionSettings.scannedFen}));
+    console.log(JSON.stringify({updates: updates, posts: posts, fen: _positionSettings.scannedFen}));
 }, 0);
 """,
         )
 
-        self.assertEqual({"side": "black", "posts": 0}, result["normal"])
-        self.assertEqual("white", result["side"])
         self.assertEqual(
-            [{"url": "/channel", "params": {"action": "set_position_side", "fen": "FEN0", "sideToPlay": "true"}}],
+            {
+                "normal tile": {"count": 0, "side": "black"},
+                "normal list": {"count": 0, "side": "white"},
+                "ponder tile": {"count": 1, "side": "black"},
+                "ponder list": {"count": 1, "side": "white"},
+            },
+            result["updates"],
+        )
+        self.assertEqual(
+            [
+                {"url": "/channel", "params": {"action": "set_position_side", "fen": "FEN0", "sideToPlay": side}}
+                for side in ("false", "true")
+            ],
             result["posts"],
         )
-        self.assertEqual("FEN1", result["fen"])
+        self.assertEqual("FEN2", result["fen"])
 
     def test_current_engine_matches_file_before_name(self):
         result = self.run_node(
@@ -185,6 +224,26 @@ console.log(JSON.stringify({system: fromSystem, settings: currentTimeControl(),
         self.assertEqual({"mode": "blitz", "value": 5}, result["system"])
         self.assertEqual({"mode": "fischer", "value": [3, 2]}, result["settings"])
         self.assertEqual([0, 0, 1, 2, 0], result["pages"])
+
+    def test_time_values_open_on_the_page_of_the_active_preset(self):
+        result = self.run_node(
+            ("currentTimeControl", "sameTimeValue", "tilePageForItem", "showTimeValues"),
+            _block(self.template, "var TIME_DATA = {")
+            + r"""
+var window = {_picoCurrentSettings: {time_control: {mode: 'fischer', value: [0, 5]}}};
+var rendered = [];
+function setOverlayPath() {}
+function scrollSelectedMenuItem() {}
+function renderSubTileGrid(container, items, page, selectedVal) {
+    rendered.push({page: page, selected: selectedVal, label: items[selectedVal].label});
+}
+showTimeValues('fischer');
+console.log(JSON.stringify(rendered));
+""",
+        )
+
+        # 0+5 is the ninth Fischer preset, the first one on the second page.
+        self.assertEqual([{"page": 1, "selected": 8, "label": "0+5"}], result)
 
 
 if __name__ == "__main__":

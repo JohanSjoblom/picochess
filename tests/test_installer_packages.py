@@ -146,7 +146,7 @@ class TestInstallerPackages(unittest.TestCase):
                         self.assertEqual(b"existing resource", sentinel.read_bytes())
                         self.assertEqual(b"existing resource", weights.read_bytes())
 
-    def install_engines(self, arch, variant, *, existing_weights=False, sha256sum=None, root=None):
+    def install_engines(self, arch, variant, *, existing_weights=False, sha256sum=None, tar=None, root=None):
         # Real script, isolated filesystem; replace downloads/extraction with logs.
         # The fake download holds its URL, and the fake sha256sum reports the hash the
         # script pins for that asset, so the real verify_sha256 check passes.
@@ -160,7 +160,7 @@ class TestInstallerPackages(unittest.TestCase):
                 "uname": '#!/bin/sh\nprintf "%s\\n" "$TEST_ARCH"\n',
                 "curl": '#!/bin/sh\nprintf "%s\\n" "$4" >> "$DOWNLOAD_LOG"\nprintf "%s" "$4" > "$3"\n',
                 "sha256sum": sha256sum or PINNED_SHA256SUM,
-                "tar": '#!/bin/sh\nprintf "%s\\n" "$2" >> "$TAR_LOG"\n',
+                "tar": tar or '#!/bin/sh\nprintf "%s\\n" "$2" >> "$TAR_LOG"\n',
             }
             for name, contents in stubs.items():
                 path = fake_bin / name
@@ -181,7 +181,7 @@ class TestInstallerPackages(unittest.TestCase):
                 },
                 capture_output=True, text=True, check=False,
             )
-            if sha256sum:
+            if sha256sum or tar:
                 return result, (root / "tar-calls").exists()
             self.assertEqual(0, result.returncode, result.stderr)
             if existing_weights:
@@ -293,6 +293,54 @@ class TestInstallerPackages(unittest.TestCase):
                 self.assertFalse(extracted)
                 self.assertTrue(target.is_symlink())
                 self.assertEqual(root / "missing", Path(os.readlink(target)))
+
+    def add_backup(self, root, name):
+        # The real restore script and a backup it would copy over the target.
+        (root / "restore-engines-from-backup.sh").write_bytes(
+            (REPO_ROOT / "restore-engines-from-backup.sh").read_bytes())
+        backup = root / "pico_backups/current/engines_backup" / name
+        backup.mkdir(parents=True)
+        (backup / "marker").write_text("backup")
+
+    def test_backup_does_not_replace_a_target_the_installer_left_untouched(self):
+        wrong = '#!/bin/sh\nprintf "%064d  %s\\n" 0 "$1"\n'
+        for arch in ("aarch64", "x86_64"):
+            cases = [(arch, wrong, "file"), (arch, wrong, "link"), (arch, PINNED_SHA256SUM, "file"),
+                     (arch, PINNED_SHA256SUM, "link"),
+                     ("lc0_weights", PINNED_SHA256SUM, "file"), ("lc0_weights", PINNED_SHA256SUM, "link")]
+            for name, sha256sum, kind in cases:
+                mismatch = sha256sum == wrong
+                with self.subTest(arch=arch, target=name, kind=kind, mismatch=mismatch), \
+                        tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    self.add_backup(root, name)
+                    target = root / "engines" / name
+                    target.parent.mkdir()
+                    if kind == "file":
+                        target.write_text("user data")
+                    else:
+                        target.symlink_to(root / "missing")
+                    result, _ = self.install_engines(arch, "small", sha256sum=sha256sum, root=root)
+                    self.assertNotEqual(0, result.returncode)
+                    self.assertIn("Extraction failed", result.stderr)
+                    self.assertEqual(mismatch, "SHA-256 mismatch" in result.stderr)
+                    self.assertNotIn("Restoring", result.stdout)
+                    if kind == "file":
+                        self.assertEqual("user data", target.read_text())
+                    else:
+                        self.assertEqual(root / "missing", Path(os.readlink(target)))
+
+    def test_failed_extraction_still_restores_the_backup(self):
+        failing_tar = '#!/bin/sh\nprintf "%s\\n" "$2" >> "$TAR_LOG"\nexit 1\n'
+        for arch in ("aarch64", "x86_64"):
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                self.add_backup(root, arch)
+                result, extracted = self.install_engines(arch, "small", tar=failing_tar, root=root)
+                self.assertNotEqual(0, result.returncode)
+                self.assertTrue(extracted)
+                self.assertIn(f"Restoring engines/{arch} from backup", result.stdout)
+                self.assertEqual("backup", (root / "engines" / arch / "marker").read_text())
 
     def test_engine_installer_requires_a_valid_package(self):
         for args in ([], ["medium"], ["invalid"]):

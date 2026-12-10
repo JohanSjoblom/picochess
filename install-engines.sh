@@ -24,12 +24,14 @@ verify_sha256() {
 
 # Create the target only once the archive verifies and remove it if extraction fails,
 # so a failed install leaves no directory that makes the next run skip the package.
+# Returns 2 when the target was left untouched, so callers restore a backup only after
+# extraction started (status 1).
 extract_verified() {
-    verify_sha256 "$1" "$2" || return 1
+    verify_sha256 "$1" "$2" || return 2
     extract_created=
     if [ ! -d "$3" ]; then
         # A file or dangling link here makes mkdir fail; leave it untouched.
-        mkdir -p "$3" || return 1
+        mkdir -p "$3" || return 2
         extract_created=1
     fi
     tar -xzf "$1" -C "$3" && return 0
@@ -164,8 +166,9 @@ if [ "$ARCH" = "aarch64" ]; then
 
         echo "Extracting $ENGINE_DESC..."
         extract_verified "$TMPFILE" "${ENGINE_SHA256}" "$ENGINES_DIR/aarch64" || {
+            extract_status=$?
             echo "Extraction failed for $ENGINE_DESC." 1>&2
-            sh "$RESTORE_SCRIPT" arch "$ARCH"
+            [ "$extract_status" -eq 1 ] && sh "$RESTORE_SCRIPT" arch "$ARCH"
             rm -f "$TMPFILE"
             exit 1
         }
@@ -306,8 +309,9 @@ if [ "$ARCH" = "x86_64" ]; then
 
         echo "Extracting $ENGINE_DESC..."
         extract_verified "$TMPFILE" "${ENGINE_SHA256}" "$ENGINES_DIR/x86_64" || {
+            extract_status=$?
             echo "Extraction failed for $ENGINE_DESC." 1>&2
-            sh "$RESTORE_SCRIPT" arch "$ARCH"
+            [ "$extract_status" -eq 1 ] && sh "$RESTORE_SCRIPT" arch "$ARCH"
             rm -f "$TMPFILE"
             exit 1
         }
@@ -437,8 +441,9 @@ if [ ! -d "$ENGINES_DIR/lc0_weights" ]; then
 
     echo "Extracting LC0 weights..."
     extract_verified "$TMPFILE" "${WEIGHTS_SHA256}" "$ENGINES_DIR/lc0_weights" || {
+        extract_status=$?
         echo "Extraction failed for LC0 weights." 1>&2
-        sh "$RESTORE_SCRIPT" lc0
+        [ "$extract_status" -eq 1 ] && sh "$RESTORE_SCRIPT" lc0
         rm -f "$TMPFILE"
         exit 1
     }

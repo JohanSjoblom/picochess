@@ -8415,7 +8415,7 @@ class DgtTranslate(object):
             )
         if text_id == "restartpico":
             entxt = Dgt.DISPLAY_TEXT(
-                web_text="Restart PicoChess to apply board type",
+                web_text="Please stop and start PicoChess",
                 large_text="RestartPico",
                 medium_text="Rst Pico",
                 small_text="restrt",

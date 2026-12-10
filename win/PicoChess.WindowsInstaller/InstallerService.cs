@@ -172,6 +172,8 @@ internal sealed class InstallerService
         {
             StartInfo = new ProcessStartInfo
             {
+                // TODO(#636): for powershell.exe, remove PSModulePath from StartInfo.Environment so Windows
+                // PowerShell 5.1 doesn't inherit PowerShell 7's module path when this app is launched from pwsh.
                 FileName = fileName,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,

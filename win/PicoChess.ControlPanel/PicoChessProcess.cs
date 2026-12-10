@@ -127,6 +127,8 @@ internal sealed class PicoChessProcess : IDisposable
         {
             StartInfo = new ProcessStartInfo
             {
+                // TODO(#636): remove PSModulePath from StartInfo.Environment so Windows PowerShell 5.1
+                // doesn't inherit PowerShell 7's module path when this app is launched from pwsh.
                 FileName = "powershell.exe",
                 UseShellExecute = false,
                 RedirectStandardOutput = true,

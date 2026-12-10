@@ -429,7 +429,16 @@ function Save-VerifiedDownload {
 
     Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
     if ($Sha256) {
-        $actualHash = (Get-FileHash -LiteralPath $OutFile -Algorithm SHA256).Hash
+        # Avoid Get-FileHash: Windows PowerShell 5.1 started by an app launched
+        # from PowerShell 7 inherits its PSModulePath and cannot load it (#636).
+        $stream = [IO.File]::OpenRead($OutFile)
+        try {
+            $sha256Algorithm = [Security.Cryptography.SHA256]::Create()
+            $actualHash = [BitConverter]::ToString($sha256Algorithm.ComputeHash($stream)).Replace("-", "")
+        }
+        finally {
+            $stream.Dispose()
+        }
         if ($actualHash -ne $Sha256) {
             throw "$Name archive checksum mismatch. Expected $Sha256, received $actualHash."
         }

@@ -3704,7 +3704,7 @@
                                 close();
                                 if (result.restart_message) alert(result.restart_message);
                             })
-                            .catch(function() { alert(menuText('Could not save the eboard setting.')); });
+                            .catch(function() { alert(menuKey('system.eboard_save_failed')); });
                         return;
                     }
                     if (action === 'sys_shutdown' && !confirm(menuKey('system.shutdown_confirm'))) return;

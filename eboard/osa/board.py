@@ -650,6 +650,11 @@ class OsaBoard:
         cmd = f"MOVE {payload}"
         logger.info("OsaBoard → move %s  (cmd %r)", move.uci(), cmd)
         await self._send(cmd)
+        if not self._connected:
+            # The link dropped before the board got the move: keep it pending
+            # and confirm it to picochess only once _reconnect delivers it.
+            self._pending_move = (move, board.copy())
+            return
 
         await self._send("BOARD ON")     # light up the move on the board
         self._board_on = True
@@ -821,7 +826,7 @@ class OsaBoard:
         await self._arm_after_reset()
 
     async def _send(self, text: str, wait_ack: bool = True,
-                    ack_timeout: float = _CMD_ACK_TIMEOUT) -> None:
+                    ack_timeout: float = _CMD_ACK_TIMEOUT) -> bool:
         """Write *text* + CRLF to the board and, by default, block until the
         board returns its 0x17 'integrated / ready' byte — the byte the
         reference BASIC driver loops on after every Print #2. We proceed the
@@ -836,9 +841,12 @@ class OsaBoard:
         that may already be going away). The whole write+ack cycle is serialised
         by ``_cmd_lock`` so a second command can never start before the first is
         acked.
+
+        Returns True once the board acknowledged the command (with
+        ``wait_ack=False``: once it was written), False otherwise.
         """
         if self._writer is None:
-            return
+            return False
         data = (text + _EOL).encode("ascii")
         async with self._cmd_lock:
             # Clear BEFORE writing so we only catch the ack for THIS command and
@@ -852,15 +860,17 @@ class OsaBoard:
             except Exception as exc:
                 logger.error("OsaBoard: write error: %s", exc)
                 self._on_link_lost()
-                return
+                return False
             if not wait_ack:
-                return
+                return True
             try:
                 await asyncio.wait_for(self._ack_event.wait(), timeout=ack_timeout)
                 logger.debug("OsaBoard: 0x17 ack for %r", text)
+                return True
             except asyncio.TimeoutError:
                 logger.warning("OsaBoard: no 0x17 ack for %r within %.1f s "
                                "(continuing)", text, ack_timeout)
+                return False
 
     async def _read_loop(self) -> None:
         """Read CRLF/CR/LF-terminated lines from the board and dispatch them."""
@@ -961,10 +971,11 @@ class OsaBoard:
                 continue
             self._ack_event.clear()
             self._read_task = self._loop.create_task(self._read_loop())
-            self._connected = True
-            await self._send("OPEN", ack_timeout=_ACK_TIMEOUT)
-            if self._connected:               # else the new link dropped again
+            if await self._send("OPEN", ack_timeout=_ACK_TIMEOUT):
                 break
+            # The port opened but the board did not answer: try a fresh port.
+            self._read_task.cancel()
+        self._connected = True
         self._reconnect_task = None           # a later drop starts a fresh reconnect
         logger.info("OsaBoard: reconnected on %s", self._port)
         await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=True))

@@ -1859,7 +1859,7 @@ class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
                     else:
                         fire.assert_not_awaited()
                     if board != EBoardType.DGT and system in ("Windows", "Darwin"):
-                        self.assertIn("Stop, then Start", result["restart_message"])
+                        self.assertIn("stop and start PicoChess", result["restart_message"])
                     else:
                         self.assertNotIn("restart_message", result)
 

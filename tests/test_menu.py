@@ -185,7 +185,7 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(reboot_expected, reboot_requested)
                     text = messages.await_args.args[0]
                     if board != EBoard.DGT and system in ("Windows", "Darwin"):
-                        self.assertEqual("Restart PicoChess to apply board type", text.web_text)
+                        self.assertEqual("Please stop and start PicoChess", text.web_text)
                     else:
                         self.assertEqual("ok eboard", text.large_text)
 

@@ -115,7 +115,84 @@ class TestOsaDisplaySync(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("ANALYSIS", self.sent)
 
 
+class FakeWriter:
+    """Serial writer that acks each command at once, or never, or fails on one."""
+
+    def __init__(self, board, ack=True, fail_on=None):
+        self.board, self.ack, self.fail_on = board, ack, fail_on
+        self.sent = []
+
+    def write(self, data):
+        text = data.decode().strip()
+        if self.fail_on and text.startswith(self.fail_on):
+            raise OSError("link down")
+        self.sent.append(text)
+        if self.ack:
+            self.board._ack_event.set()
+
+    async def drain(self):
+        pass
+
+    def close(self):
+        pass
+
+
 class TestOsaReconnect(unittest.IsolatedAsyncioTestCase):
+    def _board(self, writers):
+        """A connected board whose port reopens with the given writers, one per attempt."""
+        board = OsaBoard(asyncio.get_running_loop())
+        board._port = "/dev/rfcomm0"
+        board._connected = True
+        board._reader = asyncio.StreamReader()
+        board._read_task = asyncio.create_task(board._read_loop())
+        writers = iter(writers)
+
+        async def open_port():
+            board._reader = asyncio.StreamReader()
+            board._writer = next(writers)
+            return True
+
+        board._open_port = open_port
+        return board
+
+    async def _play_engine_move(self, board):
+        move = chess.Move.from_uci("e7e5")
+        game = chess.Board()
+        game.push_uci("e2e4")
+        with (
+            patch("eboard.osa.board._RECONNECT_DELAY", 0.01),
+            patch("eboard.osa.board._ACK_TIMEOUT", 0.05),
+            patch("eboard.osa.board.Observable.fire", new=AsyncMock()) as fire,
+            patch("eboard.osa.board.DisplayMsg.show", new=AsyncMock()) as show,
+        ):
+            await board.send_move(move, game)
+            fire.assert_not_awaited()  # not delivered yet, so picochess must keep waiting
+            self.assertEqual(board._pending_move[0], move)
+            await asyncio.wait_for(board._reconnect_task, timeout=1.0)
+        board._read_task.cancel()
+        self.assertTrue(board._connected)
+        self.assertEqual(fire.await_count, 1)
+        self.assertEqual(fire.await_args.args[0].move, move)
+        states = [m.connected for (m,), _ in show.await_args_list if isinstance(m, Message.EBOARD_CONNECTION)]
+        self.assertEqual(states, [False, True])
+
+    async def test_move_write_failure_keeps_engine_move_pending_until_reconnect(self):
+        reopened = FakeWriter(None)
+        board = self._board([reopened])
+        reopened.board = board
+        board._writer = FakeWriter(board, fail_on="MOVE")
+        await self._play_engine_move(board)
+        self.assertEqual(reopened.sent, ["OPEN", "MOVE E7-E5", "BOARD ON", "ANALYSIS"])
+
+    async def test_reconnect_waits_for_open_ack_before_sending_engine_move(self):
+        silent, answering = FakeWriter(None, ack=False), FakeWriter(None)
+        board = self._board([silent, answering])
+        silent.board = answering.board = board
+        board._writer = FakeWriter(board, fail_on="MOVE")
+        await self._play_engine_move(board)
+        self.assertEqual(silent.sent, ["OPEN"])
+        self.assertEqual(answering.sent, ["OPEN", "MOVE E7-E5", "BOARD ON", "ANALYSIS"])
+
     async def test_link_drop_reconnects_and_delivers_engine_move(self):
         board = OsaBoard(asyncio.get_running_loop())
         board._port = "/dev/rfcomm0"
@@ -126,6 +203,7 @@ class TestOsaReconnect(unittest.IsolatedAsyncioTestCase):
 
         async def record(text, wait_ack=True, ack_timeout=0.0):
             sent.append(text)
+            return True
 
         opens = [False, True]  # rfcomm not back on the first retry
 

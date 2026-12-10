@@ -21,9 +21,25 @@ Linux needs QEMU binfmt support, for example
 Both services have been tested: `aarch64` natively on Apple Silicon and
 `x86_64` natively on x86_64 Linux in an LXC container, with the unit tests,
 lint, type checks and an MCP scenario that covers every tool and every engine
-level of the small packs. When Docker runs on another machine, open the web client at
-`http://<host>:8080` or `:8081` instead of `localhost`, and use that address
-as `PICOCHESS_URL` for the MCP server.
+level of the small packs.
+
+The ports listen only on the Docker host's loopback interface, because anyone
+who can reach them can use the test login below to change settings. When
+Docker runs on another machine, publish them on all interfaces with a
+`compose.override.yaml` next to `compose.yaml`, which Compose reads
+automatically (`!override` needs Compose 2.24.4 or later):
+
+```yaml
+services:
+  aarch64:
+    ports: !override ["8080:80"]
+  x86_64:
+    ports: !override ["8081:80"]
+```
+
+Then open the web client at `http://<host>:8080` or `:8081`, and use that
+address as `PICOCHESS_URL` for the MCP server. Do this only on a trusted
+network.
 
 ## Build and run
 
@@ -68,7 +84,8 @@ docker compose run --rm aarch64 python -m unittest
 - The checkout is mounted read-only at `/src`. At every start the entrypoint
   (`docker/entrypoint.sh`) copies it into `/opt/picochess`, so a code change
   needs only a restart: `docker compose restart aarch64`. Nothing is written
-  into the checkout.
+  into the checkout. Generated folders (`dist/`, `release-assets/`, folders
+  under `build/`) and archives in the top folder are not copied.
 - Engines, books and the Python packages come from the image.
 - `picochess.ini`, saved games and logs live in a named volume per service and
   per checkout (`state-aarch64`, `state-x86_64`). On first start

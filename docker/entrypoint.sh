@@ -8,9 +8,12 @@ ARCH=$(uname -m)
 
 # Engines, books and runtime files are excluded: rsync neither copies nor
 # deletes them, so the image's resources and the state links survive.
+# Generated build output and release archives are skipped too; /build keeps
+# only its tracked scripts.
 rsync -a --delete \
     --exclude=/.git --exclude=/.claude --exclude=/.tox --exclude=/venv --exclude=/.venv \
     --exclude=/mcp-server/.venv --exclude=__pycache__ \
+    --exclude=/dist --exclude=/build/*/ --exclude=/release-assets --exclude=/*.tar.gz \
     --include=/engines/pgn_engine/ --exclude=/engines/pgn_engine/pgn_audio --exclude=/engines/*/ \
     --exclude=/books --exclude=/gamesdb --exclude=/obooksrv \
     --exclude=/games --exclude=/logs --exclude=/picochess.ini --exclude=/talker/voices/voices.ini \

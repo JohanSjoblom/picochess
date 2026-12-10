@@ -1,0 +1,2 @@
+# Shell scripts run in Linux, including the Docker image: keep LF on Windows checkouts.
+*.sh text eol=lf

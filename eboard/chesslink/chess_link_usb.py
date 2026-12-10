@@ -202,26 +202,21 @@ class Transport:
         :param deadline: time.monotonic() value after which the probe gives up.
         """
         rep = []
-        start = False
-        while start is False:
-            if time.monotonic() > deadline:
-                logger.debug(f"No '{cmd}' reply before the probe deadline")
+        read_timeout = usbdev.timeout
+        while len(rep) < num:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                logger.debug(f"No complete '{cmd}' reply before the probe deadline")
                 return []
+            # A read may wait only for the time left, not the full serial timeout.
+            usbdev.timeout = min(read_timeout, remaining)
             try:
                 b = chr(ord(usbdev.read()) & 127)
             except Exception as e:
                 logger.debug(f"USB read failed: {e}")
                 return []
-            if b == cmd:
+            if rep or b == cmd:
                 rep.append(b)
-                start = True
-        for _ in range(num - 1):
-            try:
-                b = chr(ord(usbdev.read()) & 127)
-                rep.append(b)
-            except Exception as e:
-                logger.error(f"Read error {e}")
-                break
         if clp.check_block_crc(rep) is False:
             return []
         return rep

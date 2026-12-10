@@ -4,8 +4,8 @@ DefaultDependencies=false
 
 [Service]
 Type=oneshot
-ExecStart=/opt/picochess/etc/dgtpicom "  DGT  P|  " 1
-WorkingDirectory=/opt/picochess/etc
+ExecStart=/usr/local/libexec/picochess/dgtpicom "  DGT  P|  " 1
+WorkingDirectory=/usr/local/libexec/picochess
 
 [Install]
 WantedBy=basic.target

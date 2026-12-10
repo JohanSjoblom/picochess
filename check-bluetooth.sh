@@ -118,7 +118,8 @@ echo "Writing Bluetooth diagnostics to $OUT_FILE"
 
     echo "-- bluepy helper capabilities --"
     if command -v getcap >/dev/null 2>&1; then
-        for helper in /opt/picochess/venv/lib/python*/site-packages/bluepy/bluepy-helper; do
+        for helper in /usr/local/libexec/picochess/bluepy-helper \
+            /opt/picochess/venv/lib/python*/site-packages/bluepy/bluepy-helper; do
             if [ -f "$helper" ]; then
                 echo "Path: $helper"
                 getcap "$helper" || true

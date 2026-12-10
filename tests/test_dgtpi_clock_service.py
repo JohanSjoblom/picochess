@@ -1,0 +1,171 @@
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from dgt import pi_clock_service as service
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+class FakeCom:
+    """Records calls like DirectDgtPiCom without a clock."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __getattr__(self, name):
+        def call(*args):
+            self.calls.append((name, args))
+            return 0
+
+        return call
+
+    def get_button_message(self):
+        self.calls.append(("get_button_message", ()))
+        return 1, -0x40, 3
+
+    def get_time(self):
+        self.calls.append(("get_time", ()))
+        return [0, 5, 0, 0, 4, 59]
+
+
+def request(op, *args):
+    return json.dumps({"op": op, "args": list(args)}).encode()
+
+
+class TestHandleRequest(unittest.TestCase):
+    def test_runs_each_allowed_call(self):
+        com = FakeCom()
+        self.assertEqual({"res": 0}, service.handle_request(com, request("set_text", "  e4", 3, 16, 0)))
+        self.assertEqual({"res": 0}, service.handle_request(com, request("set_and_run", 1, 0, 5, 0, 0, 0, 4, 59)))
+        self.assertEqual({"res": 1, "out": [-0x40, 3]}, service.handle_request(com, request("get_button_message")))
+        self.assertEqual({"res": 0, "out": [0, 5, 0, 0, 4, 59]}, service.handle_request(com, request("get_time")))
+        self.assertIn(("set_text", ("  e4", 3, 16, 0)), com.calls)
+
+    def test_rejects_anything_else_without_calling_the_library(self):
+        bad = [
+            b"not json",
+            b"[]",
+            request("dgtpicom_init"),
+            request("__init__"),
+            request("set_text", "x" * (service.MAX_TEXT + 1), 0, 0, 0),
+            request("set_text", "a\0b", 0, 0, 0),
+            request("set_text", b"x".hex(), 256, 0, 0),
+            request("run", 2, 0),
+            request("run", True, False),
+            request("off", -1),
+            request("configure", 1),
+            json.dumps({"op": "run", "args": "11"}).encode(),
+        ]
+        for line in bad:
+            with self.subTest(line=line):
+                com = FakeCom()
+                self.assertEqual(-1, service.handle_request(com, line)["res"])
+                self.assertEqual([], com.calls)
+
+
+class TestClientAndServer(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = os.path.join(directory.name, "clock.sock")
+
+    def start_server(self, com):
+        listen = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        listen.bind(self.path)
+        listen.listen()
+        server = service.ClockServer(com, listen)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+    def test_client_calls_reach_the_library_through_the_socket(self):
+        com = FakeCom()
+        self.start_server(com)
+        client = service.DgtPiComClient(self.path)
+        self.addCleanup(client.close_locked)
+
+        self.assertEqual(0, client.init())
+        self.assertEqual(0, client.set_text("  e4", 3, 16, 0))
+        self.assertEqual((1, -0x40, 3), client.get_button_message())
+        self.assertEqual([0, 5, 0, 0, 4, 59], client.get_time())
+        self.assertEqual(0, client.stop())
+        self.assertEqual(["init", "set_text", "get_button_message", "get_time", "stop"], [c[0] for c in com.calls])
+
+    def test_two_clients_are_served_at_once(self):
+        # The clock driver and the shutdown path may each hold a connection.
+        self.start_server(FakeCom())
+        first, second = service.DgtPiComClient(self.path), service.DgtPiComClient(self.path)
+        self.addCleanup(first.close_locked)
+        self.addCleanup(second.close_locked)
+        self.assertEqual(0, first.init())
+        self.assertEqual(0, second.off(1))
+        self.assertEqual(0, first.configure())
+
+    def test_bad_arguments_return_an_error_and_keep_the_connection(self):
+        self.start_server(FakeCom())
+        client = service.DgtPiComClient(self.path)
+        self.addCleanup(client.close_locked)
+        self.assertEqual(-1, client.run(5, 0))
+        self.assertEqual(0, client.run(1, 0))
+
+    def test_without_service_calls_fail_like_a_clock_error(self):
+        client = service.DgtPiComClient(self.path, timeout=0.5)
+        self.addCleanup(client.close_locked)
+        self.assertEqual(-1, client.init())
+        self.assertEqual((-1, 0, 0), client.get_button_message())
+        self.assertIsNone(client.get_time())
+
+        com = FakeCom()
+        self.start_server(com)
+        self.assertEqual(0, client.configure())  # reconnects once the service is back
+
+
+class TestOpenDgtpicom(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(service, "_shared_com", None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_uses_the_service_when_its_socket_exists(self):
+        with tempfile.NamedTemporaryFile() as fake_socket:
+            com = service.open_dgtpicom(socket_path=fake_socket.name)
+        self.assertIsInstance(com, service.DgtPiComClient)
+        self.assertIs(com, service.open_dgtpicom())
+
+    def test_loads_the_library_directly_without_the_service(self):
+        with mock.patch.object(service, "DirectDgtPiCom") as direct:
+            com = service.open_dgtpicom("lib.so", socket_path="/nonexistent/picochess-dgtpi.sock")
+        direct.assert_called_once_with("lib.so")
+        self.assertIs(com, direct.return_value)
+
+
+class TestServiceStart(unittest.TestCase):
+    def test_refuses_to_run_outside_socket_activation(self):
+        result = subprocess.run(
+            [sys.executable, "-I", str(REPO_ROOT / "dgt" / "pi_clock_service.py"), "/nonexistent/dgtpicom.so"],
+            capture_output=True, text=True, check=False, env={"PATH": os.environ.get("PATH", "")},
+        )
+        self.assertEqual(2, result.returncode)
+        self.assertIn("picochess-dgtpi.socket", result.stderr)
+
+    def test_service_runs_root_owned_copies_with_only_the_clock_rights(self):
+        unit = (REPO_ROOT / "etc" / "picochess-dgtpi.service").read_text(encoding="utf-8")
+        self.assertIn("ExecStart=/usr/bin/python3 -I /usr/local/libexec/picochess/dgtpi-clock-service.py", unit)
+        self.assertIn("CapabilityBoundingSet=CAP_SYS_RAWIO CAP_DAC_OVERRIDE", unit)
+        settings = [line for line in unit.splitlines() if not line.startswith("#")]
+        self.assertFalse([line for line in settings if "/opt/picochess" in line])
+        for path in ("etc/picochess.service", "install-picochess.sh"):
+            self.assertNotIn("CAP_SYS_RAWIO", (REPO_ROOT / path).read_text(encoding="utf-8"), path)
+
+
+if __name__ == "__main__":
+    unittest.main()

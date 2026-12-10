@@ -36,16 +36,9 @@ require_cmd getcap
 require_cmd systemctl
 require_cmd usermod
 
-PICOCHESS_VENV="/opt/picochess/venv"
-# Find the helper without running the venv Python: the venv belongs to the
-# install user, and this script runs as root.
-BLUEPY_HELPER=""
-for candidate in "$PICOCHESS_VENV"/lib/python*/site-packages/bluepy/bluepy-helper; do
-  if [[ -f "$candidate" ]]; then
-    BLUEPY_HELPER="$candidate"
-    break
-  fi
-done
+# install-bluepy-helper.sh builds this root-owned copy; the venv copy belongs
+# to the install user and does not get the Bluetooth rights.
+BLUEPY_HELPER="/usr/local/libexec/picochess/bluepy-helper"
 
 step "Limpiando estado rfkill persistente..." "Clearing persistent rfkill state..."
 if [[ -d /var/lib/rfkill ]]; then
@@ -67,7 +60,8 @@ else
   echo ""
   echo "ES: bluepy-helper no encontrado, omitiendo este paso:"
   echo "EN: bluepy-helper not found, skipping this step:"
-  echo "   ${BLUEPY_HELPER:-<venv not found>}"
+  echo "   ${BLUEPY_HELPER}"
+  echo "   sudo sh /opt/picochess/install-bluepy-helper.sh"
 fi
 
 step "Configurando bluetoothd en modo compatibilidad..." "Configuring bluetoothd in compatibility mode..."

@@ -27,14 +27,31 @@ if [ ! -f "$REPO_DIR/picochess.ini" ]; then
 fi
 ln -sf "$REPO_DIR/etc/$(uname -m)/dgtpicom" "$REPO_DIR/etc/dgtpicom"
 ln -sf "$REPO_DIR/etc/$(uname -m)/dgtpicom.so" "$REPO_DIR/etc/dgtpicom.so"
+
+# The clock needs /dev/mem. Root runs only root-owned copies: the install user
+# owns /opt/picochess and could otherwise replace what runs with those rights.
+HELPER_DIR="/usr/local/libexec/picochess"
+CLOCK_GROUP=$(id -gn "${INSTALL_USER:-${SUDO_USER:-pi}}" 2>/dev/null || echo pi)
+install -d -o root -g root -m 0755 "$HELPER_DIR" || exit 1
+install -o root -g root -m 0755 "etc/$(uname -m)/dgtpicom" "$HELPER_DIR/dgtpicom" || exit 1
+install -o root -g root -m 0644 "etc/$(uname -m)/dgtpicom.so" "$HELPER_DIR/dgtpicom.so" || exit 1
+install -o root -g root -m 0644 dgt/pi_clock_service.py "$HELPER_DIR/dgtpi-clock-service.py" || exit 1
+
 cp etc/dgtpi.service /etc/systemd/system/
+cp etc/picochess-dgtpi.service /etc/systemd/system/
+sed "s|^SocketGroup=.*|SocketGroup=$CLOCK_GROUP|" etc/picochess-dgtpi.socket \
+    > /etc/systemd/system/picochess-dgtpi.socket
 cp etc/unblock-bt.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable dgtpi.service
 systemctl enable unblock-bt.service
+systemctl enable picochess-dgtpi.socket
+# Pick up a changed socket group and the new service code after an update;
+# the socket starts the service again on the next connection.
+systemctl stop picochess-dgtpi.service
+systemctl restart picochess-dgtpi.socket
 
-echo "no setcap rights used in this script, they are all in install-picochess.sh"
-echo "setcap not needed as no system update done here"
+echo "PicoChess reaches the clock through picochess-dgtpi.service; it needs no clock rights itself"
 
 echo " ------- "
 echo "DGTPi clock installation complete. Please reboot"

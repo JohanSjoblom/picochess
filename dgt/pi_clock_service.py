@@ -1,0 +1,264 @@
+# Copyright (C) 2013-2018 Jean-Francois Romang (jromang@posteo.de)
+#                         Shivkumar Shivaji ()
+#                         Jürgen Précour (LocutusOfPenguin@posteo.de)
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""DGTPi clock access through dgtpicom.so, directly or through the clock service.
+
+dgtpicom.so drives the clock over /dev/mem, which needs CAP_SYS_RAWIO and
+CAP_DAC_OVERRIDE. The installer runs this file as picochess-dgtpi.service from
+a root-owned copy, so only this small process holds those rights. PicoChess
+and the engines it starts talk to it over a local socket and get neither.
+
+This file uses only the standard library: the installer copies it out of the
+repository and runs it with the system python3.
+"""
+
+import ctypes
+import json
+import os
+import socket
+import socketserver
+import sys
+import threading
+
+SOCKET_PATH = "/run/picochess-dgtpi.sock"
+MAX_REQUEST = 1024
+MAX_TEXT = 32  # the clock shows 11 characters; longer text is a caller error
+
+
+def _byte(value):
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 255
+
+
+def _flag(value):
+    return value in (0, 1) and not isinstance(value, bool)
+
+
+def _text(value):
+    return isinstance(value, str) and len(value.encode("utf-8")) <= MAX_TEXT and "\0" not in value
+
+
+# Every call the clock service accepts, with a check for each argument.
+OPERATIONS = {
+    "init": (),
+    "configure": (),
+    "stop": (),
+    "end_text": (),
+    "get_button_message": (),
+    "get_time": (),
+    "off": (_byte,),
+    "run": (_flag, _flag),
+    "set_text": (_text, _byte, _byte, _byte),
+    "set_and_run": (_flag, _byte, _byte, _byte, _flag, _byte, _byte, _byte),
+}
+
+
+class DirectDgtPiCom:
+    """Call dgtpicom.so in this process; it needs the /dev/mem rights itself."""
+
+    def __init__(self, library_path):
+        self.lib = ctypes.cdll.LoadLibrary(library_path)
+        self.lib.dgtpicom_stop.restype = None
+
+    def init(self):
+        return self.lib.dgtpicom_init()
+
+    def configure(self):
+        return self.lib.dgtpicom_configure()
+
+    def stop(self):
+        self.lib.dgtpicom_stop()
+        return 0
+
+    def off(self, mode):
+        return self.lib.dgtpicom_off(mode)
+
+    def end_text(self):
+        return self.lib.dgtpicom_end_text()
+
+    def run(self, left_run, right_run):
+        return self.lib.dgtpicom_run(left_run, right_run)
+
+    def set_text(self, text, beep, left_icons, right_icons):
+        return self.lib.dgtpicom_set_text(text.encode("utf-8"), beep, left_icons, right_icons)
+
+    def set_and_run(self, *args):
+        return self.lib.dgtpicom_set_and_run(*args)
+
+    def get_button_message(self):
+        """Return (result, button, button_time)."""
+        button, button_time = ctypes.c_byte(0), ctypes.c_byte(0)
+        res = self.lib.dgtpicom_get_button_message(ctypes.pointer(button), ctypes.pointer(button_time))
+        return res, button.value, button_time.value
+
+    def get_time(self):
+        """Return the six clock bytes: left h, m, s, right h, m, s."""
+        clock_time = ctypes.create_string_buffer(6)
+        self.lib.dgtpicom_get_time(clock_time)
+        return list(clock_time.raw)
+
+
+def handle_request(com, line):
+    """Run one request line on com and return the reply as a dict."""
+    try:
+        request = json.loads(line)
+        op, args = request["op"], request.get("args", [])
+        checks = OPERATIONS[op]
+    except (ValueError, KeyError, TypeError):
+        return {"res": -1, "error": "bad request"}
+    if not isinstance(args, list) or len(args) != len(checks) or not all(c(a) for c, a in zip(checks, args)):
+        return {"res": -1, "error": "bad arguments for " + op}
+    result = getattr(com, op)(*args)
+    if op == "get_button_message":
+        return {"res": result[0], "out": list(result[1:])}
+    if op == "get_time":
+        return {"res": 0, "out": result}
+    return {"res": result}
+
+
+class DgtPiComClient:
+    """Same calls as DirectDgtPiCom, sent to the clock service.
+
+    Each call is one short round trip on a local socket, in place of the
+    blocking dgtpicom.so call PicoChess made before. Any socket error returns
+    -1, which the callers already treat as a clock error, and the next call
+    reconnects.
+    """
+
+    def __init__(self, path=SOCKET_PATH, timeout=2.0):
+        self.path = path
+        self.timeout = timeout
+        self.lock = threading.Lock()
+        self.sock = None
+        self.reader = None
+
+    def _call(self, op, *args):
+        with self.lock:
+            try:
+                if self.sock is None:
+                    self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    self.sock.settimeout(self.timeout)
+                    self.sock.connect(self.path)
+                    self.reader = self.sock.makefile("rb")
+                self.sock.sendall(json.dumps({"op": op, "args": list(args)}).encode() + b"\n")
+                reply = json.loads(self.reader.readline(MAX_REQUEST) or b"null")
+                if not isinstance(reply, dict):
+                    raise OSError("clock service closed the connection")
+                return reply
+            except (OSError, ValueError):
+                self.close_locked()
+                return {"res": -1}
+
+    def close_locked(self):
+        for stream in (self.reader, self.sock):
+            if stream is not None:
+                stream.close()
+        self.sock = self.reader = None
+
+    def init(self):
+        return self._call("init")["res"]
+
+    def configure(self):
+        return self._call("configure")["res"]
+
+    def stop(self):
+        return self._call("stop")["res"]
+
+    def off(self, mode):
+        return self._call("off", mode)["res"]
+
+    def end_text(self):
+        return self._call("end_text")["res"]
+
+    def run(self, left_run, right_run):
+        return self._call("run", left_run, right_run)["res"]
+
+    def set_text(self, text, beep, left_icons, right_icons):
+        return self._call("set_text", text, beep, left_icons, right_icons)["res"]
+
+    def set_and_run(self, *args):
+        return self._call("set_and_run", *args)["res"]
+
+    def get_button_message(self):
+        reply = self._call("get_button_message")
+        button, button_time = reply.get("out", [0, 0])
+        return reply["res"], button, button_time
+
+    def get_time(self):
+        """Return the six clock bytes, or None if the service did not answer."""
+        return self._call("get_time").get("out")
+
+
+_shared_com = None
+_shared_lock = threading.Lock()
+
+
+def open_dgtpicom(library_path="etc/dgtpicom.so", socket_path=SOCKET_PATH):
+    """Return the process-wide clock access: the clock service when it is installed.
+
+    Without the service (a manual run as root, or an older install) PicoChess
+    loads dgtpicom.so itself, as it did before.
+    """
+    global _shared_com
+    with _shared_lock:
+        if _shared_com is None:
+            if os.path.exists(socket_path):
+                _shared_com = DgtPiComClient(socket_path)
+            else:
+                _shared_com = DirectDgtPiCom(library_path)
+        return _shared_com
+
+
+class _Handler(socketserver.StreamRequestHandler):
+    def handle(self):
+        while True:
+            line = self.rfile.readline(MAX_REQUEST + 1)
+            if not line:
+                return
+            if len(line) > MAX_REQUEST:
+                reply = {"res": -1, "error": "request too long"}
+            else:
+                with self.server.com_lock:
+                    reply = handle_request(self.server.com, line)
+            self.wfile.write(json.dumps(reply).encode() + b"\n")
+
+
+class ClockServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+
+    def __init__(self, com, listen_socket):
+        super().__init__(None, _Handler, bind_and_activate=False)
+        self.socket.close()  # the base class made its own; serve the one systemd passed
+        self.socket = listen_socket
+        self.com = com
+        self.com_lock = threading.Lock()
+
+
+def main(argv):
+    if len(argv) != 2:
+        print("usage: pi_clock_service.py /path/to/dgtpicom.so", file=sys.stderr)
+        return 2
+    # systemd socket activation passes the listening socket as fd 3
+    if os.environ.get("LISTEN_FDS") != "1" or os.environ.get("LISTEN_PID") != str(os.getpid()):
+        print("start this through picochess-dgtpi.socket", file=sys.stderr)
+        return 2
+    listen_socket = socket.socket(fileno=3)
+    ClockServer(DirectDgtPiCom(argv[1]), listen_socket).serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

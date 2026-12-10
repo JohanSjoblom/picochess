@@ -110,6 +110,15 @@ Preserve the existing physical DGT eboard takeback behavior.
 - This rule is separate from web/menu explicit takeback behavior and from scan
   side-to-move correction.
 
+## Eboard Type Changes
+
+- The web and DGT menus save the selected eboard type for the next PicoChess
+  start. Keep the active board type tied to the interface initialized at startup.
+- On Windows and macOS, prompt the user to stop and start PicoChess through
+  its control panel when the saved type differs from the active type.
+- Linux and Raspberry Pi still use the existing reboot path for eboard changes
+  until the service restart workflow from issue #573 is implemented.
+
 ## Async Architecture
 
 Picochess has been ported from a thread-based design to one shared `asyncio`

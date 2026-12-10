@@ -1829,6 +1829,56 @@ class TestServerChannelAuth(unittest.TestCase):
             self.assertFalse(_channel_action_requires_remote_auth(action), action)
 
 
+class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_board_change_uses_host_restart_policy(self):
+        selections = (("chessnut", EBoardType.CHESSNUT), ("none", EBoardType.NOEBOARD), ("dgt", EBoardType.DGT))
+        for system in ("Windows", "Darwin", "Linux"):
+            for selection, board in selections:
+                with self.subTest(system=system, selection=selection):
+                    menu = Mock()
+                    handler = Mock(shared={"dgtmenu": menu})
+                    arguments = {"action": "eboard", "type": selection}
+                    handler.get_argument.side_effect = arguments.get
+
+                    with (
+                        patch("server._require_auth_if_remote", return_value=True),
+                        patch("server.ModeInfo.get_eboard_type", return_value=EBoardType.DGT),
+                        patch("server.write_picochess_ini", return_value=True) as write_ini,
+                        patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+                        patch("platform.system", return_value=system),
+                    ):
+                        await ChannelHandler.post(handler)
+
+                    write_ini.assert_called_once_with("board-type", board.name.lower())
+                    menu.set_board_type.assert_called_once_with(board)
+                    result = handler.write.call_args.args[0]
+                    self.assertEqual(board.name.lower(), result["board_type"])
+                    if board != EBoardType.DGT and system == "Linux":
+                        fire.assert_awaited_once()
+                        self.assertIsInstance(fire.await_args.args[0], Event.REBOOT)
+                    else:
+                        fire.assert_not_awaited()
+                    if board != EBoardType.DGT and system in ("Windows", "Darwin"):
+                        self.assertIn("Stop, then Start", result["restart_message"])
+                    else:
+                        self.assertNotIn("restart_message", result)
+
+    async def test_failed_save_does_not_change_menu_or_request_restart(self):
+        menu = Mock()
+        handler = Mock(shared={"dgtmenu": menu})
+        handler.get_argument.side_effect = {"action": "eboard", "type": "none"}.get
+        with (
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server.write_picochess_ini", return_value=False),
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+        ):
+            await ChannelHandler.post(handler)
+        handler.set_status.assert_called_once_with(500)
+        self.assertNotIn("restart_message", handler.write.call_args.args[0])
+        menu.set_board_type.assert_not_called()
+        fire.assert_not_awaited()
+
+
 class TestServerTournamentTimeControl(unittest.IsolatedAsyncioTestCase):
     async def _post_tournament(self, tournament):
         handler = Mock()

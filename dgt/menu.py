@@ -27,7 +27,15 @@ from typing import Dict, List, Set
 from pgn import ModeInfo
 import chess  # type: ignore
 from timecontrol import TimeControl
-from utilities import Observable, DispatchDgt, get_internal_ip, get_tags, version, write_picochess_ini
+from utilities import (
+    Observable,
+    DispatchDgt,
+    eboard_change_requires_manual_restart,
+    get_internal_ip,
+    get_tags,
+    version,
+    write_picochess_ini,
+)
 from dgt.util import (
     TimeMode,
     TimeModeLoop,
@@ -3849,23 +3857,19 @@ class DgtMenu(object):
             text = self.enter_sys_eboard_type_menu()
 
         elif self.state == MenuState.SYS_EBOARD_TYPE:
-            eboard_type = self.menu_system_eboard_type.name.lower()
-            if "noeboard" in eboard_type:
-                if self.int_ip is None and not Rev2Info.get_web_only():
-                    self.enter_top_menu()
-                    return False
-                write_picochess_ini("board-type", eboard_type)
-                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okeboard"))
-                await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
-                if eboard_type != self.current_board_type:
-                    # only reboot if e-board type is different from the current e-board type
-                    await self._fire_event(Event.REBOOT(dev="menu"))
+            board = self.menu_system_eboard_type
+            if board == EBoard.NOEBOARD and self.int_ip is None and not Rev2Info.get_web_only():
+                self.enter_top_menu()
+                return False
+            changed = board != self.current_board_type
+            if not write_picochess_ini("board-type", board.name.lower()):
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("Y10_errormenu"))
+            elif changed and eboard_change_requires_manual_restart():
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B30_restartpico"))
             else:
-                write_picochess_ini("board-type", eboard_type)
                 text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okeboard"))
                 await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
-                if eboard_type != self.current_board_type:
-                    # only reboot if e-board type is different from the current e-board type
+                if changed:
                     await self._fire_event(Event.REBOOT(dev="menu"))
 
         elif self.state == MenuState.SYS_WIFI:

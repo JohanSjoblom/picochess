@@ -1278,9 +1278,6 @@
                 if ((m = /^beep&val=([^&]+)$/.exec(action))) {
                     setCurrentSetting('beep', decodeURIComponent(m[1]));
                 }
-                if ((m = /^eboard&type=([^&]+)$/.exec(action))) {
-                    setCurrentSetting('board_type', decodeURIComponent(m[1]));
-                }
             }
             function overlayTurnColor() {
                 var fen = (typeof currentPosition !== 'undefined') && currentPosition && currentPosition.fen;
@@ -3696,6 +3693,20 @@
                     .map(function(pair)    { return pair[1]; })[0];
                 renderSubTileGrid(listEl, _soItems, 0, _selectedAction, function(item) {
                     var action = item.value;
+                    if (cat === 'eboard') {
+                        post('action=' + action)
+                            .then(function(response) {
+                                if (!response || !response.ok) throw new Error('Eboard setting failed');
+                                return response.json();
+                            })
+                            .then(function(result) {
+                                setCurrentSetting('board_type', result.board_type);
+                                close();
+                                if (result.restart_message) alert(result.restart_message);
+                            })
+                            .catch(function() { alert(menuText('Could not save the eboard setting.')); });
+                        return;
+                    }
                     if (action === 'sys_shutdown' && !confirm(menuKey('system.shutdown_confirm'))) return;
                     if (action === 'sys_reboot'   && !confirm(menuKey('system.reboot_confirm'))) return;
                     setCurrentSettingFromAction(action);

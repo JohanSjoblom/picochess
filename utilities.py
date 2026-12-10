@@ -610,7 +610,12 @@ def get_location():
     return "?", None, None
 
 
-def write_picochess_ini(key: str, value):
+def eboard_change_requires_manual_restart() -> bool:
+    """Desktop launchers own the PicoChess process on Windows and macOS."""
+    return platform.system() in {"Windows", "Darwin"}
+
+
+def write_picochess_ini(key: str, value) -> bool:
     """Update picochess.ini config file with key/value."""
     try:
         config = ConfigObj(os.path.join(os.path.dirname(__file__), "picochess.ini"), default_encoding="utf8")
@@ -618,6 +623,8 @@ def write_picochess_ini(key: str, value):
         config.write()
     except (ConfigObjError, DuplicateError) as conf_exc:
         logging.exception(conf_exc)
+        return False
+    return True
 
 
 def set_window_control_backend_preference(backend: str) -> None:

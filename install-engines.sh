@@ -25,8 +25,12 @@ verify_sha256() {
 # Create the target only once the archive verifies and remove it if extraction fails,
 # so a failed install leaves no directory that makes the next run skip the package.
 extract_verified() {
-    verify_sha256 "$1" "$2" && mkdir -p "$3" && tar -xzf "$1" -C "$3" && return 0
-    rm -rf "$3"
+    verify_sha256 "$1" "$2" || return 1
+    extract_created=
+    [ -e "$3" ] || extract_created=1
+    mkdir -p "$3" && tar -xzf "$1" -C "$3" && return 0
+    # Remove only a partial extraction into a directory this call created.
+    [ -n "$extract_created" ] && rm -rf "$3"
     return 1
 }
 

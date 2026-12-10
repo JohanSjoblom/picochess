@@ -421,12 +421,28 @@ def _is_local_request(request) -> bool:
     return _get_remote_ip(request) in ("127.0.0.1", "::1")
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin_key(scheme: str, netloc: str) -> tuple:
+    """Scheme, hostname and effective port; raises ValueError for an invalid port."""
+    parts = urlsplit("//" + netloc)
+    return scheme, parts.hostname or "", parts.port or _DEFAULT_PORTS.get(scheme)
+
+
 def _is_cross_origin_request(request) -> bool:
     """True when a browser reports that the request was sent by a page of another origin."""
     origin = request.headers.get("Origin")
     if origin is None:
         return False  # non-browser clients (relay, MCP server, curl) send no Origin
-    return urlsplit(origin).netloc.lower() != request.host.lower()
+    # A reverse proxy must pass Host unchanged; X-Forwarded-Proto gives the scheme of a TLS-terminating
+    # proxy. A cross-origin page cannot set that header without a CORS preflight, which Tornado refuses.
+    scheme = request.headers.get("X-Forwarded-Proto", request.protocol).split(",")[0].strip().lower()
+    try:
+        parsed = urlsplit(origin)
+        return _origin_key(parsed.scheme.lower(), parsed.netloc) != _origin_key(scheme, request.host)
+    except ValueError:
+        return True
 
 
 def _is_private_request(request) -> bool:

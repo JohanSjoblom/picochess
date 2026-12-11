@@ -32,7 +32,6 @@ import logging
 import math
 import traceback
 from dataclasses import dataclass
-from functools import partial
 from typing import Any
 import asyncio
 from pathlib import Path
@@ -2174,6 +2173,11 @@ class MainLoop:
         # not moves, sliding moves, engine-move completion, or takebacks.
         if self.state.set_position_ack_target_fen:
             if self.state.set_position_ack_mame_start:
+                if not self.state.set_position_ack_ready:
+                    # Keep the original prompt deadline while pieces are being reset.
+                    if fen == self.state.set_position_ack_target_fen:
+                        self._clear_set_position_ack()
+                    return
                 action = "target" if fen == self.state.set_position_ack_target_fen else "wait"
                 new_game_code = None
             else:
@@ -3644,21 +3648,46 @@ class MainLoop:
         self.state.fen_timer.start()
         self.state.fen_timer_running = True
 
-    async def _check_mame_start_board(self, target_fen: str):
-        """Check the latest physical placement after an engine-driven MAME reset."""
-        self.state.fen_timer_running = False
-        board_connected = getattr(self.dgtboard, "is_connected", None)
-        if callable(board_connected) and not board_connected():
+    def _begin_mame_start_board_check(self):
+        """Guard a known placement mismatch as soon as the MAME game resets."""
+        if self.board_type not in (
+            dgt.util.EBoard.DGT, dgt.util.EBoard.CERTABO, dgt.util.EBoard.CHESSLINK,
+            dgt.util.EBoard.CHESSNUT, dgt.util.EBoard.ICHESSONE,
+        ):
             return
-        if self.state.get_board_fen() != target_fen:
-            return
+        self.state.stop_fen_timer()
+        self.state.error_fen = None
+        self.state.position_mode = False
+        self.reset_setpieces_window_switch()
+        target_fen = self.state.get_board_fen()
         physical_fen = self.state.dgtmenu.get_dgt_fen()
-        if not physical_fen or physical_fen == target_fen:
+        if not physical_fen or physical_fen == target_fen or not self._placement_board_connected():
+            return
+
+        self._begin_set_position_ack(target_fen, physical_fen)
+        self.state.set_position_ack_mame_start = True
+
+    def _placement_board_connected(self) -> bool:
+        is_connected = getattr(self.dgtboard, "is_connected", None)
+        return bool(is_connected and is_connected())
+
+    async def _check_mame_start_board(self):
+        """Prompt only if the physical board still needs correction."""
+        self.state.fen_timer_running = False
+        if not self.state.set_position_ack_mame_start:
+            return
+        target_fen = self.state.set_position_ack_target_fen
+        physical_fen = self.state.dgtmenu.get_dgt_fen()
+        if (
+            not self._placement_board_connected()
+            or self.state.get_board_fen() != target_fen
+            or not physical_fen
+            or physical_fen == target_fen
+        ):
+            self._clear_set_position_ack()
             return
 
         logger.info("MAME start position differs from the physical board")
-        self._begin_set_position_ack(target_fen, physical_fen)
-        self.state.set_position_ack_mame_start = True
         self.state.set_position_ack_ready = True
         self.state.error_fen = physical_fen
         self.state.position_mode = True
@@ -5635,7 +5664,6 @@ class MainLoop:
 
             ModeInfo.set_retro_features(self.engine.get_mame_capabilities().retro_info())
 
-            mame_board_target = None
             if self.online_mode():
                 await self.state.stop_clock()
                 await DisplayMsg.show(Message.ONLINE_LOGIN())
@@ -5717,6 +5745,8 @@ class MainLoop:
                     self.state.game = chess.Board()
                 self.state.game.turn = chess.WHITE
                 self.state.reset_variant_board()
+                if not engine_fallback and self.emulation_mode() and not self.state.position_checkpoint_restore_pending:
+                    self._begin_mame_start_board_check()
                 self.state.play_mode = PlayMode.USER_WHITE
                 if self.pgn_mode():
                     self.engine.option("game_sequence", "forward")
@@ -5732,17 +5762,6 @@ class MainLoop:
                 self.state.legal_fens_after_cmove = []
                 starting_fen = RK_STARTING_BOARD_FEN if self.state.variant == "racingkings" else chess.STARTING_BOARD_FEN
                 real_new_game = game_fen != starting_fen
-                if (
-                    not engine_fallback
-                    and self.emulation_mode()
-                    and self.board_type != dgt.util.EBoard.NOEBOARD
-                    and not self.state.position_checkpoint_restore_pending
-                ):
-                    mame_board_target = self.state.get_board_fen()
-                    self.state.stop_fen_timer()
-                    self.state.error_fen = None
-                    self.state.position_mode = False
-                    self.reset_setpieces_window_switch()
                 msg = self.state.new_game_msg(newgame=real_new_game)
                 await DisplayMsg.show(msg)
             else:
@@ -5916,10 +5935,8 @@ class MainLoop:
                 if self.need_engine_analyser():
                     await asyncio.sleep(0.2)
                 await self.analyse(allow_autoplay=False)
-            if mame_board_target is not None and not self.state.fen_timer_running and not self.state.position_mode:
-                # The board may still report the last game's position, with
-                # no changed scan to start the normal correction timer.
-                self.start_fen_timer(partial(self._check_mame_start_board, mame_board_target))
+            if self.state.set_position_ack_mame_start and not self.state.fen_timer_running:
+                self.start_fen_timer(self._check_mame_start_board)
             # end of NEW_ENGINE
 
         elif (

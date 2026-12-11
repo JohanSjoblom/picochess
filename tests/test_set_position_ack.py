@@ -1,7 +1,6 @@
 """Exercise Set Pos acknowledgement interleavings without starting hardware."""
 
 from types import SimpleNamespace
-from functools import partial
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -15,7 +14,8 @@ from dgt.api import Event, Message
 class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         names = {"_clear_set_position_ack", "_begin_set_position_ack",
-                 "_finish_set_position_ack", "process_fen", "process_main_events"}
+                 "_finish_set_position_ack", "_begin_mame_start_board_check", "_check_mame_start_board",
+                 "_placement_board_connected", "process_fen", "process_main_events"}
         self.show = AsyncMock()
         self.sleep = AsyncMock()
         show_patch = patch.object(mainloop.DisplayMsg, "show", self.show)
@@ -223,9 +223,16 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
         self.controller.dgtboard = SimpleNamespace(is_connected=lambda: True)
         self.controller.start_fen_timer = Mock()
         self.controller.user_move = AsyncMock(return_value=True)
-        await mainloop.MainLoop._check_mame_start_board(self.controller, self.board.board_fen())
+        self.controller._begin_mame_start_board_check()
+        self.show.assert_not_awaited()
 
         with patch.object(mainloop.Observable, "fire", new_callable=AsyncMock) as fire:
+            await self.controller.process_fen(intermediate, self.state)
+            self.controller.user_move.assert_not_awaited()
+            self.controller.start_fen_timer.assert_not_called()
+            self.show.assert_not_awaited()
+            await self.controller._check_mame_start_board()
+            self.assertIsInstance(self.show.await_args.args[0], Message.WRONG_FEN)
             await self.controller.process_fen(intermediate, self.state)
             self.controller.user_move.assert_not_awaited()
             self.assertEqual(intermediate, self.state.error_fen)
@@ -236,6 +243,32 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.state.set_position_ack_pending)
         await self.controller.process_fen(intermediate, self.state)
         self.controller.user_move.assert_awaited_once()
+
+    async def test_mame_start_restored_before_prompt_releases_input_silently(self):
+        self.board.reset()
+        self.state.dgtmenu = SimpleNamespace(get_dgt_fen=lambda: self.target)
+        self.controller.dgtboard = SimpleNamespace(is_connected=lambda: True)
+        self.controller._begin_mame_start_board_check()
+        self.assertTrue(self.state.set_position_ack_pending)
+        await self.controller.process_fen(self.board.board_fen(), self.state)
+        self.assertEqual("", self.state.set_position_ack_target_fen)
+        self.assertFalse(self.state.set_position_ack_mame_start)
+        self.show.assert_not_awaited()
+
+    async def test_move_only_boards_accept_first_move_after_mame_reset(self):
+        self.board.reset()
+        self.state.legal_fens = mainloop.compute_legal_fens(self.board)
+        self.state.legal_fens_after_cmove = []
+        self.state.dgtmenu = SimpleNamespace(get_dgt_fen=lambda: self.target)
+        self.controller._clear_set_position_ack()
+        for board_type in (EBoard.CITRINE, EBoard.OSA, EBoard.NOEBOARD):
+            with self.subTest(board=board_type):
+                self.controller.board_type = board_type
+                self.controller.user_move = AsyncMock(return_value=True)
+                self.controller._begin_mame_start_board_check()
+                await self.controller.process_fen(self.target, self.state)
+                self.controller.user_move.assert_awaited_once()
+                self.assertFalse(self.state.set_position_ack_mame_start)
 
     async def test_old_ack_sleep_does_not_clear_new_setup_for_same_target(self):
         async def during_sleep(delay):
@@ -265,14 +298,16 @@ class TestMameStartBoard(unittest.IsolatedAsyncioTestCase):
             with self.subTest(connected=connected, physical=physical_fen, game=game_fen):
                 controller = object.__new__(mainloop.MainLoop)
                 controller.loop = None
-                controller.dgtboard = SimpleNamespace(is_connected=Mock(return_value=connected))
+                controller.board_type = EBoard.DGT
+                controller.dgtboard = SimpleNamespace(is_connected=Mock(return_value=True))
                 menu = SimpleNamespace(get_dgt_fen=Mock(return_value=previous_game_fen))
                 state = SimpleNamespace(
                     position_mode=False, dgtmenu=menu, get_board_fen=Mock(return_value=start),
                     error_fen=None, stop_fen_timer=Mock(),
                 )
                 controller.state = state
-                check = partial(controller._check_mame_start_board, start)
+                controller._begin_mame_start_board_check()
+                check = controller._check_mame_start_board
                 with patch.object(mainloop, "AsyncRepeatingTimer") as timer, patch.object(
                     mainloop.DisplayMsg, "show", new_callable=AsyncMock
                 ) as show:
@@ -281,6 +316,7 @@ class TestMameStartBoard(unittest.IsolatedAsyncioTestCase):
                     timer.return_value.start.assert_called_once()
                     self.assertTrue(state.fen_timer_running)
                     menu.get_dgt_fen.return_value = physical_fen
+                    controller.dgtboard.is_connected.return_value = connected
                     state.get_board_fen.return_value = game_fen
                     await timer.call_args.args[1]()
 
@@ -293,4 +329,5 @@ class TestMameStartBoard(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(start, state.set_position_ack_target_fen)
                 else:
                     show.assert_not_awaited()
+                    self.assertFalse(state.set_position_ack_mame_start)
                     self.assertIsNone(state.error_fen)

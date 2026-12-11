@@ -116,8 +116,13 @@ Preserve the existing physical DGT eboard takeback behavior.
   start. Keep the active board type tied to the interface initialized at startup.
 - On Windows and macOS, prompt the user to stop and start PicoChess through
   its control panel when the saved type differs from the active type.
-- Linux and Raspberry Pi still use the existing reboot path for eboard changes
-  until the service restart workflow from issue #573 is implemented.
+- On Linux and Raspberry Pi, a changed eboard type fires `Event.RESTART`,
+  which runs the reboot cleanups and then restarts `picochess.service` instead
+  of rebooting (issue #573). Stopping the service also ends its `rfcomm`
+  child, so the next start pairs and connects the board from scratch.
+- The DGT Pi keeps the full reboot for eboard changes until a service restart
+  has been tested with its clock. System Restart, updates and engine updates
+  keep their own reboot or restart paths.
 
 ## Async Architecture
 

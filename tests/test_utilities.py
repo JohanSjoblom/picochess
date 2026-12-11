@@ -13,6 +13,7 @@ from utilities import (
     get_engine_mame_par,
     get_window_command,
     reboot,
+    restart_picochess,
     shutdown,
     update_pico_engines,
     update_pico_v4,
@@ -39,9 +40,18 @@ class TestUtilities(unittest.TestCase):
         update_pico_engines()
         update_pico_v4()
         update_picochess_now()
+        restart_picochess("web")
 
         run.assert_not_called()
         popen.assert_not_called()
+
+    @patch("utilities.subprocess.Popen")
+    @patch("utilities.platform.system", return_value="Linux")
+    def test_restart_picochess_queues_a_service_restart(self, _, popen):
+        restart_picochess("menu")
+
+        self.assertEqual(["sudo", "systemctl", "--no-block", "restart", "picochess"], popen.call_args.args[0])
+        self.assertTrue(popen.call_args.kwargs["start_new_session"])
 
     @patch("utilities.ConfigObj")
     def test_write_picochess_ini_uses_install_directory(self, config_obj):

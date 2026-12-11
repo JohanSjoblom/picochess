@@ -1918,7 +1918,7 @@ class ChannelHandler(ServerRequestHandler):
                     language = dgttranslate.language if dgttranslate else "en"
                     response["restart_message"] = get_menu_text(language, "system.eboard_restart")
                 else:
-                    await Observable.fire(Event.REBOOT(dev="web"))
+                    await Observable.fire(Event.RESTART(dev="web"))
             self.write(response)
         elif action == "wifi_hotspot":
             try:

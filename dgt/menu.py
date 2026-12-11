@@ -3870,7 +3870,7 @@ class DgtMenu(object):
                 text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okeboard"))
                 await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
                 if changed:
-                    await self._fire_event(Event.REBOOT(dev="menu"))
+                    await self._fire_event(Event.RESTART(dev="menu"))
 
         elif self.state == MenuState.SYS_WIFI:
             if self.menu_system_wifi == Wifi.CONNECT_HOTSPOT:

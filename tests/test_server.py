@@ -1859,7 +1859,7 @@ class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(board.name.lower(), result["board_type"])
                     if board != EBoardType.DGT and system == "Linux":
                         fire.assert_awaited_once()
-                        self.assertIsInstance(fire.await_args.args[0], Event.REBOOT)
+                        self.assertIsInstance(fire.await_args.args[0], Event.RESTART)
                     else:
                         fire.assert_not_awaited()
                     if board != EBoardType.DGT and system in ("Windows", "Darwin"):

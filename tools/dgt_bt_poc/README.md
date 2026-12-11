@@ -67,7 +67,9 @@ sudo sh vm_service_test.sh all
 - **U1–U3 (USB):** the BT board is stopped so it cannot take over. Then: connect,
   cable pulled and plugged back while PicoChess runs, and a service restart.
 
-The script ends with `summary: N failure(s)` and starts the BT board again.
+The script ends with `summary: N failure(s)`, exits nonzero if any check
+failed and starts the BT board again. It keeps the logs of each step in
+`/opt/picochess/logs/vm_service_test/<run>/<step>/`.
 
 To run the USB board by hand:
 

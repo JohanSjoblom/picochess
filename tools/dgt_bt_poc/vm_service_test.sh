@@ -9,6 +9,8 @@ VENV=${VENV:-/opt/dgt-bt-poc/venv}
 PICO=/opt/picochess
 INI=$PICO/picochess.ini
 LOG=$PICO/logs/picochess.log
+RUN_DIR=$PICO/logs/vm_service_test/$(date +%Y%m%d-%H%M%S)
+step=before
 START_FEN='raw fen \[rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR\]'
 failures=0
 
@@ -17,10 +19,17 @@ set_ini() {
     chown "$SUDO_USER:$SUDO_USER" "$INI"  # sed -i as root would leave it root-owned
 }
 
-# stop + empty logs + start is what `systemctl restart` does, with a clean log to grep.
-restart_pico() {
+# Keeps each step's logs in $RUN_DIR/<step>, so a later step cannot wipe the evidence.
+archive_logs() {  # mv|cp
+    mkdir -p "$RUN_DIR/$step"
+    for f in "$LOG" "$LOG".*; do [ -e "$f" ] && "$1" "$f" "$RUN_DIR/$step/"; done
+}
+
+# stop + archive logs + start is what `systemctl restart` does, with a fresh log to grep.
+restart_pico() {  # step name
     systemctl stop picochess
-    rm -f "$LOG" "$LOG".*  # PicoChess recreates it as its own user
+    archive_logs mv  # PicoChess recreates the log as its own user
+    step=$1
     systemctl start picochess
 }
 
@@ -81,25 +90,25 @@ set_ini log-level debug
 if [ "$MODE" != usb ]; then
 echo "=== A: board-type = dgt, service restart"
 set_ini board-type dgt
-restart_pico
+restart_pico A
 expect_board A
 
 echo "=== B: dgt -> noeboard, service restart"
 set_ini board-type noeboard
-restart_pico
+restart_pico B
 expect_no_board B
 
 echo "=== C: noeboard -> dgt, service restart"
 set_ini board-type dgt
-restart_pico
+restart_pico C
 expect_board C
 
 echo "=== D: restarts in quick succession, the last one in the middle of the BT handshake"
-restart_pico
+restart_pico D-early
 sleep 2
 systemctl restart picochess
 sleep 4
-restart_pico
+restart_pico D
 expect_board D
 fi
 
@@ -112,7 +121,7 @@ echo "    host side: $(ls /dev/ttyACM* 2>/dev/null) ($(udevadm info -q property 
 
 echo "=== U1: board-type = dgt, service restart, USB board present"
 set_ini board-type dgt
-restart_pico
+restart_pico U1
 expect_board U1 /dev/ttyACM
 
 echo "=== U2: cable pulled while PicoChess runs, then plugged back"
@@ -133,12 +142,13 @@ grep "board connected to\|board version" "$LOG" | tail -2 | sed 's/^/    /'
 check "U2: PicoChess reconnects and handshakes again after the cable is back" "$r"
 
 echo "=== U3: service restart with the USB board present"
-restart_pico
+restart_pico U3
 expect_board U3 /dev/ttyACM
 
 systemctl stop poc-usb-board
 systemctl start dgt-bt-board
 fi
 
-echo "=== summary: $failures failure(s)"
+archive_logs cp
+echo "=== summary: $failures failure(s); logs per step in $RUN_DIR"
 [ "$failures" -eq 0 ]

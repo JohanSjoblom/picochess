@@ -8,6 +8,7 @@ set -eu
 : "${SUDO_USER:?run with sudo as the test user}"
 DIR=$(cd "$(dirname "$0")" && pwd)
 VENV=${VENV:-/opt/dgt-bt-poc/venv}
+failures=0
 
 stop_all() { systemctl stop poc-harness poc-board poc-btvirt 2>/dev/null || true; }
 trap stop_all EXIT
@@ -43,6 +44,7 @@ round() {
     done
     harness_log | grep -E "BT found|BT pairing|pair|rfcomm|board connected|board version|raw fen|HARNESS|Traceback" | tail -15
     echo "=== round $1: $result"
+    [ "$result" = PASS ] || failures=$((failures + 1))
 }
 
 after_stop() {
@@ -62,3 +64,5 @@ after_stop
 round 3 "restart after a crash (SIGKILL)"
 echo "--- board emulator log (tail)"
 journalctl -o cat -u poc-board -n 15 --no-pager
+echo "=== summary: $failures of 3 round(s) failed"
+[ "$failures" -eq 0 ]

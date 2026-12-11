@@ -708,19 +708,21 @@ install_dgtpi_clock() {
         chmod +x install-dgtpi-clock.sh 2>/dev/null
         INSTALL_USER="$INSTALL_USER" ./install-dgtpi-clock.sh
     else
-        echo "Warning: install-dgtpi-clock.sh not found; skipping DGTPi clock install" >&2
+        echo "Error: install-dgtpi-clock.sh not found" >&2
+        return 1
     fi
 }
+# Stop before the old clock rights are removed below if the service is missing.
 if [ "$INSTALL_DGTPI" = true ]; then
     echo "DGTPi flag set - installing DGTPi clock support"
     configure_dgtpi_clock_timing
-    install_dgtpi_clock
+    install_dgtpi_clock || exit 1
 elif [ "$INSTALL_DGT3000" != true ] && { [ -f /etc/systemd/system/dgtpi.service ] || \
         ini_setting_is_true "$REPO_DIR/picochess.ini" dgtpi; }; then
     # An update runs without the dgtpi flag; PicoChess no longer has clock
     # rights itself, so an existing DGTPi needs the clock service too.
     echo "Existing DGTPi setup found - updating DGTPi clock support"
-    install_dgtpi_clock
+    install_dgtpi_clock || exit 1
 elif [ "$INSTALL_DGT3000" = true ]; then
     echo "Standalone DGT3000 flag set - removing legacy DGTPi GPIO support"
     remove_dgtpi_clock_support || exit 1

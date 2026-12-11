@@ -37,19 +37,25 @@ install -o root -g root -m 0755 "etc/$(uname -m)/dgtpicom" "$HELPER_DIR/dgtpicom
 install -o root -g root -m 0644 "etc/$(uname -m)/dgtpicom.so" "$HELPER_DIR/dgtpicom.so" || exit 1
 install -o root -g root -m 0644 dgt/pi_clock_service.py "$HELPER_DIR/dgtpi-clock-service.py" || exit 1
 
-cp etc/dgtpi.service /etc/systemd/system/
-cp etc/picochess-dgtpi.service /etc/systemd/system/
+# PicoChess loses its own clock rights during installation, so a clock
+# service that is not installed and listening must fail the installation.
+cp etc/dgtpi.service /etc/systemd/system/ || exit 1
+cp etc/picochess-dgtpi.service /etc/systemd/system/ || exit 1
 sed "s|^SocketGroup=.*|SocketGroup=$CLOCK_GROUP|" etc/picochess-dgtpi.socket \
-    > /etc/systemd/system/picochess-dgtpi.socket
+    > /etc/systemd/system/picochess-dgtpi.socket || exit 1
+# Standby is optional: update it only where the project's unit was installed.
+if grep -qF "$REPO_DIR/etc/dgtpicom" /etc/systemd/system/dgtpistandby.service 2>/dev/null; then
+    cp etc/dgtpistandby.service /etc/systemd/system/ || exit 1
+fi
 cp etc/unblock-bt.service /etc/systemd/system/
-systemctl daemon-reload
+systemctl daemon-reload || exit 1
 systemctl enable dgtpi.service
 systemctl enable unblock-bt.service
-systemctl enable picochess-dgtpi.socket
+systemctl enable picochess-dgtpi.socket || exit 1
 # Pick up a changed socket group and the new service code after an update;
 # the socket starts the service again on the next connection.
 systemctl stop picochess-dgtpi.service
-systemctl restart picochess-dgtpi.socket
+systemctl restart picochess-dgtpi.socket || exit 1
 
 echo "PicoChess reaches the clock through picochess-dgtpi.service; it needs no clock rights itself"
 

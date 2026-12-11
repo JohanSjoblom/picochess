@@ -236,15 +236,19 @@ class _Handler(socketserver.StreamRequestHandler):
             self.wfile.write(json.dumps(reply).encode() + b"\n")
 
 
-class ClockServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
-    daemon_threads = True
+# PicoChess imports this module on every platform; Python builds without
+# AF_UNIX (Windows) have no UnixStreamServer, and only the service needs it.
+if hasattr(socketserver, "UnixStreamServer"):
 
-    def __init__(self, com, listen_socket):
-        super().__init__(None, _Handler, bind_and_activate=False)
-        self.socket.close()  # the base class made its own; serve the one systemd passed
-        self.socket = listen_socket
-        self.com = com
-        self.com_lock = threading.Lock()
+    class ClockServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+        daemon_threads = True
+
+        def __init__(self, com, listen_socket):
+            super().__init__(None, _Handler, bind_and_activate=False)
+            self.socket.close()  # the base class made its own; serve the one systemd passed
+            self.socket = listen_socket
+            self.com = com
+            self.com_lock = threading.Lock()
 
 
 def main(argv):

@@ -166,7 +166,8 @@ class TestInstallBluepyHelper(unittest.TestCase):
 class TestInstallerDgtpiUpdate(unittest.TestCase):
     """An automatic update runs the installer without the dgtpi flag."""
 
-    def run_section(self, ini, dgt3000=False):
+    def run_section(self, ini, dgt3000=False, flag=False, clock_script=None, expect_rc=0):
+        clock_script = clock_script or '#!/bin/sh\necho "clock installed for $INSTALL_USER"\n'
         installer = (REPO_ROOT / "install-picochess.sh").read_text(encoding="utf-8")
         section = installer[
             installer.index("# Install DGTPi clock support, or remove legacy GPIO support"):
@@ -175,16 +176,16 @@ class TestInstallerDgtpiUpdate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             repo = Path(temp)
             (repo / "picochess.ini").write_text(ini, encoding="utf-8")
-            write_executable(repo / "install-dgtpi-clock.sh", '#!/bin/sh\necho "clock installed for $INSTALL_USER"\n')
+            write_executable(repo / "install-dgtpi-clock.sh", clock_script)
             script = (
                 f'. "{REPO_ROOT / "install-managed-files.sh"}"\n'
                 'configure_dgtpi_clock_timing() { echo "timing configured"; }\n'
                 'remove_dgtpi_clock_support() { echo "clock removed"; }\n'
-                f'REPO_DIR="{repo}"; INSTALL_USER=pi; INSTALL_DGTPI=false\n'
-                f'INSTALL_DGT3000={"true" if dgt3000 else "false"}\n' + section
+                f'REPO_DIR="{repo}"; INSTALL_USER=pi; INSTALL_DGTPI={"true" if flag else "false"}\n'
+                f'INSTALL_DGT3000={"true" if dgt3000 else "false"}\n' + section + 'echo "after clock section"\n'
             )
             result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False)
-        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(expect_rc, result.returncode, result.stdout + result.stderr)
         return result.stdout
 
     def test_existing_dgtpi_setting_installs_the_clock_service(self):
@@ -197,6 +198,55 @@ class TestInstallerDgtpiUpdate(unittest.TestCase):
         output = self.run_section("dgtpi = True\n", dgt3000=True)
         self.assertNotIn("clock installed", output)
         self.assertIn("clock removed", output)
+
+    def test_a_failed_clock_install_stops_before_the_old_rights_are_removed(self):
+        for flag in (False, True):
+            output = self.run_section("dgtpi = True\n", flag=flag, clock_script="#!/bin/sh\nexit 1\n", expect_rc=1)
+            self.assertNotIn("after clock section", output)
+
+
+class TestInstallDgtpiClock(unittest.TestCase):
+    setUp = TestPrivilegedHelperSudoers.setUp
+    run_enable = TestPrivilegedHelperSudoers.run_enable
+
+    def run_install(self, failing_systemctl_verb="none", standby_unit=None):
+        units = self.root / "units"
+        units.mkdir()
+        (self.opt / "picochess.ini").write_text("dgtpi = True\n", encoding="utf-8")
+        (self.opt / "dgt").mkdir()
+        (self.opt / "dgt" / "pi_clock_service.py").write_text("", encoding="utf-8")
+        (self.opt / "etc" / "aarch64").mkdir(parents=True)
+        for name in ("dgtpicom", "dgtpicom.so"):
+            (self.opt / "etc" / "aarch64" / name).write_text("", encoding="utf-8")
+        for name in ("dgtpi.service", "dgtpistandby.service", "picochess-dgtpi.service",
+                     "picochess-dgtpi.socket", "unblock-bt.service"):
+            unit = (REPO_ROOT / "etc" / name).read_text(encoding="utf-8")
+            (self.opt / "etc" / name).write_text(unit, encoding="utf-8")
+        if standby_unit is not None:
+            (units / "dgtpistandby.service").write_text(standby_unit, encoding="utf-8")
+        write_executable(self.bin / "uname", "#!/bin/sh\necho aarch64\n")
+        systemctl = f'#!/bin/sh\n[ "$1" = "{failing_systemctl_verb}" ] && exit 1\nexit 0\n'
+        write_executable(self.bin / "systemctl", systemctl)
+        result = self.run_enable("install-dgtpi-clock.sh", (("/etc/systemd/system", str(units)),))
+        return result, units
+
+    def test_a_socket_that_does_not_start_fails_the_install(self):
+        result, _ = self.run_install(failing_systemctl_verb="restart")
+        self.assertNotEqual(0, result.returncode)
+        self.assertNotIn("installation complete", result.stdout)
+
+    def test_standby_stays_optional(self):
+        result, units = self.run_install()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertFalse((units / "dgtpistandby.service").exists())
+
+    def test_an_installed_project_standby_unit_runs_the_root_owned_copy(self):
+        old = 'ExecStart=/bin/sh -c "/opt/picochess/etc/dgtpicom; /bin/systemctl --fail --no-block default"\n'
+        result, units = self.run_install(standby_unit=old.replace("/opt/picochess", str(self.opt)))
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        unit = (units / "dgtpistandby.service").read_text(encoding="utf-8")
+        self.assertIn('ExecStart=/bin/sh -c "/usr/local/libexec/picochess/dgtpicom;', unit)
+        self.assertNotIn("/opt/picochess", unit)
 
 
 if __name__ == "__main__":

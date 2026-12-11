@@ -167,5 +167,20 @@ class TestServiceStart(unittest.TestCase):
             self.assertNotIn("CAP_SYS_RAWIO", (REPO_ROOT / path).read_text(encoding="utf-8"), path)
 
 
+class TestImportWithoutUnixSockets(unittest.TestCase):
+    def test_picochess_startup_imports_work_on_python_without_af_unix(self):
+        # Windows Python has no AF_UNIX, so socketserver has no UnixStreamServer.
+        code = (
+            "import socket; del socket.AF_UNIX\n"
+            "import utilities, dgt.pi\n"
+            "from dgt import pi_clock_service\n"
+            "assert not hasattr(pi_clock_service, 'ClockServer')\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code], cwd=REPO_ROOT, capture_output=True, text=True, check=False
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

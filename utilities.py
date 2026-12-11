@@ -649,15 +649,29 @@ def is_wayland_session() -> bool:
 # engines/mame_emulation is "mess".
 _MAME_APP_ID = "mess"
 
+
+def _after_mame_focus(focus_cmd: str, keys_cmd: str) -> str:
+    """Send keys_cmd only once focus_cmd has brought MAME to the front.
+
+    If focusing fails, the keys would go to whatever window has focus (the
+    kiosk gets Alt+Enter), so the shell stops with a nonzero exit and a
+    message on stderr for the caller to log.
+    """
+    return (
+        f"{{ {focus_cmd}; }} || {{ echo 'could not focus the MAME window' >&2; exit 1; }}; "
+        f"sleep 0.3; {keys_cmd}"
+    )
+
+
 # Alt+Enter is MAME's own fullscreen toggle (F11 only shows its FPS readout).
 # MAME polls the keyboard once per frame and misses an instantaneous chord, so
 # each key is held for a moment.
 _WINDOW_COMMANDS = {
     "switch_window": "xdotool keydown alt key Tab; sleep 0.2; xdotool keyup alt",
-    "switch_window_toggle_fullscreen": (
-        f"xdotool search --class {_MAME_APP_ID} windowactivate; sleep 0.3; "
+    "switch_window_toggle_fullscreen": _after_mame_focus(
+        f"xdotool search --class {_MAME_APP_ID} windowactivate",
         "xdotool keydown alt; sleep 0.1; xdotool keydown Return; sleep 0.15; "
-        "xdotool keyup Return; sleep 0.1; xdotool keyup alt"
+        "xdotool keyup Return; sleep 0.1; xdotool keyup alt",
     ),
 }
 
@@ -694,7 +708,7 @@ def _get_wayland_ydotool_commands() -> dict[str, str]:
         focus_mame = ydotool_alt_tab
     return {
         "switch_window": ydotool_alt_tab,
-        "switch_window_toggle_fullscreen": f"{focus_mame}; sleep 0.3; {ydotool_alt_enter}",
+        "switch_window_toggle_fullscreen": _after_mame_focus(focus_mame, ydotool_alt_enter),
     }
 
 

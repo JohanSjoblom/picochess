@@ -40,13 +40,18 @@ Preserve the current X11 and Wayland split for retro/MAME artwork handling.
 
 - Keep X11 backward compatible. `xdotool` remains the X11 window-control path.
   Wayland work must not break the old X11 behavior.
-- Preserve the old X11 fullscreen fallback for MAME artwork: when
-  `rwindow=false`, X11 may still use the existing `xdotool` fullscreen toggle
-  after startup. Wayland should use MAME startup `-window`/`-nowindow` instead
-  of that fallback.
-- On Wayland, MAME startup window mode is controlled by `rwindow` passed as
-  `-window` or `-nowindow`. This startup behavior must not depend on
-  `ydotool`.
+- MAME startup window mode is controlled by `rwindow` passed as `-window` or
+  `-nowindow`, on X11 and Wayland alike: `-nowindow` starts MAME fullscreen
+  (confirmed on X11). Do not add a key-based fullscreen toggle after
+  startup; the old X11 Alt+F11 fallback only toggled MAME's FPS readout and
+  was removed. This startup behavior must not depend on `ydotool` or
+  `xdotool`.
+- The runtime Retro Window toggle focuses the MAME window by name
+  (`xdotool search --class mess` on X11, `wlrctl toplevel focus app_id:mess`
+  on Wayland, Alt+Tab only when `wlrctl` is missing) and then sends
+  Alt+Enter, MAME's fullscreen toggle. If focusing fails, the command must
+  stop with a nonzero exit before any key event, so the kiosk never gets
+  Alt+Enter.
 - `rdisplay = true` is the guard for artwork-related window switching.
   `rwindow` only controls whether MAME starts windowed or fullscreen.
 - Runtime artwork window control uses `window-control-backend` with values

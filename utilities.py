@@ -569,6 +569,25 @@ def reboot(dgtpi: bool, dev: str):
         os.system("sudo reboot")
 
 
+def restart_picochess(dev: str):
+    """Restart picochess.service without rebooting the system."""
+    logging.debug("PicoChess restart requested by (%s)", dev)
+    if platform.system() != "Linux":
+        logging.warning("PicoChess service restart is supported only on Linux")
+        return
+    try:
+        # --no-block: systemd stops this process as part of the restart.
+        subprocess.Popen(
+            ["sudo", "systemctl", "--no-block", "restart", "picochess"],
+            start_new_session=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError as exc:
+        logging.error("Failed to restart PicoChess: %s", exc)
+
+
 def _get_internal_ip() -> Optional[str]:
     try:
         iproute = subprocess.run(["ip", "-j", "route", "get", "8.8.8.8"], capture_output=True, timeout=5)

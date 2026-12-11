@@ -180,9 +180,9 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
 
                     write_ini.assert_called_once_with("board-type", board.name.lower())
                     self.assertEqual(EBoard.DGT, menu.current_board_type)
-                    reboot_requested = any(repr(call.args[0]) == EventApi.REBOOT for call in events.await_args_list)
-                    reboot_expected = board != EBoard.DGT and system == "Linux"
-                    self.assertEqual(reboot_expected, reboot_requested)
+                    fired = [repr(call.args[0]) for call in events.await_args_list]
+                    self.assertNotIn(EventApi.REBOOT, fired)
+                    self.assertEqual(board != EBoard.DGT and system == "Linux", EventApi.RESTART in fired)
                     text = messages.await_args.args[0]
                     if board != EBoard.DGT and system in ("Windows", "Darwin"):
                         self.assertEqual("Please stop and start PicoChess", text.web_text)

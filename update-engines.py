@@ -214,13 +214,13 @@ def validate_mame(path):
     if result.returncode:
         raise RuntimeError(
             "The downloaded MAME executable cannot run on this system. "
-            "The v4.4.0 builds need Trixie-compatible libraries; x86_64 also needs "
-            "libqt6gui6 and libqt6widgets6.\n" + result.stdout + result.stderr
+            "Current builds and historical x86_64 MAME need glibc 2.38 and GLIBCXX_3.4.32. "
+            "Current x86_64 builds also need libqt6gui6 and libqt6widgets6.\n" + result.stdout + result.stderr
         )
     print(result.stdout.splitlines()[0], flush=True)
 
 
-def update(repo, arch, variant, backup):
+def update(repo, arch, variant, backup, *, confirmed=False):
     engines = repo / "engines"
     with tempfile.TemporaryDirectory(prefix="staging-", dir=backup) as directory:
         staged_repo = Path(directory)
@@ -232,8 +232,11 @@ def update(repo, arch, variant, backup):
                 link = staged / name
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.symlink_to(engines / name, target_is_directory=True)
+        command = ["sh", str(repo / "install-engines.sh"), variant]
+        if confirmed:
+            command.append("--confirmed-limited")
         subprocess.run(
-            ["sh", str(repo / "install-engines.sh"), variant],
+            command,
             env={**os.environ, "REPO_DIR": str(staged_repo)}, check=True,
         )
         resources = [arch]
@@ -316,6 +319,20 @@ def main():
         ["systemctl", "is-active", "--quiet", "picochess"], capture_output=True, check=False,
     ).returncode == 0:
         parser.error("PicoChess is running. Stop it with sudo systemctl stop picochess")
+    # Resolve the package before creating a backup. Staging and swapping must
+    # use the same size, including when the user chooses small at the prompt.
+    confirmed = False
+    if arch == "x86_64" and args.variant == "large":
+        selection = subprocess.run(
+            ["sh", str(repo / "install-engines.sh"), "--select-only", "large"],
+            env={**os.environ, "REPO_DIR": str(repo)}, stdout=subprocess.PIPE, text=True,
+        )
+        if selection.returncode:
+            return 1
+        args.variant = selection.stdout.strip()
+        if args.variant not in ("small", "large"):
+            parser.error("Unexpected package selection from install-engines.sh")
+        confirmed = args.variant == "large"
     backup_root = repo / "engines" / ".update-backups"
     backup_root.mkdir(parents=True, exist_ok=True)
     with (backup_root / ".lock").open("w") as lock:
@@ -329,7 +346,7 @@ def main():
             if args.restore:
                 restore(repo, arch, args.restore.resolve(), backup)
             else:
-                update(repo, arch, args.variant, backup)
+                update(repo, arch, args.variant, backup, confirmed=confirmed)
         except (OSError, RuntimeError, ValueError, configparser.Error, subprocess.SubprocessError) as error:
             print(f"Update failed: {error}\nCheck the live resources and {backup} "
                   "before restarting PicoChess.", file=sys.stderr)

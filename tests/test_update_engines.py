@@ -38,20 +38,24 @@ class TestUpdateEngines(unittest.TestCase):
         self.fake_bin = self.root / "bin"
         self.fake_bin.mkdir()
         for name, body in {
+            "getconf": 'echo "glibc ${TEST_GLIBC:-2.41}"\n',
+            "ldconfig": 'echo "libstdc++.so.6 (libc6,x86-64) => $HOME/libstdc++.so.6"\n',
             "uname": 'printf "%s\\n" "$TEST_ARCH"\n',
             "curl": 'name=${4##*/}\nprintf "%s\\n" "$name" >> "$DOWNLOAD_LOG"\n'
                     '[ "$name" != "$FAIL_DOWNLOAD" ] || exit 22\n'
+                    'echo "${4##*/download/}" > "$3.asset"\n'
                     'cp "$FIXTURE_ASSETS/$name" "$3"\n',
             # Fixture archives differ from the real release assets, so report the hash
             # install-engines.sh pins for the asset; the checksum test is in test_installer_packages.
-            "sha256sum": 'name=${1##*/}\n'
+            "sha256sum": 'name=$(cat "$1.asset")\n'
                          'printf "%s  %s\\n" "$(grep " $name$" "$PINNED_HASHES" | cut -d" " -f1)" "$1"\n',
         }.items():
             target = self.fake_bin / name
             target.write_text("#!/bin/sh\n" + body)
             target.chmod(0o755)
+        (self.root / "libstdc++.so.6").write_text("GLIBCXX_3.4.32")
         shutil.copy2(REPO / "install-engines.sh", self.repo)
-        pinned = re.findall(r'releases/download/v[\d.]+/([^"/]+)"\n\s*[A-Z0-9_]+_SHA256="([0-9a-f]{64})"',
+        pinned = re.findall(r'releases/download/(v[\d.]+/[^"/]+)"\n\s*[A-Z0-9_]+_SHA256="([0-9a-f]{64})"',
                             (REPO / "install-engines.sh").read_text(encoding="utf-8"))
         (self.root / "pinned-hashes").write_text("".join(f"{digest} {name}\n" for name, digest in pinned))
         self.env = {
@@ -265,6 +269,40 @@ class TestUpdateEngines(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "missing libc"):
             self.update()
         self.assertEqual(before, self.snapshot())
+
+    def test_bookworm_update_resolves_variant_before_staging(self):
+        self.prepare()
+        self.env.update(TEST_GLIBC="2.36", FAIL_MAME="yes", REPO_DIR=str(self.repo))
+        self.archive("engines-x86_64-small.tar.gz", {
+            "engines.ini": entry("a-stockf", "New Stockfish"), "a-stockf": "new engine",
+        })
+        before = self.snapshot()
+        for answer in (None, "3", "2", "1"):
+            with self.subTest(answer=answer):
+                stdin = subprocess.DEVNULL
+                if answer:
+                    master, stdin = os.openpty()
+                    self.addCleanup(os.close, master)
+                    self.addCleanup(os.close, stdin)
+                    os.write(master, (answer + "\n").encode())
+                result = subprocess.run(
+                    [sys.executable, "-c", "import runpy, os, platform, shutil; "
+                     "os.geteuid = lambda: 1000; platform.machine = lambda: 'x86_64'; "
+                     "shutil.which = lambda name: None; "
+                     "runpy.run_path('update-engines.py', run_name='__main__')", "large"],
+                    cwd=REPO, env=self.env, stdin=stdin, capture_output=True, text=True, timeout=10,
+                )
+                self.assertEqual(0 if answer == "1" else 1, result.returncode, result.stderr)
+                self.assertEqual(int(bool(answer)), result.stderr.count("Selection [1]"))
+                if answer in (None, "3"):
+                    self.assertFalse((self.root / "downloads").exists())
+                    self.assertEqual([self.backup], list(self.backup.parent.iterdir()))
+                elif answer == "2":
+                    self.assertIn("missing libc", result.stderr)
+                else:
+                    self.assertEqual("new engine", (self.engines / "x86_64/a-stockf").read_text())
+                if answer != "1":
+                    self.assertEqual(before, self.snapshot())
 
     def test_replacement_failure_rolls_back_already_replaced_directories(self):
         self.prepare()

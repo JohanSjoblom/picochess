@@ -1,5 +1,7 @@
 import asyncio
 import os
+import subprocess
+import tempfile
 import threading
 import time
 import unittest
@@ -84,6 +86,119 @@ class TestUtilities(unittest.TestCase):
             "sleep 0.2; YDOTOOL_SOCKET=/home/pi/.ydotool_socket ydotool key 56:0",
             get_window_command("switch_window"),
         )
+
+    @patch("utilities.is_wayland_session", return_value=False)
+    def test_retro_window_toggle_x11_focuses_mame_by_class(self, _):
+        self.assertEqual(
+            "{ xdotool search --class mess windowactivate; } || "
+            "{ echo 'could not focus the MAME window' >&2; exit 1; }; sleep 0.3; "
+            "xdotool keydown alt; sleep 0.1; xdotool keydown Return; sleep 0.15; "
+            "xdotool keyup Return; sleep 0.1; xdotool keyup alt",
+            get_window_command("switch_window_toggle_fullscreen"),
+        )
+
+    _YDOTOOL_ALT_ENTER = (
+        "ydotool key 56:1; sleep 0.1; ydotool key 28:1; sleep 0.15; ydotool key 28:0; sleep 0.1; ydotool key 56:0"
+    )
+
+    @patch("utilities.shutil.which", return_value="/usr/bin/wlrctl")
+    @patch("utilities._choose_wayland_backend", return_value="ydotool")
+    @patch("utilities.is_wayland_session", return_value=True)
+    @patch.dict("utilities.os.environ", {"YDOTOOL_SOCKET": ""}, clear=False)
+    def test_retro_window_toggle_wayland_focuses_mame_by_name(self, _, __, ___):
+        self.assertEqual(
+            "{ wlrctl toplevel focus app_id:mess; } || "
+            "{ echo 'could not focus the MAME window' >&2; exit 1; }; sleep 0.3; " + self._YDOTOOL_ALT_ENTER,
+            get_window_command("switch_window_toggle_fullscreen"),
+        )
+
+    @patch("utilities.shutil.which", return_value=None)
+    @patch("utilities._choose_wayland_backend", return_value="ydotool")
+    @patch("utilities.is_wayland_session", return_value=True)
+    @patch.dict("utilities.os.environ", {"YDOTOOL_SOCKET": ""}, clear=False)
+    def test_retro_window_toggle_wayland_without_wlrctl(self, _, __, ___):
+        self.assertEqual(
+            "{ ydotool key 56:1 15:1 15:0; alt_tab_status=$?; "
+            'sleep 0.2; ydotool key 56:0 && [ "$alt_tab_status" -eq 0 ]; } || '
+            "{ echo 'could not focus the MAME window' >&2; exit 1; }; sleep 0.3; " + self._YDOTOOL_ALT_ENTER,
+            get_window_command("switch_window_toggle_fullscreen"),
+        )
+
+    @staticmethod
+    def _run_with_failing_focus(cmd: str, focus_tool: str, key_tool: str) -> tuple[int, str, str]:
+        """Run cmd with stub tools in PATH: focusing MAME fails, key events are logged.
+
+        focus_tool is the stub that fails; for xdotool, which both focuses
+        ("search ... windowactivate") and sends keys, only "search" fails.
+        Returns the exit code, stderr and the logged key events.
+        """
+        with tempfile.TemporaryDirectory() as bindir:
+            log = os.path.join(bindir, "keys.log")
+            log_keys = f'echo "$*" >> {log}\n'
+            stubs = {"sleep": "#!/bin/sh\n"}
+            if focus_tool == key_tool:
+                stubs[key_tool] = '#!/bin/sh\n[ "$1" = search ] && exit 1\n' + log_keys
+            else:
+                stubs[focus_tool] = "#!/bin/sh\nexit 1\n"
+                stubs[key_tool] = "#!/bin/sh\n" + log_keys
+            for name, body in stubs.items():
+                path = os.path.join(bindir, name)
+                with open(path, "w") as f:
+                    f.write(body)
+                os.chmod(path, 0o755)
+            env = dict(os.environ, PATH=bindir + os.pathsep + os.environ.get("PATH", ""))
+            result = subprocess.run(["sh", "-c", cmd], env=env, capture_output=True, text=True, timeout=10)
+            keys = ""
+            if os.path.exists(log):
+                with open(log) as f:
+                    keys = f.read()
+        return result.returncode, result.stderr, keys
+
+    @patch("utilities.is_wayland_session", return_value=False)
+    def test_retro_window_toggle_x11_stops_when_focus_fails(self, _):
+        cmd = get_window_command("switch_window_toggle_fullscreen")
+        returncode, stderr, keys = self._run_with_failing_focus(cmd, "xdotool", "xdotool")
+        self.assertNotEqual(0, returncode)
+        self.assertIn("could not focus the MAME window", stderr)
+        self.assertEqual("", keys)
+
+    @patch("utilities.shutil.which", return_value="/usr/bin/wlrctl")
+    @patch("utilities._choose_wayland_backend", return_value="ydotool")
+    @patch("utilities.is_wayland_session", return_value=True)
+    @patch.dict("utilities.os.environ", {"YDOTOOL_SOCKET": ""}, clear=False)
+    def test_retro_window_toggle_wayland_stops_when_focus_fails(self, _, __, ___):
+        cmd = get_window_command("switch_window_toggle_fullscreen")
+        returncode, stderr, keys = self._run_with_failing_focus(cmd, "wlrctl", "ydotool")
+        self.assertNotEqual(0, returncode)
+        self.assertIn("could not focus the MAME window", stderr)
+        self.assertEqual("", keys)
+
+    @patch("utilities.shutil.which", return_value=None)
+    @patch("utilities._choose_wayland_backend", return_value="ydotool")
+    @patch("utilities.is_wayland_session", return_value=True)
+    @patch.dict("utilities.os.environ", {"YDOTOOL_SOCKET": ""}, clear=False)
+    def test_retro_window_toggle_wayland_stops_when_alt_tab_fails(self, _, __, ___):
+        """Without wlrctl: a failed Alt+Tab still releases Alt, but sends no Enter."""
+        cmd = get_window_command("switch_window_toggle_fullscreen")
+        with tempfile.TemporaryDirectory() as bindir:
+            log = os.path.join(bindir, "keys.log")
+            stubs = {
+                "sleep": "#!/bin/sh\n",
+                # Log every call; the Alt+Tab press fails, the Alt release succeeds.
+                "ydotool": f'#!/bin/sh\necho "$*" >> {log}\n[ "$*" = "key 56:1 15:1 15:0" ] && exit 1\nexit 0\n',
+            }
+            for name, body in stubs.items():
+                path = os.path.join(bindir, name)
+                with open(path, "w") as f:
+                    f.write(body)
+                os.chmod(path, 0o755)
+            env = dict(os.environ, PATH=bindir + os.pathsep + os.environ.get("PATH", ""))
+            result = subprocess.run(["sh", "-c", cmd], env=env, capture_output=True, text=True, timeout=10)
+            with open(log) as f:
+                calls = f.read().splitlines()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("could not focus the MAME window", result.stderr)
+        self.assertEqual(["key 56:1 15:1 15:0", "key 56:0"], calls)
 
     @patch("utilities._choose_wayland_backend", return_value=None)
     @patch("utilities.is_wayland_session", return_value=True)

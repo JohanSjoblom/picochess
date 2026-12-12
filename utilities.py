@@ -645,18 +645,38 @@ def is_wayland_session() -> bool:
     return os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
 
 
+# Window class (X11) and app_id (Wayland) of the MAME window: the binary in
+# engines/mame_emulation is "mess".
+_MAME_APP_ID = "mess"
+
+
+def _after_mame_focus(focus_cmd: str, keys_cmd: str) -> str:
+    """Send keys_cmd only once focus_cmd has brought MAME to the front.
+
+    If focusing fails, the keys would go to whatever window has focus (the
+    kiosk gets Alt+Enter), so the shell stops with a nonzero exit and a
+    message on stderr for the caller to log.
+    """
+    return (
+        f"{{ {focus_cmd}; }} || {{ echo 'could not focus the MAME window' >&2; exit 1; }}; "
+        f"sleep 0.3; {keys_cmd}"
+    )
+
+
+# Alt+Enter is MAME's own fullscreen toggle (F11 only shows its FPS readout).
+# MAME polls the keyboard once per frame and misses an instantaneous chord, so
+# each key is held for a moment.
 _WINDOW_COMMANDS = {
-    "toggle_fullscreen": "xdotool keydown alt key F11; sleep 0.2; xdotool keyup alt",
     "switch_window": "xdotool keydown alt key Tab; sleep 0.2; xdotool keyup alt",
-    "switch_window_toggle_fullscreen": (
-        "xdotool keydown alt key Tab; sleep 0.2; xdotool keyup alt; "
-        "sleep 0.2; xdotool keydown alt key F11; sleep 0.2; xdotool keyup alt"
+    "switch_window_toggle_fullscreen": _after_mame_focus(
+        f"xdotool search --class {_MAME_APP_ID} windowactivate",
+        "xdotool keydown alt; sleep 0.1; xdotool keydown Return; sleep 0.15; "
+        "xdotool keyup Return; sleep 0.1; xdotool keyup alt",
     ),
 }
 
 
 _WAYLAND_SWAY_COMMANDS = {
-    "toggle_fullscreen": "swaymsg --quiet fullscreen toggle",
     "switch_window": "swaymsg --quiet focus next",
     "switch_window_toggle_fullscreen": ("swaymsg --quiet focus next; sleep 0.2; swaymsg --quiet fullscreen toggle"),
 }
@@ -675,11 +695,26 @@ def _get_wayland_ydotool_commands() -> dict[str, str]:
     # Keep Alt pressed briefly after releasing Tab.  labwc may miss an
     # instantaneous chord, while this mirrors the proven X11 timing above.
     ydotool_alt_tab = f"{ydotool_prefix} key 56:1 15:1 15:0; " f"sleep 0.2; {ydotool_prefix} key 56:0"
-    ydotool_alt_f11 = f"{ydotool_prefix} key 56:1 87:1 87:0 56:0"
+    # Alt+Enter with each key held, see _WINDOW_COMMANDS.
+    ydotool_alt_enter = (
+        f"{ydotool_prefix} key 56:1; sleep 0.1; {ydotool_prefix} key 28:1; sleep 0.15; "
+        f"{ydotool_prefix} key 28:0; sleep 0.1; {ydotool_prefix} key 56:0"
+    )
+    if shutil.which("wlrctl"):
+        # Bring the MAME window to the front by name: Alt+Tab would send it
+        # behind the kiosk when it is already in front.
+        focus_mame = f"wlrctl toplevel focus app_id:{_MAME_APP_ID}"
+    else:
+        # Same Alt+Tab, but a failed press must not be hidden by the Alt
+        # release that follows it: Alt is still released, and the step fails
+        # if either call failed.
+        focus_mame = (
+            f"{ydotool_prefix} key 56:1 15:1 15:0; alt_tab_status=$?; "
+            f'sleep 0.2; {ydotool_prefix} key 56:0 && [ "$alt_tab_status" -eq 0 ]'
+        )
     return {
-        "toggle_fullscreen": ydotool_alt_f11,
         "switch_window": ydotool_alt_tab,
-        "switch_window_toggle_fullscreen": f"{ydotool_alt_tab}; sleep 0.2; {ydotool_alt_f11}",
+        "switch_window_toggle_fullscreen": _after_mame_focus(focus_mame, ydotool_alt_enter),
     }
 
 

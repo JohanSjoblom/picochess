@@ -436,7 +436,8 @@ rdisplay = False
 #rwindow = False
 rwindow = True
 ## Runtime window-control backend for switching or toggling windows after startup. Use auto, xdotool, ydotool, swaymsg or none.
-## On Wayland, rdisplay and rwindow are reliable at startup; runtime menu changes may only take effect after restarting PicoChess.
+## On Wayland, the runtime fullscreen/window toggle needs wlrctl (installed by install-picochess.sh) to bring MAME to the front;
+## without it the toggle only works while the kiosk is in front, otherwise restart the retro engine to apply the change.
 window-control-backend = auto
 
 ## Retro-Speed setting for MAME engines: rspeed defines the speed-up factor. Valid options are numbers of type float 0 to 10.0

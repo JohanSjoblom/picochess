@@ -61,6 +61,7 @@ from analysis_depth import depth_gated_analysis_info, selected_engine_analysis_d
 from web_analysis import WebAnalysisSnapshot, web_analysis_payload
 from alternative_mover import AlternativeMover
 from picostate import PicochessState
+from artwork_overlay import ArtworkOverlay
 from board_position import (
     board_fen_after_move,
     boards_match_position_and_history,
@@ -379,6 +380,7 @@ class MainLoop:
         )
         self.shared = shared
         self.shared.setdefault("system_info", {})["game_started"] = self.state.game_started
+        self.artwork_overlay = ArtworkOverlay()
         self.non_main_tasks = non_main_tasks
         self.event_tasks: set[asyncio.Task] = set()
         self.engine_match_client: EngineMatchClient | None = None
@@ -1584,7 +1586,9 @@ class MainLoop:
         return get_engine_mame_par(
             self.state.dgtmenu.get_engine_rspeed(),
             self.state.dgtmenu.get_engine_rsound(),
-            engine_rwindow=self.state.dgtmenu.get_engine_rwindow(),
+            engine_rwindow=self.state.dgtmenu.get_engine_rwindow() or (
+                self.state.artwork_in_use and self.artwork_overlay.desktop_managed
+            ),
         )
 
     async def show_loaded_mame_capabilities(self):
@@ -7839,6 +7843,9 @@ class MainLoop:
         elif isinstance(event, Event.SET_RETRO_WINDOW):
             self.state.dgtmenu.set_retro_window(event.windowed)
             if self.emulation_mode() and self.state.dgtmenu.get_engine_rdisplay():
+                if self.state.artwork_in_use and self.artwork_overlay.desktop_managed:
+                    self.artwork_overlay.set_windowed(event.windowed)
+                    return
                 cmd = get_window_command("switch_window_toggle_fullscreen")
                 if cmd:
                     process = await asyncio.create_subprocess_shell(
@@ -7853,6 +7860,11 @@ class MainLoop:
                             process.returncode,
                             stderr.decode(),
                         )
+
+        elif isinstance(event, Event.SHOW_ARTWORK):
+            if self.board_type == dgt.util.EBoard.NOEBOARD and self.artwork_shown():
+                if self.artwork_overlay.show_artwork() and event.next_view:
+                    self.next_artwork_view()
 
         elif isinstance(event, Event.NEXT_RETRO_VIEW):
             self.next_artwork_view()

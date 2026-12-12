@@ -40,7 +40,12 @@ Preserve the current X11 and Wayland split for retro/MAME artwork handling.
 
 - Keep X11 backward compatible. `xdotool` remains the X11 window-control path.
   Wayland work must not break the old X11 behavior.
-- MAME startup window mode is controlled by `rwindow` passed as `-window` or
+- The experimental NOEBOARD XWayland kiosk is an exception to the next two
+  rules. With artwork active, launch MAME with `-window` and let the overlay
+  helper apply `rwindow` through the desktop fullscreen state, both at startup
+  and on menu changes. Native MAME fullscreen captures the pointer and stops
+  the return arrow from receiving normal mouse and touchscreen events.
+- Otherwise MAME startup window mode is controlled by `rwindow` passed as `-window` or
   `-nowindow`, on X11 and Wayland alike: `-nowindow` starts MAME fullscreen
   (confirmed on X11). Do not add a key-based fullscreen toggle after
   startup; the old X11 Alt+F11 fallback only toggled MAME's FPS readout and
@@ -67,6 +72,11 @@ Preserve the current X11 and Wayland split for retro/MAME artwork handling.
   work without changing the default-socket behavior.
 - Raspberry Pi OS Trixie defaults to Wayland with `labwc`, not Sway. Do not
   assume `swaymsg` is the default backend on Raspberry Pi.
+- Local NOEBOARD artwork gestures are independent of physical scan handling.
+  A deliberate web drag and return shows the current artwork, or advances
+  once for either king. Only enable switching when the helper identifies
+  both windows. The MAME overlay only returns to the web client. Keep GTK
+  and desktop commands outside the shared asyncio loop.
 - Every physical or software `Message.DGT_FEN` carries `timestamp`, the local
   monotonic time in seconds at message creation. Use this for scan intervals
   so time spent in display queues does not affect gesture detection.

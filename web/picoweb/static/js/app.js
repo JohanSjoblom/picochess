@@ -1644,6 +1644,51 @@ var cfg3 = {
 
 var chessground1 = new Chessground(document.getElementById('board'), cfg3);
 
+// Observe the pointer independently of Chessground's legal move destinations.
+// Either colour can request artwork, including while the engine is thinking.
+function installArtworkGesture(board, ground) {
+    let drag = null;
+    function enabled() {
+        const info = window._picoSystemInfo || {};
+        return isLocalWebClient() && info.has_board === false && info.is_mame &&
+            !webExploreMode && isLiveMoveEntryPosition();
+    }
+    function square(e) {
+        return ground.getKeyAtDomPos([e.clientX, e.clientY]);
+    }
+    function cancel() { drag = null; }
+    window.addEventListener('pointerdown', function (e) {
+        cancel();
+        if (!e.isPrimary || e.button !== 0 || !board.contains(e.target) || !enabled()) return;
+        const origin = square(e);
+        const piece = ground.state.pieces[origin];
+        if (!piece) return;
+        drag = {
+            id: e.pointerId, origin, king: piece.role === 'king', fen: ground.getFen(),
+            x: e.clientX, y: e.clientY, start: e.timeStamp,
+            distance: ground.state.dom.bounds().width / 8, moved: false
+        };
+    }, true);
+    window.addEventListener('pointermove', function (e) {
+        if (!drag || e.pointerId !== drag.id) return;
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= drag.distance) drag.moved = true;
+    }, true);
+    window.addEventListener('pointerup', function (e) {
+        const candidate = drag;
+        cancel();
+        if (!candidate || candidate.id !== e.pointerId || !candidate.moved ||
+            e.timeStamp - candidate.start > 3000 || square(e) !== candidate.origin ||
+            !enabled() || ground.getFen() !== candidate.fen) return;
+        // Clear the pending drag before mouseup/touchend can submit a move.
+        ground.cancelMove();
+        $.post('/channel', { action: 'show_artwork', next_view: candidate.king ? 1 : 0 });
+    }, true);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', cancel);
+}
+
+installArtworkGesture(document.getElementById('board'), chessground1);
+
 chessground1.set({
     movable: { events: { after: playOtherSide() } }
 });

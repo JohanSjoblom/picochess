@@ -410,7 +410,7 @@ class Event:
     RETRO_RESTART = ClassFactory(EventApi.RETRO_RESTART, [])
     SET_RETRO_WINDOW = ClassFactory(EventApi.SET_RETRO_WINDOW, ["windowed"])
     NEXT_RETRO_VIEW = ClassFactory(EventApi.NEXT_RETRO_VIEW, [])
-    READ_GAME = ClassFactory(EventApi.READ_GAME, ["pgn_filename", "show_headers"])
+    READ_GAME = ClassFactory(EventApi.READ_GAME, ["pgn_filename", "show_headers", "on_complete"])
     SAVE_GAME = ClassFactory(EventApi.SAVE_GAME, ["pgn_filename"])
     CONTLAST = ClassFactory(EventApi.CONTLAST, ["contlast"])
     ALTMOVES = ClassFactory(EventApi.ALTMOVES, ["altmoves"])

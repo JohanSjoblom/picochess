@@ -5523,11 +5523,20 @@ class MainLoop:
                 self.state.fen_error_occured = False
                 self.state.delay_fen_error = 4
                 self.reset_setpieces_window_switch()
-            # if we are waiting for an engine move, get rid of that first
+            # Stop an unfinished search. An announced move may still be awaiting the board.
             await self.get_rid_of_engine_move()
             self.state.best_sent_depth.reset()
             await DisplayMsg.show(Message.WEB_ANALYSIS(analysis={"source": "engine", "clear": True}))
-            old_options = {}
+            pending_move_game = None
+            if (
+                not was_emulation
+                and "/mame/" not in old_file
+                and self.state.interaction_mode in (Mode.NORMAL, Mode.BRAIN, Mode.TRAINING)
+                and self.state.done_computer_fen
+                and self.board_type != dgt.util.EBoard.NOEBOARD
+                and not (self.online_mode() or self.pgn_mode() or self.remote_engine_mode())
+            ):
+                pending_move_game = (self.state.game_generation, self.state.variant)
             old_options = self.engine.get_pgn_options()
             old_variant = self.state.variant
             old_rspeed = self.state.dgtmenu.get_engine_rspeed()
@@ -5553,7 +5562,7 @@ class MainLoop:
                 # saved to picochess.ini only once the selection has succeeded
                 self.state.dgtmenu.set_retro_speed(1.0)
 
-            await DisplayMsg.show(Message.ENGINE_SETUP())
+            await DisplayMsg.show(Message.ENGINE_SETUP(preserve_pending_move=pending_move_game is not None))
             await self.engine.quit()
             # Load the new one and send self.args.
             uci_shell = self.uci_remote_shell if self.remote_engine_mode() and self.uci_remote_shell else self.uci_local_shell
@@ -5664,6 +5673,7 @@ class MainLoop:
 
             ModeInfo.set_retro_features(self.engine.get_mame_capabilities().retro_info())
 
+            continue_pending_game = False
             if self.online_mode():
                 await self.state.stop_clock()
                 await DisplayMsg.show(Message.ONLINE_LOGIN())
@@ -5767,8 +5777,20 @@ class MainLoop:
             else:
                 # issue #72 - avoid problems by not sending newgame to new engine
                 await self.engine.newgame(self.state.engine_board_copy(), send_ucinewgame=False)
-                # Still notify the display layer about the new game (variant info etc.)
-                await DisplayMsg.show(self.state.new_game_msg(newgame=False))
+                continue_pending_game = pending_move_game is not None and pending_move_game == (
+                    self.state.game_generation,
+                    self.state.variant,
+                ) and not self.remote_engine_mode()
+                if continue_pending_game:
+                    # The pending move belongs to the game. The ponder prediction
+                    # belonged to the previous engine and has no running search.
+                    self.state.pb_move = chess.Move.null()
+                else:
+                    if pending_move_game is not None and pending_move_game[0] == self.state.game_generation:
+                        self._clear_pending_engine_move()
+                        self.state.pb_move = chess.Move.null()
+                        self.state.legal_fens_after_cmove = []
+                    await DisplayMsg.show(self.state.new_game_msg(newgame=False))
 
             if old_variant != "chess" and self.state.variant == "chess":
                 # Tutor's board stopped following the game in the variant; resync it before
@@ -5817,10 +5839,13 @@ class MainLoop:
             # Schedule cleanup of old objects
             gc.collect()
 
-            await self.set_wait_state(msg, not engine_fallback)
+            if continue_pending_game:
+                await self.set_wait_state(msg, start_search=False, preserve_play_mode=True)
+            else:
+                await self.set_wait_state(msg, not engine_fallback)
             if not engine_fallback:
                 await self.show_loaded_mame_capabilities()
-            if self.state.interaction_mode in (
+            if not continue_pending_game and self.state.interaction_mode in (
                 Mode.NORMAL,
                 Mode.BRAIN,
                 Mode.TRAINING,
@@ -5834,6 +5859,8 @@ class MainLoop:
             self.state.engine_level = self.state.new_engine_level
             self.state.dgtmenu.set_state_current_engine(self.state.engine_file)
             self.state.dgtmenu.exit_menu()
+            if continue_pending_game and self.state.done_computer_fen:
+                await DisplayMsg.show(Message.EXIT_MENU(restore_pending_move=True))
             # here dont care if engine supports pondering, cause Mode.NORMAL from startup
             if (
                 not self.remote_engine_mode()

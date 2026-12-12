@@ -1332,9 +1332,11 @@ class DgtDisplay(DisplayMsg):
         _, _, _, rnk_5, rnk_4, _, _, _ = self.dgtmenu.get_dgt_fen().split("/")
         return "8/8/8/" + rnk_5 + "/" + rnk_4 + "/8/8/8"
 
-    async def _exit_display(self, devs=None):
+    async def _exit_display(self, devs=None, *, restore_pending_move=False):
         if devs is None:  # prevent W0102 error
             devs = {"ser", "i2c", "web"}
+        if restore_pending_move and not self.play_move:
+            return
         if self.play_move and self.dgtmenu.get_mode() in (
             Mode.NORMAL,
             Mode.BRAIN,
@@ -1343,13 +1345,13 @@ class DgtDisplay(DisplayMsg):
             Mode.TRAINING,
         ):
             side = self._get_clock_side(self.play_turn)
-            beep = self.dgttranslate.bl(BeepLevel.BUTTON)
+            beep = self.dgttranslate.bl(BeepLevel.NO if restore_pending_move else BeepLevel.BUTTON)
             text = Dgt.DISPLAY_MOVE(
                 move=self.play_move,
                 fen=self.play_fen,
                 side=side,
                 wait=True,
-                maxtime=1,
+                maxtime=0 if restore_pending_move else 1,
                 beep=beep,
                 devs=devs,
                 uci960=self.uci960,
@@ -1357,7 +1359,8 @@ class DgtDisplay(DisplayMsg):
                 capital=self.dgttranslate.capital,
                 long=self.dgttranslate.notation,
             )
-            await DispatchDgt.fire(Dgt.LIGHT_SQUARES(uci_move=self.play_move.uci(), devs={"ser", "web"}))
+            if not restore_pending_move:
+                await DispatchDgt.fire(Dgt.LIGHT_SQUARES(uci_move=self.play_move.uci(), devs={"ser", "web"}))
         else:
             text = None
             if self._inside_main_menu():
@@ -1717,7 +1720,10 @@ class DgtDisplay(DisplayMsg):
             logger.debug("user ignored move %s", message.move)
 
         elif isinstance(message, Message.EXIT_MENU):
-            await self._exit_display()
+            if getattr(message, "restore_pending_move", False):
+                await self._exit_display(restore_pending_move=True)
+            else:
+                await self._exit_display()
 
         elif isinstance(message, Message.WRONG_FEN):
             self._setpieces_restore_pending = True
@@ -1774,7 +1780,8 @@ class DgtDisplay(DisplayMsg):
             await DispatchDgt.fire(self.dgttranslate.text("C10_seeking"))
 
         elif isinstance(message, Message.ENGINE_SETUP):
-            self._reset_moves_and_score()
+            if not getattr(message, "preserve_pending_move", False):
+                self._reset_moves_and_score()
             self.c_last_player = ""
             self.c_time_counter = 0
             await DispatchDgt.fire(self.dgttranslate.text("C20_enginesetup"))

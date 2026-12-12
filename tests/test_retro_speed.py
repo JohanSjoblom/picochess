@@ -5,9 +5,11 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
+import chess
+
 import mainloop
 from dgt.api import Event, Message
-from dgt.util import Mode, PlayMode
+from dgt.util import EBoard, Mode, PlayMode
 from pgn import PgnDisplay
 from server import WebDisplay
 from uci.engine import UciEngine
@@ -191,6 +193,8 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
         self.dgtmenu = FakeRetroMenu(2.0)
         self.controller.state = SimpleNamespace(
             position_checkpoint_restore_pending=False,
+            interaction_mode=Mode.NORMAL,
+            done_computer_fen=None,
             best_sent_depth=SimpleNamespace(reset=Mock()),
             engine_file=self.OLD_FILE,
             variant="chess",
@@ -242,7 +246,7 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
                 has_levels=Mock(return_value=False),
                 has_chess960=Mock(return_value=False),
                 has_ponder=Mock(return_value=False),
-                is_mame_engine=Mock(return_value=True),
+                is_mame_engine=Mock(return_value="/mame/" in file),
             )
 
         patch.object(mainloop, "UciEngine", side_effect=make).start()
@@ -287,6 +291,60 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(StopHere):
                     await self.select(self.NEW_FILE)
                 self.assertEqual(history_kept, "preserved_mame_history" in self.controller.shared)
+
+    async def check_pending_switch(self, *, completed=False, fallback=False):
+        state = self.controller.state
+        state.engine_file = "engines/stockfish"
+        state.game_generation = 1
+        state.game = chess.Board()
+        state.game.push_san("d4")
+        state.done_move = chess.Move.from_uci("d7d5")
+        target = state.game.copy()
+        target.push(state.done_move)
+        state.done_computer_fen = target.board_fen()
+        state.pb_move = chess.Move.from_uci("c2c4")
+        state.searchmoves = Mock()
+        state.stop_clock = AsyncMock()
+        self.controller.board_type = EBoard.DGT
+        self.controller.set_wait_state = AsyncMock()
+        self.controller.show_loaded_mame_capabilities = AsyncMock()
+        self.dgtmenu.get_current_engine_name = Mock(return_value="Engine")
+        self.dgtmenu.exit_menu = Mock()
+        self.dgtmenu.set_state_current_engine = Mock()
+        self.engine_factory(not fallback, True)
+        if completed:
+            def complete_move():
+                state.game.push(state.done_move)
+                self.controller._clear_pending_engine_move()
+
+            self.controller.engine.quit.side_effect = complete_move
+        # Stop after the menu has closed, before unrelated time control handling.
+        state.flag_last_engine_pgn = state.flag_last_engine_emu = False
+        self.controller.get_comment_file = Mock(side_effect=StopHere)
+        with self.assertRaises(StopHere):
+            await self.select("engines/other")
+
+        messages = [call.args[0] for call in mainloop.DisplayMsg.show.await_args_list]
+        setup = next(msg for msg in messages if isinstance(msg, Message.ENGINE_SETUP))
+        self.assertTrue(setup.preserve_pending_move)
+        restores = [msg.restore_pending_move for msg in messages if isinstance(msg, Message.EXIT_MENU)]
+        self.assertEqual([] if completed else [True], restores)
+        self.assertEqual(None if completed else target.board_fen(), state.done_computer_fen)
+        self.assertFalse(state.pb_move)
+        state.new_game_msg.assert_not_called()
+        state.stop_clock.assert_not_awaited()
+        self.assertEqual(
+            dict(start_search=False, preserve_play_mode=True), self.controller.set_wait_state.call_args.kwargs
+        )
+
+    async def test_standard_switch_preserves_announced_move(self):
+        await self.check_pending_switch()
+
+    async def test_failed_switch_preserves_announced_move(self):
+        await self.check_pending_switch(fallback=True)
+
+    async def test_standard_switch_does_not_restore_completed_move(self):
+        await self.check_pending_switch(completed=True)
 
     async def test_other_engine_keeps_the_retro_speed(self):
         self.engine_factory(True)

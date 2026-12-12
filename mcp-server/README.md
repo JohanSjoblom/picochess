@@ -41,6 +41,15 @@ The server runs on the same machine as the MCP client and reaches PicoChess at
 `new_game`, `resign_game`, `end_game`, `load_game`, `set_position` and `scan_board` replace or end the game,
 and `save_game` replaces a saved game. They are marked destructive, so Claude Code asks before running them.
 
+With no level selected, PicoChess uses the final section of the engine’s
+`.uci` file when available. The reported Elo can differ from the catalog
+rating. Stockfish 16 reports 3190 at full strength (`UCI_LimitStrength = false`),
+while the catalog lists 3541. MCP waits for a new engine-ready notification
+even when selecting the same engine and level again.
+
+Run the MCP regression tests from this folder with
+`.venv/bin/python -m unittest test_picochess_mcp`.
+
 ## Requirements
 
 - PicoChess running on this machine or reachable over the network.

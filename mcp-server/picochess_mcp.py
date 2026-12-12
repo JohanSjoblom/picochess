@@ -646,11 +646,11 @@ async def set_engine(engine: str | None = None, level: str | None = None) -> dic
         target = _find_engine(engines, engine)
     level_name = _find_level(target, level) if level is not None else ""
 
+    previous_revision = (await _system_info()).get("engine_ready_revision")
     await _post_channel_action({"action": "new_engine", "file": target["file"], "level": level_name})
 
-    # PicoChess restarts the engine even for a new level, and reports the selection before the
-    # engine is ready. When it is, system information briefly shows the engine's catalog Elo,
-    # and then, for an Elo level, the level's Elo.
+    # Even reselecting the same engine restarts it. Its default .uci section
+    # can report a different Elo from the catalog at full strength.
     expected_elo = level_name.split("@")[-1] if level_name.casefold().startswith("elo@") else None
     loop = asyncio.get_running_loop()
     ready_since: float | None = None
@@ -666,7 +666,14 @@ async def set_engine(engine: str | None = None, level: str | None = None) -> dic
             return False
         if info.get("engine_name") in (None, "", "NN"):
             return False
-        if ready_since is None and str(info.get("engine_elo")) == str(target.get("elo")):
+        if previous_revision is not None:
+            if info.get("engine_ready_revision", previous_revision) == previous_revision:
+                return False
+        elif expected_elo is None and ready_since is None:
+            # Older servers have no readiness revision.
+            if str(info.get("engine_elo")) != str(target.get("elo")) and info["engine_name"] != target.get("name"):
+                return False
+        if ready_since is None:
             ready_since = loop.time()
         if expected_elo is not None:
             return str(info.get("engine_elo")) == expected_elo
@@ -1414,14 +1421,19 @@ async def load_game(slot: Literal["1", "2", "3", "last game", "last replay"]) ->
     game, _ = _read_slot(slot)
     if game is None and os.path.isdir(_GAMES_DIR):
         raise ToolError(f"Slot {slot} is empty. Use list_saved_games to see the saved games.")
+    previous = await _last_move_message()
     await _post_channel_action({"action": "load_game", "slot": _LOAD_SLOTS[slot]})
-    if game is not None:
-        expected = _loaded_board(game)
-        await _wait_for_message(
-            lambda m: _same_position(m.get("fen"), expected.fen()) and _move_count(m) == len(expected.move_stack),
-            f"load the game from slot {slot}",
-            SETUP_TIMEOUT_SECONDS,
+    expected = _loaded_board(game) if game is not None else None
+
+    def loaded(message: dict) -> bool:
+        # Read Game publishes a fresh history scope even for identical positions.
+        if message.get("play") != "reload" or message.get("history_scope") == previous.get("history_scope"):
+            return False
+        return expected is None or (
+            _same_position(message.get("fen"), expected.fen()) and _move_count(message) == len(expected.move_stack)
         )
+
+    await _wait_for_message(loaded, f"load the game from slot {slot}", SETUP_TIMEOUT_SECONDS)
     result = await get_game()
     result["status"] = f"loaded slot {slot}; {result['status']}"
     return result

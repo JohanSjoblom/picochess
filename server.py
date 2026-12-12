@@ -3474,6 +3474,7 @@ class WebDisplay(DisplayMsg):
         if "system_info" not in self.shared:
             self.shared["system_info"] = {}
         self.shared["system_info"]["version"] = pico_version
+        self.shared["system_info"].setdefault("engine_ready_revision", 0)
         self.shared["system_info"].setdefault("position_checkpoint_available", False)
         self.shared["system_info"].setdefault("position_checkpoint_return_mode", None)
 
@@ -3846,7 +3847,7 @@ class WebDisplay(DisplayMsg):
                 keep_these_headers = None
             else:
                 # #78 and #55 just a new position, keep headers
-                keep_these_headers = self.shared["headers"]
+                keep_these_headers = self.shared.get("headers")
             pgn_str = _transfer(message.game, keep_these_headers)
             fen = _oldstyle_fen(message.game) if message.game.move_stack else message.game.fen()
             result = {
@@ -3903,9 +3904,9 @@ class WebDisplay(DisplayMsg):
             # can make the diagram read-only when appropriate.
             self.shared["system_info"]["has_board"] = ModeInfo.get_eboard_type() != EBoardType.NOEBOARD
             # store old/original values of everything from start
-            if "engine_name" in self.shared["system_info"]:
-                WebDisplay.engine_name = self.shared["system_info"]["engine_name"]
-                self.shared["system_info"]["old_engine"] = self.shared["system_info"]["engine_name"]
+            if "engine_name" in message.info:
+                WebDisplay.engine_name = message.info["engine_name"]
+                self.shared["system_info"]["old_engine"] = WebDisplay.engine_name
             if "engine_elo" in self.shared["system_info"]:
                 WebDisplay.engine_elo_sav = self.shared["system_info"]["engine_elo"]
             if "rspeed" in self.shared["system_info"]:
@@ -3932,6 +3933,7 @@ class WebDisplay(DisplayMsg):
 
         elif isinstance(message, Message.ENGINE_READY):
             self._create_system_info()
+            self.shared["system_info"]["engine_ready_revision"] += 1
             WebDisplay.engine_name = message.engine_name
             self.shared["system_info"]["old_engine"] = self.shared["system_info"]["engine_name"] = message.engine_name
             WebDisplay.engine_elo_sav = self.shared["system_info"]["engine_elo"] = message.eng["elo"]

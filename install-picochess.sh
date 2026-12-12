@@ -368,6 +368,19 @@ if [ "$YDOTOOL_INSTALLED" = true ]; then
         echo "Warning: ydotool.service not found; installed ydotool without enabling its user service." >&2
     fi
 fi
+# DGT and other e-boards: /dev/rfcomm* (Bluetooth) and /dev/ttyACM*/ttyUSB* are root:dialout 0660.
+DIALOUT_RELOGIN_REQUIRED=false
+if getent group dialout >/dev/null 2>&1; then
+    case " $(id -nG "$INSTALL_USER" 2>/dev/null) " in
+        *" dialout "*) ;;
+        *)
+            usermod -aG dialout "$INSTALL_USER"
+            DIALOUT_RELOGIN_REQUIRED=true
+            ;;
+    esac
+else
+    echo "Warning: group 'dialout' not found; e-boards on serial or Bluetooth ports may not connect." >&2
+fi
 # following lines are for running leela-chess-zero
 apt -y install libopenblas-dev
 # following lines are for building leela-chess-zero
@@ -894,6 +907,9 @@ chown -R "$INSTALL_USER:$INSTALL_USER" "$BACKUP_DIR_BASE" 2>/dev/null || true
 echo "Picochess installation complete. Please reboot"
 if [ "$YDOTOOL_INSTALLED" = true ] && [ "$YDOTOOL_RELOGIN_REQUIRED" = true ]; then
     echo "ydotool note: reboot or log out/in so user '$INSTALL_USER' picks up the new input-group membership."
+fi
+if [ "$DIALOUT_RELOGIN_REQUIRED" = true ]; then
+    echo "e-board note: user '$INSTALL_USER' was added to the dialout group; it applies after reboot (or service restart / new login)."
 fi
 if [ "$INSTALL_DGTPI" = true ]; then
     echo "DGTPi note: clock service and boot clock timing were configured."

@@ -827,6 +827,17 @@ is to retain the existing behavior and document it, with no code change.
 
 ## Engine Resource Updates
 
+- Keep Linux runtime selection in `install-engines.sh` so fresh installs and
+  staged updates use the same archives. Older glibc or libstdc++ selects
+  v4.2.0 for small on both architectures and large including MAME on aarch64.
+  Retain the four historical assets listed in `install-engines.md` during cleanup.
+  Keep the updater's MAME startup check even for historical builds.
+- On older x86_64 runtimes, resolve a requested `large` package before backup
+  or download. Default to `small` interactively and reject unattended `large`.
+  Confirmed x86_64 large uses the same current engine and MAME archives as Trixie.
+  The main installer can run before cloning the repository. Keep its early
+  selection function in sync with the standalone engine installer.
+
 - In `install-picochess.sh`, default/explicit `small` is for a fast initial
   installation. It must not back up, replace or downgrade existing engine
   resources. Only explicit `large` (including the legacy `lite` alias) requests

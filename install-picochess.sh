@@ -10,7 +10,7 @@ Usage: $0 [pico] [small|large] [noengines] [dgtpi|dgt3000] [kiosk] [pi3] [master
 
 Run with sudo. Engine packages:
   small   Minimum engine package for a fresh installation (default); keeps existing engines.
-  large   Larger engine package, including MAME 0.289, Rodent engines and PGN audio.
+  large   Larger engine package, including MAME, Rodent engines and PGN audio.
           Backs up and reinstalls engine resources when engines are already present.
 
 Package choice controls contents and download size, independently of headless or desktop use.
@@ -292,6 +292,85 @@ remove_dgtpi_clock_support() {
     remove_dgtpi_clock_timing
 }
 
+# BEGIN engine selection (kept identical in both standalone installers)
+select_engine_package() {
+    COMPAT=false
+    glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null |
+        awk '$1 == "glibc" && $2 ~ /^[0-9]+\.[0-9]+$/ {print $2}')
+    case "$ARCH:$ENGINE_VARIANT" in
+        aarch64:small) required_cxx=GLIBCXX_3.4.30 ;;
+        *) required_cxx=GLIBCXX_3.4.32 ;;
+    esac
+
+    # ldconfig may be outside the install user's PATH. Ignore 32-bit entries.
+    libstdcpp=$(PATH="$PATH:/usr/sbin:/sbin" LC_ALL=C ldconfig -p 2>/dev/null |
+        awk '$1 == "libstdc++.so.6" && /libc6,(x86-64|AArch64)/ {print $NF; exit}')
+    if [ -n "$glibc" ] && awk -v version="$glibc" 'BEGIN {
+        split(version, v, "[.]")
+        exit !(v[1] < 2 || (v[1] == 2 && v[2] < 38))
+    }'; then
+        COMPAT=true
+    elif [ -r "$libstdcpp" ] && ! LC_ALL=C grep -aFq "$required_cxx" "$libstdcpp"; then
+        COMPAT=true
+    elif [ -z "$glibc" ] || [ ! -r "$libstdcpp" ]; then
+        echo "Warning: incomplete Linux runtime detection. Keeping current packages." >&2
+    fi
+
+    if [ "$COMPAT" != true ] || [ "$ARCH:$ENGINE_VARIANT" != x86_64:large ]; then
+        return 0
+    fi
+    if [ "$1" = "--confirmed-limited" ] && [ -t 0 ]; then
+        return 0
+    fi
+    cat >&2 <<EOF_WARNING
+
+WARNING: Limited engine compatibility on x86_64 (glibc ${glibc:-unknown})
+
+The v4.4.1 large package needs glibc 2.38 and GLIBCXX_3.4.32 for full support.
+MAME and some chess engines may fail to start with the detected libraries.
+EOF_WARNING
+    if [ ! -t 0 ]; then
+        echo "Error: non-interactive installation cancelled. Run again with small for Bookworm." >&2
+        return 1
+    fi
+    case "$2" in
+        main)
+            echo "Small keeps existing engines. Large backs them up and reinstalls them." >&2 ;;
+        updater)
+            echo "A large update stops before replacing files if MAME fails its startup check." >&2 ;;
+    esac
+    cat >&2 <<EOF_OPTIONS
+
+  1. Use the small package (recommended)
+  2. Install the latest large package (v4.4.1) despite library requirements
+  3. Cancel installation
+
+EOF_OPTIONS
+    while true; do
+        printf 'Selection [1]: ' >&2
+        IFS= read -r choice || choice=3
+        case "$choice" in
+            ""|1) ENGINE_VARIANT=small; return 0 ;;
+            2) return 0 ;;
+            3) echo "Installation cancelled." >&2; return 1 ;;
+            *) echo "Enter 1, 2 or 3." >&2 ;;
+        esac
+    done
+}
+# END engine selection
+
+# This script can run before the repository exists. Decide before apt or backup.
+ENGINE_CONFIRMATION=
+if [ "$SKIP_ENGINES" = false ] && [ "$ENGINE_VARIANT" = large ]; then
+    ARCH=$(uname -m)
+    if [ "$ARCH" = x86_64 ]; then
+        select_engine_package "" main || exit 1
+        if [ "$COMPAT" = true ] && [ "$ENGINE_VARIANT" = large ]; then
+            ENGINE_CONFIRMATION=--confirmed-limited
+        fi
+    fi
+fi
+
 if [ "$SKIP_UPDATE" = false ]; then
     echo "starting by upgrading system before installing picochess"
     DEBIAN_FRONTEND=noninteractive apt update && DEBIAN_FRONTEND=noninteractive apt upgrade -y
@@ -545,13 +624,13 @@ elif [ -f install-engines.sh ]; then
                 echo "move-engines-to-backup.sh missing — proceeding without backup." >&2
             fi
             echo "Installing engines variant: $ENGINE_VARIANT"
-            sudo -u "$INSTALL_USER" ./install-engines.sh "$ENGINE_VARIANT"
+            sudo -u "$INSTALL_USER" ./install-engines.sh "$ENGINE_VARIANT" ${ENGINE_CONFIRMATION:+"$ENGINE_CONFIRMATION"} || exit 1
         else
             echo "Engines already installed for $(uname -m); preserving existing resources (no large reinstall requested)"
         fi
     else
         echo "No engines detected for $(uname -m) - installing variant: $ENGINE_VARIANT"
-        sudo -u "$INSTALL_USER" ./install-engines.sh "$ENGINE_VARIANT"
+        sudo -u "$INSTALL_USER" ./install-engines.sh "$ENGINE_VARIANT" ${ENGINE_CONFIRMATION:+"$ENGINE_CONFIRMATION"} || exit 1
     fi
 else
     echo "install-engines.sh missing — cannot install engines."

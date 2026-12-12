@@ -7,22 +7,31 @@ import unittest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-RELEASE_URL = re.compile(r'releases/download/v[\d.]+/([^"/]+)"\n\s*[A-Z0-9_]+_SHA256="([0-9a-f]{64})"')
+RELEASE_URL = re.compile(r'releases/download/(v[\d.]+/[^"/]+)"\n\s*[A-Z0-9_]+_SHA256="([0-9a-f]{64})"')
 
 
 def pinned_hashes():
-    """Asset name -> SHA-256 pinned next to its download URL in install-engines.sh."""
+    """Release and asset -> SHA-256 pinned next to its download URL in install-engines.sh."""
     return dict(RELEASE_URL.findall((REPO_ROOT / "install-engines.sh").read_text(encoding="utf-8")))
 
 
 # Reports the hash the installer pins for the downloaded asset, so verification passes.
 PINNED_SHA256SUM = (
     '#!/bin/sh\nurl=$(cat "$1")\n'
-    'printf "%s  %s\\n" "$(grep " ${url##*/}$" "$PINNED_HASHES" | cut -d" " -f1)" "$1"\n'
+    'printf "%s  %s\\n" "$(grep " ${url##*/download/}$" "$PINNED_HASHES" | cut -d" " -f1)" "$1"\n'
 )
 
 
 class TestInstallerPackages(unittest.TestCase):
+    def terminal(self, answer):
+        if answer is None:
+            return subprocess.DEVNULL
+        master, slave = os.openpty()
+        self.addCleanup(os.close, master)
+        self.addCleanup(os.close, slave)
+        os.write(master, answer.encode())
+        return slave
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -146,7 +155,8 @@ class TestInstallerPackages(unittest.TestCase):
                         self.assertEqual(b"existing resource", sentinel.read_bytes())
                         self.assertEqual(b"existing resource", weights.read_bytes())
 
-    def install_engines(self, arch, variant, *, existing_weights=False, sha256sum=None, tar=None, root=None):
+    def install_engines(self, arch, variant, *, existing_weights=False, sha256sum=None, tar=None, root=None,
+                        glibc="2.41", cxx=32, answer=None, cancelled=False, extra=()):
         # Real script, isolated filesystem; replace downloads/extraction with logs.
         # The fake download holds its URL, and the fake sha256sum reports the hash the
         # script pins for that asset, so the real verify_sha256 check passes.
@@ -154,10 +164,14 @@ class TestInstallerPackages(unittest.TestCase):
             root = root or Path(directory)  # a caller's root keeps the installed state between runs
             fake_bin = root / "bin"
             fake_bin.mkdir(exist_ok=True)
+            library = root / "libstdc++.so.6"
+            library.write_bytes(b"GLIBCXX_3.4.30\0" + f"GLIBCXX_3.4.{cxx}".encode())
             hashes = root / "pinned-hashes"
             hashes.write_text("".join(f"{digest} {name}\n" for name, digest in pinned_hashes().items()))
             stubs = {
                 "uname": '#!/bin/sh\nprintf "%s\\n" "$TEST_ARCH"\n',
+                "getconf": f'#!/bin/sh\necho "glibc {glibc}"\n',
+                "ldconfig": f'#!/bin/sh\necho "libstdc++.so.6 (libc6,x86-64) => {library}"\n',
                 "curl": '#!/bin/sh\nprintf "%s\\n" "$4" >> "$DOWNLOAD_LOG"\nprintf "%s" "$4" > "$3"\n',
                 "sha256sum": sha256sum or PINNED_SHA256SUM,
                 "tar": tar or '#!/bin/sh\nprintf "%s\\n" "$2" >> "$TAR_LOG"\n',
@@ -172,7 +186,8 @@ class TestInstallerPackages(unittest.TestCase):
                 (weights / "custom.pb.gz").write_bytes(b"user network")
             log = root / "downloads"
             result = subprocess.run(
-                ["sh", str(REPO_ROOT / "install-engines.sh"), variant],
+                ["sh", str(REPO_ROOT / "install-engines.sh"), variant, *extra],
+                stdin=self.terminal(answer), timeout=10,
                 env={
                     **self.env, "PATH": f"{fake_bin}:{self.env['PATH']}",
                     "REPO_DIR": str(root), "HOME": str(root),
@@ -181,6 +196,11 @@ class TestInstallerPackages(unittest.TestCase):
                 },
                 capture_output=True, text=True, check=False,
             )
+            if cancelled:
+                self.assertNotEqual(0, result.returncode)
+                self.assertFalse(log.exists())
+                self.assertFalse((root / "engines").exists())
+                return [], result
             if sha256sum or tar:
                 return result, (root / "tar-calls").exists()
             self.assertEqual(0, result.returncode, result.stderr)
@@ -223,6 +243,81 @@ class TestInstallerPackages(unittest.TestCase):
                     urls,
                 )
                 self.assertTrue(any("script_engines" in url for url in urls))
+
+    def test_bookworm_uses_historical_binaries_and_current_shared_data(self):
+        for arch in ("aarch64", "x86_64"):
+            for variant in ("small", "large", "lite"):
+                with self.subTest(arch=arch, variant=variant):
+                    limited = arch == "x86_64" and variant != "small"
+                    urls, result = self.install_engines(arch, variant, glibc="2.36", cxx=30,
+                                                        answer="2\n" if limited else None)
+                    current, _ = self.install_engines(arch, variant)
+                    if limited:
+                        self.assertEqual(current, urls)
+                        self.assertIn("latest large package (v4.4.1)", result.stderr)
+                        self.assertNotIn("historical", result.stdout)
+                        continue
+                    files = [url.split("/download/")[1] for url in urls]
+                    expected = ([f"v4.2.0/engines-{arch}-small.tar.gz"] if variant == "small" else
+                                [f"v4.2.0/{arch}_engines_lite.tar.gz", f"v4.2.0/{arch}_mame_lite.tar.gz"])
+                    self.assertEqual(expected, files[:len(expected)])
+                    self.assertEqual(current[len(expected):], urls[len(expected):])
+                    self.assertIn("historical", result.stdout)
+                    self.assertNotIn("Selection", result.stderr)
+
+    def test_limited_large_prompt(self):
+        for answer in ("\n", "invalid\n1\n"):
+            urls, result = self.install_engines("x86_64", "large", glibc="2.36", answer=answer)
+            self.assertEqual(3, len(urls))
+            self.assertIn("engines-x86_64-small", urls[0])
+            self.assertIn("Selection [1]", result.stderr)
+        for answer in ("3\n", "\x04", None):
+            _, result = self.install_engines("x86_64", "lite", cxx=31, answer=answer, cancelled=True)
+            self.assertIn("cancelled", result.stderr)
+            self.assertIn("small", result.stderr)
+        urls, result = self.install_engines("x86_64", "large", glibc="2.36",
+                                            answer="", extra=("--confirmed-limited",))
+        current, _ = self.install_engines("x86_64", "large")
+        self.assertEqual(current, urls)
+        self.assertNotIn("Selection", result.stderr)
+
+    def test_main_preflight_before_system_changes(self):
+        main = (REPO_ROOT / "install-picochess.sh").read_text()
+        engines = (REPO_ROOT / "install-engines.sh").read_text()
+        block = re.compile(r"# BEGIN engine selection.*?# END engine selection", re.S)
+        self.assertEqual(block.search(main).group(), block.search(engines).group())
+        parser = main.split("set_ini_setting()", 1)[0]
+        preflight = main[main.index("# BEGIN engine selection"):main.index('if [ "$SKIP_UPDATE" = false ]')]
+        root = Path(self.env["HOME"])
+        for command, output in (("uname", "x86_64"), ("getconf", "glibc 2.36")):
+            stub = root / "bin" / command
+            stub.write_text(f"#!/bin/sh\necho {output}\n")
+            stub.chmod(0o755)
+        for answer, expected in (("\n", "small"), ("2\n", "large --confirmed-limited"),
+                                 ("3\n", None), (None, None)):
+            script = parser + '\nREPO_DIR="$HOME"\n' + preflight + '\necho "$ENGINE_VARIANT $ENGINE_CONFIRMATION"'
+            result = subprocess.run(["sh", "-c", script, "test", "large"], env=self.env,
+                                    stdin=self.terminal(answer), capture_output=True, text=True, timeout=5)
+            self.assertEqual(expected is None, result.returncode != 0)
+            if expected:
+                self.assertEqual(expected, result.stdout.strip().splitlines()[-1])
+
+    def test_runtime_thresholds(self):
+        for arch, variant, glibc, cxx, release in (
+            ("aarch64", "small", "2.38", 30, "v4.4.1"),
+            ("aarch64", "large", "2.38", 31, "v4.2.0"),
+            ("x86_64", "small", "2.38", 31, "v4.2.0"),
+            ("x86_64", "large", "2.38", 32, "v4.4.1"),
+            ("x86_64", "small", "2.37", 32, "v4.2.0"),
+            ("aarch64", "small", "2.9", 32, "v4.2.0"),
+            ("x86_64", "small", "2.100", 32, "v4.4.1"),
+            ("x86_64", "small", "unknown", 32, "v4.4.1"),
+        ):
+            with self.subTest(arch=arch, variant=variant, glibc=glibc, cxx=cxx):
+                urls, result = self.install_engines(arch, variant, glibc=glibc, cxx=cxx)
+                self.assertIn(f"/{release}/", urls[0])
+                if glibc == "unknown":
+                    self.assertIn("incomplete Linux runtime detection", result.stderr)
 
     def test_every_release_download_is_pinned_and_verified(self):
         for script in ("install-engines.sh", "install-books-games.sh"):

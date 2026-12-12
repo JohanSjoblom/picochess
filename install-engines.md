@@ -71,12 +71,51 @@ restoration of ROMs and custom menus.
 - `small` keeps the download size lean (used by `install-picochess.sh` and the regular update path).
 - `large` installs the larger engine package plus add-ons such as MAME emulation and Rodent engines.
 
-Package choice controls contents and download size, independently of headless or desktop use. `lite` remains a deprecated alias for `large` and prints a notice. The v4.4.1 release gathers all archives used by this installer, with `large` filenames for the large engine, MAME and Rodent packages. Older release assets remain available for older installers.
+Package choice controls contents and download size, independently of headless or desktop use. `lite` remains a deprecated alias for `large` and prints a notice.
 
 Run the engine scripts as your normal install user, without sudo. The standalone
 engine installer assumes the target directories do not already exist.
 
 ---
+
+## Linux runtime compatibility
+
+The Linux installer and `update-engines.py` both use `install-engines.sh` to
+choose downloads. Trixie uses the current v4.4.1 archives. The installer checks
+glibc with `getconf GNU_LIBC_VERSION` and looks for the required GLIBCXX symbol
+version in libstdc++. Current packages require glibc 2.38 and GLIBCXX_3.4.32,
+except that aarch64 `small` only needs GLIBCXX_3.4.30 with glibc 2.38.
+If detection is incomplete, the installer warns and keeps current packages
+unless it detected an older library.
+
+On Bookworm and other systems below either threshold, the installer selects
+from these four [v4.2.0 assets](https://github.com/JohanSjoblom/picochess/releases/tag/v4.2.0).
+Keep them available during release cleanup. The v4.4.0 MAME builds already
+require newer libraries. Rodent, weights, scripts and audio stay on v4.4.1.
+
+| Architecture | Small | Large | MAME for large |
+| --- | --- | --- | --- |
+| aarch64 | `engines-aarch64-small.tar.gz` | `aarch64_engines_lite.tar.gz` | `aarch64_mame_lite.tar.gz` |
+| x86_64 | `engines-x86_64-small.tar.gz` | v4.4.1 after confirmation | v4.4.1 after confirmation |
+
+The older packs need at least glibc 2.34 and GLIBCXX_3.4.30. Lc0 also
+needs OpenBLAS (`libopenblas0` on Debian).
+
+**x86_64 Bookworm limitation.** Even the historical MAME build needs
+glibc 2.38 and GLIBCXX_3.4.32. If either library is too
+old, requesting `large` (including `lite`) prompts before any backup or download.
+
+1. Press Enter or choose **1** for `small`. The main installer keeps existing
+   engines. For an engine-only update, the updater stages the small package.
+2. Choose **2** to install the same v4.4.1 large package and MAME resources
+   as on Trixie. Some engines may need newer libraries to run.
+   The preservation updater still checks MAME at startup and
+   stops before replacing live resources if that check fails.
+3. Choose **3** to cancel.
+
+Without a terminal, this request fails. Specify `small` explicitly for
+unattended installation on x86_64 Bookworm. The prompt does not apply to
+aarch64 or systems with compatible libraries.
 
 ## Updating without losing ROMs or retro menu selections
 

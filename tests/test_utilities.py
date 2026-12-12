@@ -82,6 +82,35 @@ class TestUtilities(unittest.TestCase):
                 self.assertEqual(expected, manual)
                 systemctl.assert_not_called()
 
+    @patch("utilities.platform.system", return_value="Linux")
+    @patch("utilities.update_pico_v4")
+    @patch("utilities.subprocess.run")
+    def test_incompatible_engine_update_never_moves_resources(self, run, schedule, _):
+        run.side_effect = subprocess.CalledProcessError(1, "sh", stderr="incompatible runtime")
+        with self.assertLogs("utilities", level="ERROR"):
+            self.assertFalse(update_pico_engines())
+        run.assert_called_once()
+        self.assertEqual(["--select-only", "large"], run.call_args.args[0][-2:])
+        self.assertEqual(subprocess.DEVNULL, run.call_args.kwargs["stdin"])
+        schedule.assert_not_called()
+
+    @patch("utilities.platform.system", return_value="Linux")
+    @patch("utilities.update_pico_v4")
+    @patch("utilities.subprocess.run")
+    def test_engine_update_schedules_only_after_backup(self, run, schedule, _):
+        run.return_value.stdout = "large\n"
+        for success in (True, False):
+            run.reset_mock()
+            schedule.reset_mock()
+            schedule.return_value = success
+            self.assertEqual(success, update_pico_engines())
+            scripts = [os.path.basename(call.args[0][1]) for call in run.call_args_list]
+            expected = ["install-engines.sh", "move-engines-to-backup.sh"]
+            if not success:
+                expected.append("restore-engines-from-backup.sh")
+            self.assertEqual(expected, scripts)
+            schedule.assert_called_once_with(reason="engines")
+
     @patch("utilities.ConfigObj")
     def test_write_picochess_ini_uses_install_directory(self, config_obj):
         # Configuration reads the ini beside the code, so writes must not depend on the working directory.

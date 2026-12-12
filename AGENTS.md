@@ -870,6 +870,10 @@ is to retain the existing behavior and document it, with no code change.
   Confirmed x86_64 large uses the same current engine and MAME archives as Trixie.
   The main installer can run before cloning the repository. Keep its early
   selection function in sync with the standalone engine installer.
+- Reject detected runtimes below glibc 2.34 or GLIBCXX_3.4.30 before
+  installing engines. Web and DGT engine updates must check the unattended
+  large selection before moving any resources. Only the main loop requests
+  reboot, after successful backup and scheduling of the engine update.
 
 - In `install-picochess.sh`, default/explicit `small` is for a fast initial
   installation. It must not back up, replace or downgrade existing engine

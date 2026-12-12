@@ -112,8 +112,15 @@ if [ -f "$FLAG" ]; then
                 engines)
                     if [ -x "$ENGINE_RESTORE_SCRIPT" ]; then
                         echo "$(date): Restoring engines from backup due to failure." | tee -a "$LOGFILE"
-                        sudo -u "$INSTALL_USER" sh "$ENGINE_RESTORE_SCRIPT" >>"$LOGFILE" 2>&1 || \
+                        if sudo -u "$INSTALL_USER" sh "$ENGINE_RESTORE_SCRIPT" >>"$LOGFILE" 2>&1; then
+                            # An older installer may have queued an incompatible update.
+                            # Retrying would repeatedly overwrite live files from backup.
+                            if [ "$STATUS" -eq 3 ]; then
+                                rm -f "$FLAG"
+                            fi
+                        else
                             echo "$(date): WARNING: Failed to restore engines from backup." | tee -a "$LOGFILE"
+                        fi
                     fi
                     ;;
                 books-games)

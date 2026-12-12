@@ -381,30 +381,46 @@ def checkout_tag(tag):
     do_popen(["pip3", "install", "-r", "requirements.txt"])
 
 
-def update_pico_engines():
-    """Update picochess engines from github resource (asset) files"""
+def update_pico_engines() -> bool:
+    """Schedule an unattended large install only after checking the runtime."""
     if platform.system() != "Linux":
-        logging.warning("engine updates are supported only on Linux")
-        return
-    script_path = "/opt/picochess/move-engines-to-backup.sh"
+        logger.warning("engine updates are supported only on Linux")
+        return False
 
+    repo = Path("/opt/picochess")
     try:
-        result = subprocess.run(["/bin/sh", script_path], check=True, capture_output=True, text=True)
-        logger.debug("Engines successfully moved to backup. Proceeding to update pico")
-        logger.debug("Script output: %s", result.stdout)
-        # the purpose of above is just to empty the engines folder, now get new engines
-        update_pico_v4(reason="engines")  # triggers update which runs install-engines to get new engines
+        # The boot service has no terminal, even when PicoChess was started in one.
+        selection = subprocess.run(
+            ["/bin/sh", str(repo / "install-engines.sh"), "--select-only", "large"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True,
+        )
+        if selection.stdout.strip() != "large":
+            logger.error("Unexpected unattended engine selection: %s", selection.stdout)
+            return False
+        subprocess.run(["/bin/sh", str(repo / "move-engines-to-backup.sh")],
+                       check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as error:
+        logger.error("Engine update cancelled: %s", error.stderr or error)
+        return False
+    except OSError:
+        logger.exception("Could not prepare engine update")
+        return False
 
-    except subprocess.CalledProcessError as e:
-        logger.debug("Error while running move-engines-to-backup.sh")
-        logger.debug("Return code: %s", e.returncode)
+    if update_pico_v4(reason="engines"):
+        return True
+    # The backup has already moved the live directories. No boot job will restore them.
+    try:
+        subprocess.run(["/bin/sh", str(repo / "restore-engines-from-backup.sh")], check=True)
+    except (OSError, subprocess.CalledProcessError):
+        logger.exception("Could not restore engines after failing to schedule the update")
+    return False
 
 
-def update_pico_v4(reason: Optional[str] = None):
-    """use the picochess-update.service and update on next boot"""
+def update_pico_v4(reason: Optional[str] = None) -> bool:
+    """Use picochess-update.service on the next boot."""
     if platform.system() != "Linux":
         logging.warning("PicoChess updates are supported only on Linux")
-        return
+        return False
     # Path to the update trigger flag
     flag_path = Path.home() / "run_picochess_update.flag"
     flag_reason = reason if reason else "pico"
@@ -413,8 +429,10 @@ def update_pico_v4(reason: Optional[str] = None):
     try:
         flag_path.write_text(flag_reason, encoding="utf-8")
         logger.info("Update flag '%s' created. Will run on next boot.", flag_reason)
-    except Exception:
-        logger.info("Failed to create update flag. Cannot update picochess on next boot.")
+        return True
+    except OSError:
+        logger.exception("Failed to create update flag. Cannot update picochess on next boot.")
+        return False
 
 
 def update_picochess_now(web_port: int | None = None):

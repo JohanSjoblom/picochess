@@ -396,8 +396,49 @@ function highlightBoard(ucimove, play) {
     }
 }
 
+const WEB_ONLY_COMPUTER_ARROW_MS = 400;
+var computerMoveArrow = null;
+var computerMoveArrowShownAt = 0;
+var computerMoveArrowTimer = null;
+var lastConfirmedComputerMove = null;
+
 function removeArrow() {
     chessground1.setShapes([]);
+    computerMoveArrow = null;
+}
+
+function clearComputerMoveArrow() {
+    clearTimeout(computerMoveArrowTimer);
+    computerMoveArrowTimer = null;
+    if (computerMoveArrow !== null) removeArrow();
+}
+
+function showComputerMoveArrow(move) {
+    _brainHintActive = false;
+    highlightBoard(move, 'computer');
+    addArrow(move, 'computer');
+}
+
+function confirmComputerMoveArrow(move, isLiveUpdate) {
+    if (move === lastConfirmedComputerMove) return;
+    lastConfirmedComputerMove = move;
+    var visibleMs = 0;
+    var systemInfo = window._picoSystemInfo || {};
+    if (systemInfo.has_board === false && !(webExploreMode && webExploreMovesActive)) {
+        if (computerMoveArrow === move) {
+            visibleMs = WEB_ONLY_COMPUTER_ARROW_MS - (performance.now() - computerMoveArrowShownAt);
+        } else if (isLiveUpdate && !_tutorMoveActive && computerMoveArrowTimer === null) {
+            // A live move can be confirmed before its clock/LED notification.
+            visibleMs = WEB_ONLY_COMPUTER_ARROW_MS;
+        }
+    }
+    clearComputerMoveArrow();
+    if (visibleMs > 0) {
+        // The FEN update may have cleared Chessground's drawings. Reapply the
+        // arrow for the remaining time without delaying the board position.
+        addArrow(move, 'computer');
+        computerMoveArrowTimer = setTimeout(clearComputerMoveArrow, visibleMs);
+    }
 }
 
 var _brainHintActive = false;
@@ -410,6 +451,7 @@ function showBrainHint(squares) {
         return { orig: sq, brush: 'green' };
     });
     chessground1.setShapes(shapes);
+    computerMoveArrow = null;
     _brainHintActive = shapes.length > 0;
     _tutorMoveActive = false;
     _tutorMoveShownAt = 0;
@@ -430,6 +472,7 @@ function showTutorMove(ucimove, minSecs) {
         { orig: squares[0], brush: 'green' },
         { orig: squares[1], brush: 'green' }
     ]);
+    computerMoveArrow = null;
     _tutorMoveActive = true;
     _brainHintActive = false;
     _tutorMoveShownAt = Date.now();
@@ -447,6 +490,8 @@ function addArrow(ucimove, play) {
     }
     var shapes = { orig: move[0], dest: move[1], brush: brush };
     chessground1.setShapes([shapes]);
+    computerMoveArrow = play === 'computer' ? ucimove : null;
+    if (computerMoveArrow !== null) computerMoveArrowShownAt = performance.now();
 }
 
 function figurinizeMove(move) {
@@ -1967,6 +2012,8 @@ function download() {
 }
 
 function newBoard(fen) {
+    clearComputerMoveArrow();
+    lastConfirmedComputerMove = null;
     webExploreMovesActive = false;
     webHistoryMerged = false;
     setLivePgnTreeActive(true);
@@ -3577,7 +3624,9 @@ function goToDGTFen() {
                 updateDGTPosition(data);
                 if (window.chessground1) { window.chessground1.redrawAll(); }
                 highlightBoard(data.move, data.play);
-                addArrow(data.move, data.play);
+                // This snapshot contains only committed moves. An engine arrow
+                // is shown separately while its move is waiting to be played.
+                if (data.play !== 'computer') addArrow(data.move, data.play);
                 updateTutorMistakes(data.mistakes);
             }
         } else {
@@ -3897,6 +3946,7 @@ $(function () {
 
         function connectWebSocket() {
             var ws = new WebSocket('ws://' + location.host + '/event');
+            var receivedSystemInfo = false;
 
             ws.onopen = function () {
                 // Reset backoff on successful connection.
@@ -3919,6 +3969,10 @@ $(function () {
                     case 'Fen':
                         pickPromotion(null) // reset promotion dialog if still showing
                         clearBrainHint();
+                        if (data.play === 'user' || data.play === 'review' || data.play === 'reload') {
+                            lastConfirmedComputerMove = null;
+                            clearComputerMoveArrow();
+                        }
                         updateFinishedPosition(data.fen);
                         updateDGTPosition(data);
                         // The final board and its result belong to the same update.
@@ -3954,6 +4008,8 @@ $(function () {
                             if (window.setPicoEngineTurn) window.setPicoEngineTurn(false);
                         }
                         if (data.play === 'computer') {
+                            confirmComputerMoveArrow(data.move, receivedSystemInfo);
+                            if (!(webExploreMode && webExploreMovesActive)) highlightBoard(data.move, 'computer');
                             if (window.setPicoGameActive) window.setPicoGameActive(true);
                             if (window.setPicoEngineTurn) window.setPicoEngineTurn(true);
                         }
@@ -3962,6 +4018,8 @@ $(function () {
                         }
                         break;
                     case 'Game':
+                        clearComputerMoveArrow();
+                        lastConfirmedComputerMove = null;
                         resetWebExploreForPlayablePosition();
                         _tutorMoveActive = false;
                         clearBrainHint();
@@ -4062,6 +4120,11 @@ $(function () {
                         }
                         break;
                     case 'Light':
+                        // The clock/LED notification can arrive after the board
+                        // update when the move was automatically played.
+                        if (data.move === lastConfirmedComputerMove) break;
+                        clearTimeout(computerMoveArrowTimer);
+                        computerMoveArrowTimer = null;
                         var tmp_board = new Chess(currentPosition.fen, chessGameType);
                         var tmp_move = tmp_board.move(data.move, { sloppy: true });
                         if (tmp_move !== null) {
@@ -4076,18 +4139,15 @@ $(function () {
                             _tutorMoveActive = false;
                             _tutorMoveShownAt = 0;
                             if (_remaining > 0) {
-                                setTimeout(function () {
-                                    _brainHintActive = false;
-                                    highlightBoard(_lightMove, 'computer');
-                                    addArrow(_lightMove, 'computer');
+                                computerMoveArrowTimer = setTimeout(function () {
+                                    computerMoveArrowTimer = null;
+                                    showComputerMoveArrow(_lightMove);
                                 }, _remaining);
                                 break;
                             }
                         }
                         _tutorMoveActive = false;
-                        _brainHintActive = false;
-                        highlightBoard(data.move, 'computer');
-                        addArrow(data.move, 'computer');
+                        showComputerMoveArrow(data.move);
                         break;
                     case 'TutorMove':
                         showTutorMove(data.move, data.min_secs);
@@ -4120,6 +4180,7 @@ $(function () {
                         promotionDialog(data.move);
                         break;
                     case 'SystemInfo':
+                        receivedSystemInfo = true;
                         // Live update of interaction_mode / play_mode so the
                         // diagram immediately locks/unlocks when mode changes.
                         var _analysisClockModeChanged = updateAnalysisClockSystemInfo(data.msg);

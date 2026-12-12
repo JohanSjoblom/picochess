@@ -329,7 +329,10 @@ explicitly requires it.
   according to NOEBOARD/REMOTE/eboard rules.
 - When the user explicitly turns Explore OFF, the web client must perform a
   full live-position sync, equivalent to the Sync button, including restoring
-  the last real move highlight/arrow and discarding explorer-only highlights.
+  the last real move highlight and discarding explorer-only highlights.
+- A confirmed engine move keeps its square highlights. Clear its yellow arrow
+  immediately on physical confirmation, or after at least 400 ms of visibility
+  in NOEBOARD. Sync and reconnect must not replay a confirmed arrow.
 - Avoid rebuilding a complex Explore state machine. Prefer preserving current
   user intent, explicit user toggles, and the small set of defensive OFF resets.
 - Pos-without-edit MAME history is composed on the server for every browser

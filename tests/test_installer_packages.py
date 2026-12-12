@@ -114,6 +114,7 @@ class TestInstallerPackages(unittest.TestCase):
     def test_main_installer_only_replaces_existing_engines_for_large(self):
         source = (REPO_ROOT / "install-picochess.sh").read_text()
         parser = source.split("set_ini_setting()", 1)[0]
+        parser += source[source.index("engines_present()"):source.index("# This script can run before")]
         engine_step = source.split("# install engines as install user if needed\n", 1)[1]
         engine_step = engine_step.split("# Remove empty gamesdb placeholder", 1)[0]
         cases = [
@@ -216,7 +217,7 @@ class TestInstallerPackages(unittest.TestCase):
             fake_bin = root / "bin"
             fake_bin.mkdir(exist_ok=True)
             library = root / "libstdc++.so.6"
-            library.write_bytes(b"GLIBCXX_3.4.30\0" + f"GLIBCXX_3.4.{cxx}".encode())
+            library.write_bytes(b"\0".join(f"GLIBCXX_3.4.{n}".encode() for n in range(28, cxx + 1)))
             hashes = root / "pinned-hashes"
             hashes.write_text("".join(f"{digest} {name}\n" for name, digest in pinned_hashes().items()))
             stubs = {
@@ -353,6 +354,40 @@ class TestInstallerPackages(unittest.TestCase):
             if expected:
                 self.assertEqual(expected, result.stdout.strip().splitlines()[-1])
 
+    def test_below_historical_minimum_stops_before_prompt_or_download(self):
+        for arch in ("aarch64", "x86_64"):
+            for variant in ("small", "large"):
+                for glibc, cxx, required in (("2.33", 32, "2.34"), ("2.9", 30, "2.34"),
+                                              ("2.41", 29, "GLIBCXX_3.4.30")):
+                    with self.subTest(arch=arch, variant=variant, glibc=glibc, cxx=cxx):
+                        _, result = self.install_engines(arch, variant, glibc=glibc, cxx=cxx,
+                                                         answer="2\n", cancelled=True)
+                        self.assertEqual(3, result.returncode)
+                        self.assertIn(required, result.stderr)
+                        self.assertNotIn("Selection", result.stderr)
+
+    def test_main_skips_runtime_check_only_when_preserving_or_skipping_engines(self):
+        main = (REPO_ROOT / "install-picochess.sh").read_text()
+        script = main.split("set_ini_setting()", 1)[0] + '\nREPO_DIR="$HOME"\n'
+        script += main[main.index("# BEGIN engine selection"):main.index('if [ "$SKIP_UPDATE" = false ]')]
+        root = Path(self.env["HOME"])
+        for arch in ("aarch64", "x86_64"):
+            for command, output in (("uname", arch), ("getconf", "glibc 2.31")):
+                stub = root / "bin" / command
+                stub.write_text(f"#!/bin/sh\necho {output}\n")
+                stub.chmod(0o755)
+            for existing in (False, True):
+                if existing:
+                    folder = root / "engines" / arch
+                    folder.mkdir(parents=True)
+                    (folder / "engine").touch()
+                for variant in ("small", "large", "noengines"):
+                    with self.subTest(arch=arch, variant=variant, existing=existing):
+                        result = subprocess.run(["sh", "-c", script, "test", variant], env=self.env,
+                                                stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                        skipped = variant == "noengines" or (variant == "small" and existing)
+                        self.assertEqual(skipped, result.returncode == 0, result.stderr)
+
     def test_runtime_thresholds(self):
         for arch, variant, glibc, cxx, release in (
             ("aarch64", "small", "2.38", 30, "v4.4.1"),
@@ -360,7 +395,7 @@ class TestInstallerPackages(unittest.TestCase):
             ("x86_64", "small", "2.38", 31, "v4.2.0"),
             ("x86_64", "large", "2.38", 32, "v4.4.1"),
             ("x86_64", "small", "2.37", 32, "v4.2.0"),
-            ("aarch64", "small", "2.9", 32, "v4.2.0"),
+            ("aarch64", "small", "2.34", 30, "v4.2.0"),
             ("x86_64", "small", "2.100", 32, "v4.4.1"),
             ("x86_64", "small", "unknown", 32, "v4.4.1"),
         ):

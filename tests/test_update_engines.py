@@ -53,7 +53,7 @@ class TestUpdateEngines(unittest.TestCase):
             target = self.fake_bin / name
             target.write_text("#!/bin/sh\n" + body)
             target.chmod(0o755)
-        (self.root / "libstdc++.so.6").write_text("GLIBCXX_3.4.32")
+        (self.root / "libstdc++.so.6").write_text("GLIBCXX_3.4.30\0GLIBCXX_3.4.32")
         shutil.copy2(REPO / "install-engines.sh", self.repo)
         pinned = re.findall(r'releases/download/(v[\d.]+/[^"/]+)"\n\s*[A-Z0-9_]+_SHA256="([0-9a-f]{64})"',
                             (REPO / "install-engines.sh").read_text(encoding="utf-8"))

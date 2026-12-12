@@ -3044,6 +3044,36 @@ class TestTutorFollowsVariantSwitch(unittest.IsolatedAsyncioTestCase):
     def tutor_owns_analysis(self):
         return self.controller.is_coach_analyser() and self.tutor.can_use_coach_analyser()
 
+    async def test_engine_selections_run_in_order_without_blocking_clock_events(self):
+        queue = asyncio.Queue()
+        release = asyncio.Event()
+        seen = []
+        first, level, second, clock = Event.NEW_ENGINE(), Event.LEVEL(), Event.NEW_ENGINE(), Event.CLOCK_TIME()
+
+        async def handle(event):
+            seen.append(event)
+            if event is first:
+                await release.wait()
+
+        self.controller.event_tasks = set()
+        self.controller.process_main_events = handle
+        for event in (first, level, second, clock, None):
+            queue.put_nowait(event)
+        with patch.object(mainloop, "evt_queue", queue):
+            await asyncio.wait_for(self.controller.event_consumer(), 2)
+            release.set()
+            await asyncio.wait_for(queue.join(), 2)
+        self.assertEqual([first, clock, level, second], seen)
+
+    async def test_leaving_pgn_engine_retires_headers_at_move_zero(self):
+        self.state.engine_file = "engines/x86_64/extra/pgn_engine"
+        self.controller.pgn_mode = mainloop.MainLoop.pgn_mode.__get__(self.controller)
+        self.controller.shared = {"headers": {"Event": "Replay", "Result": "1/2-1/2"}}
+        with patch.object(mainloop.ModeInfo, "pgn_mode", True):
+            await self.select_engine("chess")
+            self.assertFalse(mainloop.ModeInfo.get_pgn_mode())
+            self.assertNotIn("headers", self.controller.shared)
+
     async def test_variant_engine_stops_tutor_and_standard_engine_resyncs_it(self):
         self.state.game.push_san("e4")
         await self.controller.set_picotutor_position(new_game=True)

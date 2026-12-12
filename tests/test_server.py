@@ -1380,6 +1380,22 @@ class TestServerWebDisplayLevelSnapshot(unittest.IsolatedAsyncioTestCase):
             is_mame=False, mame_capabilities={},
         ))
 
+    async def test_repeat_selection_has_fresh_readiness_even_at_same_elo(self):
+        await self.start("")
+        info = self.shared["system_info"]
+        self.assertEqual(0, info["engine_ready_revision"])
+        for revision in (1, 2):
+            await self.engine_without_levels()
+            await self.display.task(Message.SYSTEM_INFO(info={"engine_elo": 3190}))
+            self.assertEqual(revision, info["engine_ready_revision"])
+
+    async def test_partial_system_info_keeps_engine_name_during_remote_mode(self):
+        await self.start("")
+        await self.mode(Mode.REMOTE)
+        await self.display.task(Message.SYSTEM_INFO(info={"engine_elo": 2200}))
+        await self.mode(Mode.NORMAL)
+        self.assertEqual("Lc0", self.shared["system_info"]["engine_name"])
+
     async def test_level_change_survives_analysis_and_back(self):
         await self.start("Elo@2200")
         await self.level("Elo@1800")

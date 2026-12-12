@@ -5186,6 +5186,17 @@ class MainLoop:
 
     async def event_consumer(self):
         """Event consumer for main"""
+        # A second selection must not replace self.engine while the first
+        # is still starting it. Keep the paired LEVEL events in order too.
+        selection_lock = asyncio.Lock()
+
+        async def dispatch(event):
+            if isinstance(event, (Event.LEVEL, Event.NEW_ENGINE)):
+                async with selection_lock:
+                    await self.process_main_events(event)
+            else:
+                await self.process_main_events(event)
+
         logger.debug("evt_queue ready")
         try:
             while True:
@@ -5199,7 +5210,7 @@ class MainLoop:
                 # @todo check if this should not do create_task either
                 # create_task should make program more responsive to user tasks
                 event_task = asyncio.create_task(
-                    process_queued_event(event, self.process_main_events, evt_queue)
+                    process_queued_event(event, dispatch, evt_queue)
                 )
                 track_event_task(event_task, self.event_tasks)
                 await asyncio.sleep(0.05)  # balancing message queues
@@ -5551,6 +5562,7 @@ class MainLoop:
                 await self.stop_search()
             # Closeout the engine process and threads
 
+            was_pgn = self.pgn_mode()
             self.state.engine_file = event.eng["file"]
             self.state.artwork_in_use = False
             engine_file_to_load = self.state.engine_file  # assume not mame
@@ -5677,6 +5689,12 @@ class MainLoop:
                     sys.exit(-1)
 
             ModeInfo.set_retro_features(self.engine.get_mame_capabilities().retro_info())
+
+            # At move zero the next New Game is a position refresh and
+            # preserves headers. Retire replay metadata before that refresh.
+            if was_pgn and not self.pgn_mode():
+                ModeInfo.set_pgn_mode(mode=False)
+                self.shared.pop("headers", None)
 
             continue_pending_game = False
             if self.online_mode():

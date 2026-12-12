@@ -34,6 +34,15 @@ Use a test game for actions that replace or end games, overwrite save slots,
 or change persistent settings. MCP checks complement unit tests and do not
 replace physical board/clock testing.
 
+## Emulated E-Boards
+
+[`tools/dgt_bt_poc/README.md`](tools/dgt_bt_poc/README.md) describes emulated
+DGT boards (USB and Bluetooth) and Bluetooth LE boards (ChessLink, Chessnut,
+iChessOne) that run PicoChess's unmodified drivers in a Linux VM, amd64 or
+arm64 (a Lima VM on Apple Silicon). Use them for installer, service and
+eboard-connection changes; they do not cover real radio, the DGTPi clock or
+Raspberry Pi kernels.
+
 ## Wayland And Artwork
 
 Preserve the current X11 and Wayland split for retro/MAME artwork handling.

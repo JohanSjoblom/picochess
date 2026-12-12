@@ -17,12 +17,37 @@ Chessnut and iChessOne.
 | `vm_service_test.sh` | Scenarios against an installed `picochess.service`. |
 | `ble_eboard.py` | Bluetooth LE boards: ChessLink (Millennium), Chessnut and iChessOne. Takes over the second `btvirt` controller, advertises the board's name with its GATT service, answers the driver's commands and plays moves given on the command line. |
 | `vm_ble_test.sh` | The three BLE boards against an installed `picochess.service`. |
+| `lima_arm64.sh` | On a Mac with Apple Silicon: creates a Debian 13 arm64 VM with Lima, with a kernel that has `hci_vhci`. |
 
 ## Requirements
 
-A Linux x86_64 VM with root access. Tested on Debian 13 (amd64, generic
-kernel). The kernel needs `hci_vhci` for Bluetooth and `dummy_hcd` plus
-`libcomposite` for USB.
+A Linux VM with root access. Tested on Debian 13 amd64 (generic kernel) and
+Debian 13 arm64 (a Lima VM on Apple Silicon, see below). The kernel needs
+`hci_vhci` for Bluetooth and `dummy_hcd` plus `libcomposite` for USB.
+`vm_setup.sh` adds the test user to `bluetooth` and `dialout`, as Raspberry Pi
+OS does for its first user.
+
+### arm64 VM on Apple Silicon
+
+[Lima](https://lima-vm.io) runs Debian 13 arm64 natively with Apple's
+virtualization, the same architecture as a Raspberry Pi. From this directory
+on the Mac:
+
+```bash
+brew install lima
+sh lima_arm64.sh            # creates the VM pico-arm64
+limactl shell pico-arm64
+```
+
+`lima_arm64.sh` makes two kernel changes that `vm_setup.sh` relies on. Lima's
+Debian image boots the `cloud-arm64` kernel, which has no Bluetooth at all, so
+the script switches to Debian's generic arm64 kernel. That kernel is built
+without `hci_vhci` (`CONFIG_BT_HCIVHCI` is not set), so the script builds the
+module from the kernel's own source. After a kernel update, run the build part
+again or recreate the VM. The USB gadget modules are part of the arm64 kernel.
+
+Inside the VM, continue with [Testing a branch](#testing-a-branch). Stop the
+VM with `limactl stop pico-arm64` and remove it with `limactl delete pico-arm64`.
 
 Containers do not work: the kernel refuses Bluetooth sockets outside the
 initial network namespace, and the USB gadget needs kernel modules.
@@ -47,7 +72,7 @@ sudo sh vm_setup.sh
 sudo sh vm_run.sh
 ```
 
-`vm_setup.sh` adds the user to the `bluetooth` group; log in again before
+`vm_setup.sh` adds the user to the `bluetooth` and `dialout` groups; log in again before
 `vm_run.sh`.
 
 `vm_run.sh` starts its own `btvirt` and expects exactly two controllers. If
@@ -60,9 +85,34 @@ sudo sh vm_run.sh
 sudo systemctl start dgt-btvirt dgt-bt-board picochess
 ```
 
+## Testing a branch
+
+To test a pull request or another branch, put its code in `/opt/picochess`
+before the installer runs. `install-picochess.sh` updates `master` and
+named branches from GitHub, but leaves a detached checkout as it is:
+
+```bash
+sudo install -d -o "$USER" -g "$USER" /opt/picochess
+git clone https://github.com/JohanSjoblom/picochess /opt/picochess
+cd /opt/picochess
+git fetch https://github.com/<owner>/picochess <branch>
+git checkout --detach FETCH_HEAD
+sudo ./install-picochess.sh
+sudo systemctl start picochess   # a first installation expects a reboot
+```
+
+On an existing installation, run the same `git fetch` and `git checkout` in
+`/opt/picochess`, then `sudo ./install-picochess.sh pico` to repeat the update
+steps without a system upgrade. Back up `picochess.ini` first if the test
+changes it.
+
+The tools in this directory need not come from the branch under test; any
+checkout of the branch that has them works. Then follow the next section.
+
 ## Against an installed PicoChess
 
-1. Install PicoChess with `sudo ./install-picochess.sh`, so that it lives in
+1. Install PicoChess with `sudo ./install-picochess.sh` (or as described in
+   [Testing a branch](#testing-a-branch)), so that it lives in
    `/opt/picochess` and runs as `picochess.service`.
 2. From this directory (any copy of it works; the scripts find their own files):
 

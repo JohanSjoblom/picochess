@@ -4624,7 +4624,7 @@ class MainLoop:
         pgn_game: Game | None = None,
         show_headers: bool = True,
     ):
-        """Read game from PGN file"""
+        """Read a PGN and return the new game ID on successful setup."""
         logger.debug("molli: read game from pgn file")
 
         using_loaded_pgn_object = pgn_game is not None
@@ -4650,6 +4650,7 @@ class MainLoop:
         engine = self._require_engine()
         picotutor = self._require_picotutor()
         clear_preserved_mame_history(self.shared)
+        loaded_game_id = history_scope(self.shared)["gameid"]
         loaded_pgn_has_variations = pgn_has_variations(l_game_pgn)
         self.state.loaded_pgn_has_variations = loaded_pgn_has_variations
         replay_regeneration_override = self.state.pgn_replay_tutor_regeneration_override
@@ -4997,6 +4998,7 @@ class MainLoop:
                 self.state.autoplay_half_moves = 0  # remember last seen autoplay move
                 if self.state.interaction_mode == Mode.PGNREPLAY:
                     self._start_pgn_replay_autoplay()
+        return loaded_game_id
 
     def emulation_mode(self):
         emulation = False
@@ -7703,7 +7705,13 @@ class MainLoop:
                 show_headers = getattr(event, "show_headers", True)
                 if show_headers:
                     await DisplayMsg.show(Message.READ_GAME(pgn_filename=event.pgn_filename))
-                await self.read_pgn_file(event.pgn_filename, show_headers=show_headers)
+                loaded_game_id = None
+                try:
+                    loaded_game_id = await self.read_pgn_file(event.pgn_filename, show_headers=show_headers)
+                finally:
+                    on_complete = getattr(event, "on_complete", None)
+                    if on_complete is not None:
+                        on_complete(loaded_game_id)
                 await self._start_or_stop_analysis_as_needed()
 
         elif isinstance(event, Event.CONTLAST):

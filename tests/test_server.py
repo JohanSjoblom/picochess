@@ -1935,6 +1935,39 @@ class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
         fire.assert_not_awaited()
 
 
+class TestLoadGameAcknowledgement(unittest.IsolatedAsyncioTestCase):
+    async def test_waiting_clients_receive_only_their_own_result(self):
+        events = asyncio.Queue()
+
+        async def load(slot):
+            handler = Mock(shared={})
+            handler.get_argument.side_effect = {"action": "load_game", "slot": slot, "wait": "1"}.get
+            await ChannelHandler.post(handler)
+            return handler.write.call_args.args[0]
+
+        with patch("utilities.evt_queue", events):
+            first = asyncio.create_task(load("1"))
+            second = asyncio.create_task(load("2"))
+            one = await asyncio.wait_for(events.get(), 1)
+            two = await asyncio.wait_for(events.get(), 1)
+            self.assertEqual("picochess_game_1.pgn", one.pgn_filename)
+            two.on_complete("second")
+            self.assertEqual({"gameid": "second"}, await second)
+            self.assertFalse(first.done())
+            one.on_complete(None)
+            self.assertIn("error", await first)
+
+    async def test_browser_load_still_returns_immediately(self):
+        handler = Mock(shared={})
+        handler.get_argument.side_effect = {"action": "load_game", "slot": "4"}.get
+        with patch("server.Observable.fire", new_callable=AsyncMock) as fire:
+            await ChannelHandler.post(handler)
+        event = fire.await_args.args[0]
+        self.assertEqual("last_replay.pgn", event.pgn_filename)
+        self.assertFalse(hasattr(event, "on_complete"))
+        handler.write.assert_not_called()
+
+
 class TestServerTournamentTimeControl(unittest.IsolatedAsyncioTestCase):
     async def _post_tournament(self, tournament):
         handler = Mock()

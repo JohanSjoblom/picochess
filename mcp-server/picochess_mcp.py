@@ -80,7 +80,9 @@ _AUTHENTICATED_OPENER = urllib.request.build_opener(_NoRedirectHandler())
 _REMOTE_AUTH_ACTIONS = frozenset({"new_engine", "new_time", "set_mode", "picotutor"})
 
 
-def _request_json(path: str, params: dict[str, str], post: bool = False) -> dict:
+def _request_json(
+    path: str, params: dict[str, str], post: bool = False, timeout: float = REQUEST_TIMEOUT_SECONDS
+) -> dict:
     """Call a PicoChess endpoint like the browser does and return its JSON body ({} when empty).
 
     GET sends the parameters in the query string; POST sends them form-encoded.
@@ -98,7 +100,7 @@ def _request_json(path: str, params: dict[str, str], post: bool = False) -> dict
         request.add_header("Authorization", f"Basic {login}")
     try:
         opener = _AUTHENTICATED_OPENER.open if authenticated else urllib.request.urlopen
-        with opener(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+        with opener(request, timeout=timeout) as response:
             body = response.read().decode("utf-8")
     # ToolError reaches the model with its message; other exceptions are reported as crashes.
     except urllib.error.HTTPError as exc:
@@ -712,7 +714,13 @@ async def get_game() -> dict[str, Any]:
     move, or the latest move outside play mode: "no remark" means the Watcher
     rated it without objection or has not rated it yet.
     """
+    return await _get_game()
+
+
+async def _get_game(expected_game_id: str | None = None) -> dict[str, Any]:
     info, message, settings = await asyncio.gather(_system_info(), _last_move_message(), _current_settings())
+    if expected_game_id and (message.get("history_scope") or {}).get("gameid") != expected_game_id:
+        raise ToolError("The current game no longer matches the loaded game. Check with get_game.")
     variant = message.get("variant", "chess")
     if variant != "chess":
         return {
@@ -1339,18 +1347,6 @@ def _slot_summary(slot: str) -> dict[str, Any]:
     return summary
 
 
-def _loaded_board(game: chess.pgn.Game) -> chess.Board:
-    """Return the position PicoChess shows after loading game: PicoStop limits the moves applied."""
-    board = game.board()
-    moves = list(game.mainline_moves())
-    stop = game.headers.get("PicoStop")
-    if stop is not None and stop.strip().isdigit():
-        moves = moves[: int(stop)]
-    for move in moves:
-        board.push(move)
-    return board
-
-
 @server.tool(annotations=ToolAnnotations(title="List saved games", read_only_hint=True, open_world_hint=False))
 async def list_saved_games() -> dict[str, Any]:
     """Describe the games in PicoChess's save slots, like the web client's Load from Slot menu.
@@ -1418,23 +1414,16 @@ async def load_game(slot: Literal["1", "2", "3", "last game", "last replay"]) ->
     finished game opens for review. With an e-board, PicoChess then guides
     the user to set up the pieces. Returns the loaded game, as get_game does.
     """
-    game, _ = _read_slot(slot)
-    if game is None and os.path.isdir(_GAMES_DIR):
-        raise ToolError(f"Slot {slot} is empty. Use list_saved_games to see the saved games.")
-    previous = await _last_move_message()
-    await _post_channel_action({"action": "load_game", "slot": _LOAD_SLOTS[slot]})
-    expected = _loaded_board(game) if game is not None else None
-
-    def loaded(message: dict) -> bool:
-        # Read Game publishes a fresh history scope even for identical positions.
-        if message.get("play") != "reload" or message.get("history_scope") == previous.get("history_scope"):
-            return False
-        return expected is None or (
-            _same_position(message.get("fen"), expected.fen()) and _move_count(message) == len(expected.move_stack)
-        )
-
-    await _wait_for_message(loaded, f"load the game from slot {slot}", SETUP_TIMEOUT_SECONDS)
-    result = await get_game()
+    # Only the target PicoChess instance knows what its slots contain.
+    response = await asyncio.to_thread(
+        _request_json, "/channel", {"action": "load_game", "slot": _LOAD_SLOTS[slot], "wait": "1"},
+        True, SETUP_TIMEOUT_SECONDS + REQUEST_TIMEOUT_SECONDS,
+    )
+    if response.get("error"):
+        raise ToolError(f"Slot {slot}: {response['error']}")
+    if not response.get("gameid"):
+        raise ToolError("PicoChess did not confirm the load. Check with get_game before continuing.")
+    result = await _get_game(expected_game_id=response["gameid"])
     result["status"] = f"loaded slot {slot}; {result['status']}"
     return result
 

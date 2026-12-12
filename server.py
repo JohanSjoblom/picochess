@@ -1453,7 +1453,28 @@ class ChannelHandler(ServerRequestHandler):
                 pgn_fn = "last_replay.pgn"
             else:
                 pgn_fn = f"picochess_game_{slot}.pgn"
-            await Observable.fire(Event.READ_GAME(pgn_filename=pgn_fn, show_headers=False))
+            if self.get_argument("wait", "0") != "1":
+                await Observable.fire(Event.READ_GAME(pgn_filename=pgn_fn, show_headers=False))
+                return
+
+            # Observable copies events. A closure keeps the future local to
+            # this request and ignores late completion after a timeout.
+            completion = asyncio.get_running_loop().create_future()
+
+            def on_complete(game_id):
+                if not completion.done():
+                    completion.set_result(game_id)
+
+            await Observable.fire(Event.READ_GAME(pgn_filename=pgn_fn, show_headers=False, on_complete=on_complete))
+            try:
+                game_id = await asyncio.wait_for(completion, timeout=30)
+            except asyncio.TimeoutError:
+                self.write({"error": "Load timed out. The game may still change."})
+                return
+            if not game_id:
+                self.write({"error": "Could not load the game. Check that the slot contains a valid PGN."})
+                return
+            self.write({"gameid": game_id})
         elif action == "game_end":
             _result_map = {
                 "white": GameResult.WIN_WHITE,

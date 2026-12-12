@@ -189,7 +189,7 @@ Claude Code starts the server when the session begins. After changing `picochess
 | Change engine or level | `POST /channel` with `action=new_engine`, `file` and `level` |
 | Resign | `POST /channel` with `action=resign_game` |
 | Save to a slot | `POST /channel` with `action=save_game` and `slot` 1-3; PicoChess writes `games/picochess_game_<slot>.pgn` |
-| Load from a slot | `POST /channel` with `action=load_game` and `slot`: 0 last game, 1-3, 4 last replay |
+| Load from a slot | `POST /channel` with `action=load_game` and `wait=1`. Slots 0 and 4 select the last game and last replay. Slots 1–3 select user saves. PicoChess returns the loaded game ID. Older servers can start a load without confirming it, so MCP reports an unconfirmed load in that case. |
 | Set the result | `POST /channel` with `action=game_end` and `result=white`, `black` or `draw` |
 | Set a position | `POST /channel` with `action=set_position` and `fen` |
 | Switch mode | `POST /channel` with `action=set_mode` and `mode=normal` or `mode=ponder`. PicoChess's internal `Mode.PONDER` is the menu's Analysis mode; its `analysis` value is the menu's Move Hint mode. |

@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import picochess_mcp as mcp
 
@@ -22,16 +22,25 @@ class TestCommandCompletion(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(4, mcp._system_info.await_count)
             self.assertEqual(3190, result["engine_elo"])
 
-    async def test_remote_load_waits_for_fresh_reload_even_at_same_position(self):
-        previous = {"play": "reload", "history_scope": {"gameid": "old"}}
-        loaded = {"play": "reload", "history_scope": {"gameid": "new"}}
+    async def test_load_uses_server_slot_and_checks_returned_game(self):
+        message = {"play": "reload", "history_scope": {"gameid": "loaded"}}
         with patch.multiple(
             mcp,
-            _GAMES_DIR="/missing-picochess-games",
-            _last_move_message=AsyncMock(side_effect=[previous, previous, dict(loaded, play="newgame"), loaded]),
-            _post_channel_action=AsyncMock(),
-            get_game=AsyncMock(return_value={"status": "playing"}),
-            POLL_INTERVAL_SECONDS=0,
+            _read_slot=Mock(side_effect=AssertionError("local slots are unrelated")),
+            _request_json=Mock(return_value={"gameid": "loaded"}),
+            _last_move_message=AsyncMock(return_value=message),
+            _system_info=AsyncMock(return_value={}),
+            _current_settings=AsyncMock(return_value={}),
         ):
-            await mcp.load_game("1")
-            self.assertEqual(4, mcp._last_move_message.await_count)
+            result = await mcp.load_game("1")
+            self.assertIn("loaded slot 1", result["status"])
+            self.assertEqual({"action": "load_game", "slot": "1", "wait": "1"}, mcp._request_json.call_args.args[1])
+            message.update(history_scope={"gameid": "other"}, game_result=True)
+            with self.assertRaisesRegex(mcp.ToolError, "no longer matches"):
+                await mcp.load_game("1")
+
+    async def test_missing_acknowledgement_or_failed_load_cannot_report_success(self):
+        for response, error in (({}, "did not confirm"), ({"error": "empty slot"}, "empty slot")):
+            with patch.object(mcp, "_request_json", return_value=response):
+                with self.assertRaisesRegex(mcp.ToolError, error):
+                    await mcp.load_game("last game")

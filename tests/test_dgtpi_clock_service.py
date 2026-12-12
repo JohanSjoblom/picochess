@@ -37,6 +37,16 @@ class FakeCom:
         return [0, 5, 0, 0, 4, 59]
 
 
+if hasattr(socket, "AF_UNIX"):
+
+    class TrackingClockServer(service.ClockServer):
+        """Keeps the accepted connections so a test can end them like a process exit."""
+
+        def process_request(self, request, client_address):
+            self.__dict__.setdefault("connections", []).append(request)
+            super().process_request(request, client_address)
+
+
 def request(op, *args):
     return json.dumps({"op": op, "args": list(args)}).encode()
 
@@ -83,10 +93,19 @@ class TestClientAndServer(unittest.TestCase):
         listen = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         listen.bind(self.path)
         listen.listen()
-        server = service.ClockServer(com, listen)
+        server = TrackingClockServer(com, listen)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
+        return server
+
+    def stop_server(self, server):
+        """End the service process: its connections and its socket go away."""
+        for connection in getattr(server, "connections", []):
+            connection.shutdown(socket.SHUT_RDWR)
+        server.shutdown()
+        server.server_close()
+        os.unlink(self.path)
 
     def test_client_calls_reach_the_library_through_the_socket(self):
         com = FakeCom()
@@ -129,6 +148,41 @@ class TestClientAndServer(unittest.TestCase):
         self.start_server(com)
         self.assertEqual(0, client.configure())  # reconnects once the service is back
 
+    def test_a_restarted_service_sets_up_the_clock_before_polling_resumes(self):
+        old = self.start_server(FakeCom())
+        client = service.DgtPiComClient(self.path, timeout=0.5)
+        self.addCleanup(client.close_locked)
+        self.assertEqual(0, client.init())
+        self.assertEqual(0, client.configure())
+
+        self.stop_server(old)
+        restarted = FakeCom()
+        self.start_server(restarted)
+        self.assertEqual(-1, client.get_button_message()[0])  # the poll that finds the old connection gone
+        self.assertEqual((1, -0x40, 3), client.get_button_message())
+        self.assertEqual([0, 5, 0, 0, 4, 59], client.get_time())
+        self.assertEqual(["init", "configure", "get_button_message", "get_time"], [c[0] for c in restarted.calls])
+
+    def test_a_reconnect_to_the_running_service_does_not_set_it_up_again(self):
+        com = FakeCom()
+        self.start_server(com)
+        client = service.DgtPiComClient(self.path)
+        self.addCleanup(client.close_locked)
+        self.assertEqual(0, client.init())
+        self.assertEqual(0, client.configure())
+        client.close_locked()
+        self.assertEqual([0, 5, 0, 0, 4, 59], client.get_time())
+        self.assertEqual(["init", "configure", "get_time"], [c[0] for c in com.calls])
+
+    def test_a_fresh_service_reports_a_clock_that_cannot_be_set_up(self):
+        com = FakeCom()
+        com.init = lambda: com.calls.append(("init", ())) or -1
+        self.start_server(com)
+        client = service.DgtPiComClient(self.path)
+        self.addCleanup(client.close_locked)
+        self.assertIsNone(client.get_time())
+        self.assertEqual(["init"], [c[0] for c in com.calls])
+
 
 class TestOpenDgtpicom(unittest.TestCase):
     def setUp(self):
@@ -166,6 +220,22 @@ class TestServiceStart(unittest.TestCase):
         self.assertFalse([line for line in settings if "/opt/picochess" in line])
         for path in ("etc/picochess.service", "install-picochess.sh"):
             self.assertNotIn("CAP_SYS_RAWIO", (REPO_ROOT / path).read_text(encoding="utf-8"), path)
+
+
+class TestShutdownDgtpi(unittest.TestCase):
+    def test_holds_the_clock_lock_so_polling_cannot_interleave(self):
+        import utilities
+
+        held = []
+        com = mock.Mock()
+        com.init.side_effect = lambda: held.append(service.CLOCK_LOCK.locked()) or 0
+        com.configure.return_value = com.off.return_value = 0
+        with mock.patch.object(utilities, "open_dgtpicom", return_value=com):
+            with mock.patch.object(utilities.time, "sleep"):
+                utilities.shutdown_dgtpi()
+        self.assertEqual([True], held)
+        self.assertFalse(service.CLOCK_LOCK.locked())
+        com.stop.assert_called_once_with()
 
 
 class TestImportWithoutUnixSockets(unittest.TestCase):

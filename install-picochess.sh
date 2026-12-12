@@ -834,14 +834,23 @@ drop_python_caps() {
 drop_python_caps "$(readlink -f "$REPO_DIR/venv/bin/python")"
 drop_python_caps "$(readlink -f "$(command -v python3 2>/dev/null)" 2>/dev/null)"
 # Bluetooth rights go to a root-owned bluepy-helper built from pinned source,
-# not to the copy in the user-owned venv.
-for venv_helper in "$REPO_DIR"/venv/lib/python*/site-packages/bluepy/bluepy-helper; do
-    if [ -f "$venv_helper" ] && [ -n "$(getcap "$venv_helper" 2>/dev/null)" ]; then
-        setcap -r "$venv_helper" || echo "Warning: could not remove capabilities from $venv_helper" >&2
-    fi
-done
-INSTALL_USER="$INSTALL_USER" sh "$REPO_DIR/install-bluepy-helper.sh" || \
+# not to the copy in the user-owned venv. Take them from the venv copy only
+# once the root-owned helper is in place.
+if INSTALL_USER="$INSTALL_USER" sh "$REPO_DIR/install-bluepy-helper.sh"; then
+    for venv_helper in "$REPO_DIR"/venv/lib/python*/site-packages/bluepy/bluepy-helper; do
+        if [ -f "$venv_helper" ] && [ -n "$(getcap "$venv_helper" 2>/dev/null)" ]; then
+            setcap -r "$venv_helper" || echo "Warning: could not remove capabilities from $venv_helper" >&2
+        fi
+    done
+elif [ -x /usr/local/libexec/picochess/bluepy-helper ] || \
+        [ -n "$(getcap "$REPO_DIR"/venv/lib/python*/site-packages/bluepy/bluepy-helper 2>/dev/null)" ]; then
+    # Bluetooth worked before this update and still does with the old helper;
+    # fail so the boot updater reports it and tries again.
+    echo "Error: bluepy-helper update failed; the previous Bluetooth helper is unchanged." >&2
+    exit 1
+else
     echo "Warning: bluepy-helper was not installed; Bluetooth e-boards will not connect." >&2
+fi
 echo " ------- setcap end ------- "
 
 # Bluetooth sudoers setup

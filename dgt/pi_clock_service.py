@@ -35,6 +35,9 @@ import sys
 import threading
 
 SOCKET_PATH = "/run/picochess-dgtpi.sock"
+# Held around each clock call sequence, by the clock driver and by the
+# shutdown path, so their sequences do not interleave.
+CLOCK_LOCK = threading.Lock()
 MAX_REQUEST = 1024
 MAX_TEXT = 32  # the clock shows 11 characters; longer text is a caller error
 
@@ -111,8 +114,15 @@ class DirectDgtPiCom:
         return list(clock_time.raw)
 
 
-def handle_request(com, line):
-    """Run one request line on com and return the reply as a dict."""
+def handle_request(com, line, state=None):
+    """Run one request line on com and return the reply as a dict.
+
+    state belongs to one service process. A restarted service loads a fresh
+    copy of dgtpicom.so while PicoChess keeps polling without calling init
+    again, so until a client has initialized this process, any other call
+    first initializes and configures the clock. A reconnect to a running
+    process keeps its state and needs neither.
+    """
     try:
         request = json.loads(line)
         op, args = request["op"], request.get("args", [])
@@ -121,7 +131,13 @@ def handle_request(com, line):
         return {"res": -1, "error": "bad request"}
     if not isinstance(args, list) or len(args) != len(checks) or not all(c(a) for c, a in zip(checks, args)):
         return {"res": -1, "error": "bad arguments for " + op}
+    if state is not None and state["fresh"] and op not in ("init", "stop"):
+        if com.init() < 0 or (op != "configure" and com.configure() < 0):
+            return {"res": -1, "error": "clock not ready"}
+        state["fresh"] = False
     result = getattr(com, op)(*args)
+    if state is not None and op == "init" and result >= 0:
+        state["fresh"] = False
     if op == "get_button_message":
         return {"res": result[0], "out": list(result[1:])}
     if op == "get_time":
@@ -232,7 +248,7 @@ class _Handler(socketserver.StreamRequestHandler):
                 reply = {"res": -1, "error": "request too long"}
             else:
                 with self.server.com_lock:
-                    reply = handle_request(self.server.com, line)
+                    reply = handle_request(self.server.com, line, self.server.state)
             self.wfile.write(json.dumps(reply).encode() + b"\n")
 
 
@@ -249,6 +265,7 @@ if hasattr(socketserver, "UnixStreamServer"):
             self.socket = listen_socket
             self.com = com
             self.com_lock = threading.Lock()
+            self.state = {"fresh": True}
 
 
 def main(argv):

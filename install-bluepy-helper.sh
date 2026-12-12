@@ -37,9 +37,16 @@ fi
 tar -xzf "$ARCHIVE" -C "$BUILD_DIR" || exit 1
 make -C "$SOURCE" bluepy-helper >/dev/null || { echo "Error: bluepy-helper build failed" >&2; exit 1; }
 
+# Stage the new helper with its rights next to the old one and rename it into
+# place, so a failure leaves any installed helper as it was.
+STAGED="$HELPER.new"
 install -d -o root -g root -m 0755 "$HELPER_DIR" || exit 1
-rm -f "$STAMP"
-install -o root -g "$INSTALL_GROUP" -m 0750 "$SOURCE/bluepy-helper" "$HELPER" || exit 1
-setcap 'cap_net_raw,cap_net_admin+eip' "$HELPER" || exit 1
+if ! install -o root -g "$INSTALL_GROUP" -m 0750 "$SOURCE/bluepy-helper" "$STAGED" || \
+        ! setcap 'cap_net_raw,cap_net_admin+eip' "$STAGED"; then
+    rm -f "$STAGED"
+    echo "Error: could not install bluepy-helper" >&2
+    exit 1
+fi
+mv -f "$STAGED" "$HELPER" || { rm -f "$STAGED"; exit 1; }
 printf '%s\n' "$BLUEPY_SHA256" > "$STAMP"
 echo "Installed bluepy-helper at $HELPER"

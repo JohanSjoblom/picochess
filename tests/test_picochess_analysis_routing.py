@@ -1539,6 +1539,54 @@ class TestThinkEngineIdleContract(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(self.controller.state.ignore_next_engine_move)
 
 
+class TestTutorSyncWarning(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        game = chess.Board()
+        game.push_san("d4")
+        self.tutor_board = game.copy()
+        move = self.tutor_board.push_san("d6")
+        self.controller = object.__new__(mainloop.MainLoop)
+        self.controller.state = SimpleNamespace(
+            game=game,
+            done_move=move,
+            done_computer_fen=self.tutor_board.board_fen(),
+            interaction_mode=Mode.NORMAL,
+            position_checkpoint_restore_pending=False,
+            is_user_turn=lambda: False,
+            best_sent_depth=Mock(),
+            picotutor=SimpleNamespace(
+                can_use_coach_analyser=lambda: True,
+                get_analysis=AsyncMock(return_value={}),
+                get_board=lambda: self.tutor_board,
+            ),
+        )
+        self.controller.engine = Mock()
+        self.controller.playing_game_analysis_stopped = lambda: False
+        self.controller.is_coach_analyser = lambda: True
+        self.controller.eng_plays = lambda: True
+        self.controller.pgn_mode = lambda: False
+
+    async def test_announced_move_advances_only_tutor_until_board_confirmation(self):
+        state = self.controller.state
+        before = state.game.fen()
+        with self.assertNoLogs("picochess", level="WARNING"):
+            await self.controller.analyse(allow_autoplay=False)
+            self.assertEqual(before, state.game.fen())
+            state.game.push(state.done_move)
+            self.controller._clear_pending_engine_move()
+            await self.controller.analyse(allow_autoplay=False)
+
+    async def test_wrong_tutor_position_still_warns_with_or_without_pending_move(self):
+        self.tutor_board.pop()
+        self.tutor_board.push_san("d5")
+        for pending in (True, False):
+            if not pending:
+                self.controller._clear_pending_engine_move()
+            with self.subTest(pending=pending), self.assertLogs("picochess", level="WARNING") as logs:
+                await self.controller.analyse(allow_autoplay=False)
+            self.assertIn("picotutor board out of sync", logs.output[0])
+
+
 class TestWebAnalysisWidthAfterModeChange(unittest.IsolatedAsyncioTestCase):
     async def test_play_publishes_only_pv1_from_a_ponder_snapshot(self):
         controller = object.__new__(mainloop.MainLoop)

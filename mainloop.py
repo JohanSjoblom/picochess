@@ -4136,7 +4136,12 @@ class MainLoop:
             info_list_source = "tutor"
             analysed_fen = result.get("fen", "")
             web_tutor_snapshot = WebAnalysisSnapshot(info_list, analysed_fen)
-            if picotutor.get_board().fen() != self.state.game.fen():
+            # Tutor follows the announcement before the physical board confirms it.
+            expected_tutor_board = self.state.game
+            if self.state.done_computer_fen and self.state.done_move in self.state.game.legal_moves:
+                expected_tutor_board = self.state.game.copy(stack=False)
+                expected_tutor_board.push(self.state.done_move)
+            if picotutor.get_board().fen() != expected_tutor_board.fen():
                 logger.warning("picotutor board out of sync with game")
             info_list = depth_gated_analysis_info(
                 self.state.best_sent_depth, info_list, analysed_fen, self.state.game

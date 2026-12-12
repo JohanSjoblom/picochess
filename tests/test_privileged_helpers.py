@@ -115,14 +115,14 @@ class TestInstallBluepyHelper(unittest.TestCase):
             "install": 'echo "install $*" >> "$LOG"\n'
             'if [ "$1" = "-d" ]; then eval "mkdir -p \\"\\${$#}\\""; exit 0; fi\n'
             'eval "src=\\${$(($# - 1))}"; eval "dst=\\${$#}"; cp "$src" "$dst"',
-            "setcap": 'echo "setcap $*" >> "$LOG"',
+            "setcap": 'echo "setcap $*" >> "$LOG"; [ -z "$FAIL_SETCAP" ]',
             "chgrp": 'echo "chgrp $*" >> "$LOG"',
             "id": "echo pi",
         }
         for name, body in stubs.items():
             write_executable(self.bin / name, "#!/bin/sh\n" + body + "\n")
 
-    def run_script(self, sha256):
+    def run_script(self, sha256, fail_setcap=""):
         self.log.write_text("", encoding="utf-8")
         result = subprocess.run(
             ["sh", str(REPO_ROOT / "install-bluepy-helper.sh")],
@@ -132,6 +132,7 @@ class TestInstallBluepyHelper(unittest.TestCase):
                 "INSTALL_USER": "pi",
                 "TEST_SHA256": sha256,
                 "LOG": str(self.log),
+                "FAIL_SETCAP": fail_setcap,
             },
             capture_output=True, text=True, check=False,
         )
@@ -150,8 +151,19 @@ class TestInstallBluepyHelper(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("files.pythonhosted.org/packages/source/b/bluepy/bluepy-1.3.0.tar.gz", log)
         self.assertIn("install -o root -g pi -m 0750 ", log)
-        self.assertIn(f"setcap cap_net_raw,cap_net_admin+eip {self.libexec}/bluepy-helper", log)
+        self.assertIn(f"setcap cap_net_raw,cap_net_admin+eip {self.libexec}/bluepy-helper.new", log)
+        self.assertEqual("helper\n", (self.libexec / "bluepy-helper").read_text())
+        self.assertFalse((self.libexec / "bluepy-helper.new").exists())
         self.assertEqual(self.PINNED, (self.libexec / "bluepy-helper.sha256").read_text().strip())
+
+    def test_a_helper_that_cannot_get_its_rights_leaves_the_installed_one(self):
+        self.libexec.mkdir()
+        (self.libexec / "bluepy-helper").write_text("old helper\n", encoding="utf-8")
+        result, _ = self.run_script(self.PINNED, fail_setcap="1")
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual("old helper\n", (self.libexec / "bluepy-helper").read_text())
+        self.assertFalse((self.libexec / "bluepy-helper.new").exists())
+        self.assertFalse((self.libexec / "bluepy-helper.sha256").exists())
 
     def test_an_installed_helper_of_the_pinned_version_is_not_rebuilt(self):
         self.run_script(self.PINNED)
@@ -161,6 +173,57 @@ class TestInstallBluepyHelper(unittest.TestCase):
         self.assertNotIn("wget", log)
         self.assertIn(f"chgrp pi {self.libexec}/bluepy-helper", log)
         self.assertIn("setcap", log)
+
+
+class TestInstallerBluepyUpdate(unittest.TestCase):
+    """install-picochess.sh moves the Bluetooth rights only once the new helper works."""
+
+    def run_section(self, helper_installs, venv_caps=True, root_helper=False):
+        installer = (REPO_ROOT / "install-picochess.sh").read_text(encoding="utf-8")
+        section = installer[
+            installer.index("# Bluetooth rights go to a root-owned bluepy-helper"):
+            installer.index('echo " ------- setcap end ------- "')
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bin_dir, repo, libexec = root / "bin", root / "repo", root / "libexec"
+            bin_dir.mkdir()
+            libexec.mkdir()
+            venv_helper = repo / "venv" / "lib" / "python3.13" / "site-packages" / "bluepy" / "bluepy-helper"
+            venv_helper.parent.mkdir(parents=True)
+            venv_helper.write_text("", encoding="utf-8")
+            if root_helper:
+                write_executable(libexec / "bluepy-helper", "")
+            log = root / "log"
+            caps = "= cap_net_admin,cap_net_raw+eip" if venv_caps else ""
+            write_executable(bin_dir / "getcap", f'#!/bin/sh\n[ -n "{caps}" ] && echo "$1 {caps}"\nexit 0\n')
+            write_executable(bin_dir / "setcap", f'#!/bin/sh\necho "setcap $*" >> "{log}"\n')
+            write_executable(repo / "install-bluepy-helper.sh", f"#!/bin/sh\nexit {0 if helper_installs else 1}\n")
+            script = section.replace("/usr/local/libexec/picochess", str(libexec))
+            script = f'REPO_DIR="{repo}"; INSTALL_USER=pi\n' + script + 'echo "after bluepy section"\n'
+            env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+            result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False, env=env)
+            removed = log.read_text(encoding="utf-8") if log.exists() else ""
+        return result, removed
+
+    def test_the_venv_helper_loses_its_rights_once_the_new_helper_is_installed(self):
+        result, setcap = self.run_section(helper_installs=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("setcap -r ", setcap)
+
+    def test_a_failed_update_keeps_a_working_bluetooth_setup_and_fails(self):
+        for venv_caps, root_helper in ((True, False), (False, True)):
+            with self.subTest(venv_caps=venv_caps, root_helper=root_helper):
+                result, setcap = self.run_section(helper_installs=False, venv_caps=venv_caps, root_helper=root_helper)
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual("", setcap)
+                self.assertNotIn("after bluepy section", result.stdout)
+
+    def test_a_setup_without_bluetooth_rights_only_warns(self):
+        result, setcap = self.run_section(helper_installs=False, venv_caps=False)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("Warning: bluepy-helper was not installed", result.stderr)
+        self.assertEqual("", setcap)
 
 
 class TestInstallerDgtpiUpdate(unittest.TestCase):

@@ -17,7 +17,6 @@
 
 import asyncio
 import logging
-from threading import Lock
 
 from utilities import DisplayMsg, hms_time, AsyncRepeatingTimer
 from eboard.eboard import EBoard
@@ -25,7 +24,7 @@ from dgt.api import Message
 from dgt.util import ClockIcons, ClockSide
 from dgt.iface import DgtIface
 from dgt.board import Rev2Info
-from dgt.pi_clock_service import open_dgtpicom
+from dgt.pi_clock_service import CLOCK_LOCK, open_dgtpicom
 from pgn import ModeInfo
 
 
@@ -41,7 +40,7 @@ class DgtPi(DgtIface):
     def __init__(self, dgtboard: EBoard, loop: asyncio.AbstractEventLoop):
         super(DgtPi, self).__init__(dgtboard, loop)
 
-        self.lib_lock = Lock()
+        self.lib_lock = CLOCK_LOCK  # shared with shutdown_dgtpi()
         self.com = open_dgtpicom()
 
         # keep the last time to find out errorous DGT_MSG_BWTIME messages (error: current time > last time)

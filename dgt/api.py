@@ -444,5 +444,5 @@ class Event:
     # special events
     EXIT_MENU = ClassFactory(EventApi.EXIT_MENU, [])
     UPDATE_PICO = ClassFactory(EventApi.UPDATE_PICO, ["tag"])
-    UPDATE_ENGINES = ClassFactory(EventApi.UPDATE_ENGINES, [])
+    UPDATE_ENGINES = ClassFactory(EventApi.UPDATE_ENGINES, ["dev"])
     REMOTE_ROOM = ClassFactory(EventApi.REMOTE_ROOM, ["inside"])

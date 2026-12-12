@@ -8155,8 +8155,12 @@ class MainLoop:
 
         elif isinstance(event, Event.UPDATE_ENGINES):
             await DisplayMsg.show(Message.UPDATE_PICO())
-            await asyncio.to_thread(update_pico_engines)  # in utilities for now
+            scheduled = await asyncio.to_thread(update_pico_engines)
             await DisplayMsg.show(Message.EXIT_MENU())
+            if scheduled:
+                await Observable.fire(Event.REBOOT(dev=event.dev))
+            else:
+                await DisplayMsg.show(Message.SHOW_TEXT(text_string="Update failed"))
 
         elif isinstance(event, Event.REMOTE_ROOM):
             await DisplayMsg.show(Message.REMOTE_ROOM(inside=event.inside))

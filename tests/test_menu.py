@@ -83,6 +83,17 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(menu.get_engine_rdisplay())
 
     @patch("platform.machine")
+    async def test_engine_update_leaves_reboot_to_mainloop(self, machine_mock):
+        menu = self.create_menu(machine_mock)
+        menu.state = MenuState.SYS_POWER_UPDT_ENGINES
+        with patch("dgt.menu.Observable.fire", new_callable=AsyncMock) as fire:
+            await menu.main_down()
+        fire.assert_awaited_once()
+        event = fire.await_args.args[0]
+        self.assertEqual(EventApi.UPDATE_ENGINES, event._type)
+        self.assertEqual("menu", event.dev)
+
+    @patch("platform.machine")
     async def test_volume_edits_are_committed_only_on_confirmation(self, machine_mock):
         menu = self.create_menu(machine_mock)
         menu.set_voice_volume(10)

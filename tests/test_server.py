@@ -1907,6 +1907,21 @@ class TestServerChannelAuth(unittest.TestCase):
             self.assertFalse(_channel_action_requires_remote_auth(action), action)
 
 
+class TestServerEngineUpdate(unittest.IsolatedAsyncioTestCase):
+    async def test_engine_update_leaves_reboot_to_mainloop(self):
+        handler = Mock(shared={})
+        handler.get_argument.side_effect = {"action": "sys_update_engines"}.get
+        with (
+            patch("platform.system", return_value="Linux"),
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+        ):
+            await ChannelHandler.post(handler)
+        fire.assert_awaited_once()
+        self.assertIsInstance(fire.await_args.args[0], Event.UPDATE_ENGINES)
+        self.assertEqual("web", fire.await_args.args[0].dev)
+
+
 class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
     async def test_saved_board_change_uses_host_restart_policy(self):
         selections = (("chessnut", EBoardType.CHESSNUT), ("none", EBoardType.NOEBOARD), ("dgt", EBoardType.DGT))

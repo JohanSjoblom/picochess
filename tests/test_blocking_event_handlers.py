@@ -54,9 +54,20 @@ class TestBlockingWorkOffLoop(unittest.IsolatedAsyncioTestCase):
         self.assert_ran_off_loop()
 
     async def test_update_engines(self):
-        with patch.object(mainloop, "update_pico_engines", side_effect=self.record()):
-            await self.controller.process_main_events(Event.UPDATE_ENGINES())
-        self.assert_ran_off_loop()
+        for dev in ("web", "menu"):
+            for scheduled in (False, True):
+                self.threads.clear()
+                with patch.object(mainloop, "update_pico_engines", side_effect=self.record(scheduled)), \
+                        patch.object(mainloop.Observable, "fire", new_callable=AsyncMock) as fire:
+                    await self.controller.process_main_events(Event.UPDATE_ENGINES(dev=dev))
+                self.assert_ran_off_loop()
+                if scheduled:
+                    fire.assert_awaited_once()
+                    event = fire.await_args.args[0]
+                    self.assertIsInstance(event, Event.REBOOT)
+                    self.assertEqual(dev, event.dev)
+                else:
+                    fire.assert_not_awaited()
 
     async def run_exit_event(self, event, blocking_name):
         order = []

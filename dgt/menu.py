@@ -3580,9 +3580,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.SYS_POWER_UPDT_ENGINES:
             text = self.dgttranslate.text("B00_power_updt_engines")
-            await self._fire_event(Event.UPDATE_ENGINES())
-            await asyncio.sleep(1)  # let update work first
-            await self._fire_event(Event.REBOOT(dev="menu"))
+            await self._fire_event(Event.UPDATE_ENGINES(dev="menu"))
 
         elif self.state == MenuState.SYS_POWER_EXIT:
             text = self.dgttranslate.text("B10_power_exit_menu")

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import copy
+
 import chess
-from chess.pgn import Game
+from chess.pgn import Game, GameNode
 
 from dgt.util import Mode
 
@@ -79,6 +81,19 @@ def pending_set_position_fen_action(
 def should_load_pgn_moves(stop_at_halfmove: int | None) -> bool:
     """Return whether mainline moves should be applied while loading a PGN."""
     return stop_at_halfmove != 0
+
+
+def live_pgn_prefix(source: Game, halfmoves: int) -> Game:
+    """Keep the live tree at the loaded ply without changing the replay source."""
+    live = copy.deepcopy(source)
+    live.headers.pop("PicoStop", None)
+    node: GameNode = live
+    for _ in range(halfmoves):
+        if not node.variations:
+            break
+        node = node.variations[0]
+    node.variations.clear()
+    return live
 
 
 def mame_requires_fresh_fen_root(

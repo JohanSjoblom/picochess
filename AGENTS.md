@@ -556,6 +556,10 @@ PGN loading has separate position, history, and mode rules:
 - `PicoStop` absent means load all applicable mainline moves; a positive value
   loads that many half-moves; `PicoStop "0"` deliberately loads no moves and
   leaves the board at the PGN root.
+- For ordinary Read Game, publish the PGN only through the loaded ply so
+  browser live move entry and MCP agree with the live FEN. Consume `PicoStop`
+  on this live copy so it does not truncate a later saved continuation.
+  Keep the original game and stop tag in `state.loaded_pgn_game` for replay.
 - A custom `FEN` must not by itself suppress moves. Start from the FEN and apply
   the mainline according to `PicoStop`, regardless of the selected engine.
 - Read Game applies the selected mainline moves for modern engines and MAME

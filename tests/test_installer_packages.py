@@ -161,6 +161,42 @@ class TestInstallerPackages(unittest.TestCase):
                         self.assertEqual(b"existing resource", sentinel.read_bytes())
                         self.assertEqual(b"existing resource", weights.read_bytes())
 
+    def test_main_installer_adds_install_user_to_dialout_once(self):
+        # Serial and Bluetooth e-board ports are root:dialout 0660; usermod is a recording stub.
+        source = (REPO_ROOT / "install-picochess.sh").read_text()
+        step = source.split("DIALOUT_RELOGIN_REQUIRED=false\n", 1)[1]
+        step = step.split("# following lines are for running leela-chess-zero", 1)[0]
+        cases = [
+            ("installer-test sudo", ["-aG dialout installer-test"], "true"),
+            ("installer-test dialout sudo", [], "false"),
+            (None, [], "false"),
+        ]
+        for groups, expected, relogin in cases:
+            with self.subTest(groups=groups), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                fake_bin = root / "bin"
+                fake_bin.mkdir()
+                calls = root / "calls"
+                for name, text in {
+                    "getent": '[ "$1 $2" = "group dialout" ] && [ -n "$TEST_GROUPS" ]\n',
+                    "id": 'printf "%s\\n" "$TEST_GROUPS"\n',
+                    "usermod": 'printf "%s\\n" "$*" >> "$CALL_LOG"\n',
+                }.items():
+                    path = fake_bin / name
+                    path.write_text("#!/bin/sh\n" + text)
+                    path.chmod(0o755)
+                result = subprocess.run(
+                    ["sh", "-c", 'INSTALL_USER=installer-test\nDIALOUT_RELOGIN_REQUIRED=false\n'
+                     + step + 'printf "%s\\n" "$DIALOUT_RELOGIN_REQUIRED"\n'],
+                    env={**self.env, "PATH": f"{fake_bin}:{self.env['PATH']}",
+                         "TEST_GROUPS": groups or "", "CALL_LOG": str(calls)},
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(relogin, result.stdout.splitlines()[-1])
+                self.assertEqual(expected, calls.read_text().splitlines() if calls.exists() else [])
+                self.assertEqual(groups is None, "group 'dialout' not found" in result.stderr)
+
     def install_engines(self, arch, variant, *, existing_weights=False, sha256sum=None, tar=None, root=None):
         # Real script, isolated filesystem; replace downloads/extraction with logs.
         # The fake download holds its URL, and the fake sha256sum reports the hash the

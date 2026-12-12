@@ -166,13 +166,15 @@ Manual installation
 
 6. **Copy the dgtpi services into the correct place (ONLY needed if you have a DGTPi chess computer)**
 
+  ``cd /opt/picochess``
+
+  ``sudo ./install-dgtpi-clock.sh``
+
+  This installs root-owned copies of the clock tools in
+  ``/usr/local/libexec/picochess`` and enables ``dgtpi.service`` and the clock service.
+  The standby units below are optional:
+
   ``cd /opt/picochess/etc``
-
-  ``sudo cp dgtpi.service /etc/systemd/system``
-
-  ``sudo chmod a+x /etc/systemd/system/dgtpi.service``
-
-  ``sudo systemctl enable dgtpi``
 
   ``sudo cp dgtpistandby.service /etc/systemd/system``
 

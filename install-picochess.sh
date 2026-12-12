@@ -85,6 +85,8 @@ ENGINE_VARIANT="small"
 SKIP_ENGINES=false
 INSTALL_DGTPI=false
 INSTALL_DGT3000=false
+# Steps that failed but must not stop the rest of the update; reported at the end.
+INSTALL_ERRORS=""
 EXPLICIT_ENGINE_VARIANT=false
 INSTALL_KIOSK=false
 INSTALL_PI3_BT=false
@@ -267,6 +269,14 @@ remove_dgtpi_clock_timing() {
 
 remove_dgtpi_clock_support() {
     dgtpi_service=/etc/systemd/system/dgtpi.service
+
+    for clock_unit in picochess-dgtpi.socket picochess-dgtpi.service; do
+        if [ -e "/etc/systemd/system/$clock_unit" ]; then
+            systemctl disable --now "$clock_unit" >/dev/null 2>&1 || true
+            rm -f "/etc/systemd/system/$clock_unit"
+            echo "Removed $clock_unit for standalone DGT3000 mode."
+        fi
+    done
 
     if systemctl is-enabled dgtpi.service >/dev/null 2>&1; then
         if ! systemctl disable dgtpi.service; then
@@ -694,15 +704,31 @@ fi
 
 # Install DGTPi clock support, or remove legacy GPIO support when the explicit
 # standalone DGT3000 profile is selected.
-if [ "$INSTALL_DGTPI" = true ]; then
-    echo "DGTPi flag set - installing DGTPi clock support"
-    configure_dgtpi_clock_timing
+install_dgtpi_clock() {
     if [ -f "$REPO_DIR/install-dgtpi-clock.sh" ]; then
         cd "$REPO_DIR" || exit 1
         chmod +x install-dgtpi-clock.sh 2>/dev/null
-        ./install-dgtpi-clock.sh
+        INSTALL_USER="$INSTALL_USER" ./install-dgtpi-clock.sh
     else
-        echo "Warning: install-dgtpi-clock.sh not found; skipping DGTPi clock install" >&2
+        echo "Error: install-dgtpi-clock.sh not found" >&2
+        return 1
+    fi
+}
+# A failed clock install keeps the old clock rights (see setcap below) and
+# fails the update at the end, after every other step has run.
+if [ "$INSTALL_DGTPI" = true ]; then
+    echo "DGTPi flag set - installing DGTPi clock support"
+    configure_dgtpi_clock_timing
+    install_dgtpi_clock || INSTALL_ERRORS="$INSTALL_ERRORS dgtpi-clock"
+elif [ "$INSTALL_DGT3000" != true ] && { [ -f /etc/systemd/system/dgtpi.service ] || \
+        ini_setting_is_true "$REPO_DIR/picochess.ini" dgtpi; }; then
+    # An update runs without the dgtpi flag; PicoChess no longer has clock
+    # rights itself, so an existing DGTPi needs the clock service too.
+    if [ -f "$REPO_DIR/etc/$(uname -m)/dgtpicom" ]; then
+        echo "Existing DGTPi setup found - updating DGTPi clock support"
+        install_dgtpi_clock || INSTALL_ERRORS="$INSTALL_ERRORS dgtpi-clock"
+    else
+        echo "Warning: dgtpi is set, but there is no DGTPi clock driver for $(uname -m); skipping" >&2
     fi
 elif [ "$INSTALL_DGT3000" = true ]; then
     echo "Standalone DGT3000 flag set - removing legacy DGTPi GPIO support"
@@ -772,7 +798,7 @@ if [ -n "$INSTALL_USER_ID" ]; then
         -e "s|^Environment=\"XAUTHORITY=.*\"|Environment=\"XAUTHORITY=$INSTALL_USER_HOME/.Xauthority\"|" \
         -e "s|^Environment=\"XDG_RUNTIME_DIR=.*\"|Environment=\"XDG_RUNTIME_DIR=/run/user/$INSTALL_USER_ID\"|" \
         -e "s|^User=.*|User=$INSTALL_USER|" \
-        -e "s|^Group=.*|Group=$INSTALL_USER|" \
+        -e "s|^Group=.*|Group=$(id -gn "$INSTALL_USER")|" \
         /etc/systemd/system/picochess.service
 fi
 ln -sf "$REPO_DIR/gamesdb/$(uname -m)/tcscid" "$REPO_DIR/gamesdb/tcscid"
@@ -799,64 +825,45 @@ systemctl enable picochess-update.service
 
 # setcap for DGT board, bluetooth etc
 echo " ------- setcap start ------- "
-echo "after each system update we need to rerun the cap_net rights"
-echo "giving bluetooth rights so that communication works to DGT board etc"
-# dynamically detect the Python binary in the venv
-VENV_PYTHON=$(readlink -f "$REPO_DIR/venv/bin/python")
-echo "Debug: Using venv python at $VENV_PYTHON"
-# get python version string like python3.13
-PYVER=$($VENV_PYTHON -c 'import sys; print("python%d.%d" % sys.version_info[:2])')
-echo "Debug: Detected python version: $PYVER"
-# construct the path to bluepy-helper dynamically
-BLUEPY_HELPER="$REPO_DIR/venv/lib/$PYVER/site-packages/bluepy/bluepy-helper"
-echo "Debug: Bluepy helper path: $BLUEPY_HELPER"
-ARCH=$(uname -m)
-echo "Debug: Detected arch: $ARCH"
-if [ "$ARCH" = "aarch64" ]; then
-    # apply capabilities if the helper exists
-    if [ -f "$BLUEPY_HELPER" ]; then
-        setcap 'cap_net_raw,cap_net_admin+eip' "$BLUEPY_HELPER" || \
-            echo "Warning: setcap failed for $BLUEPY_HELPER" >&2
-    else
-        echo "Warning: $BLUEPY_HELPER not found, skipping setcap" >&2
+# Port 80 comes from AmbientCapabilities in picochess.service and the DGTPi
+# clock from picochess-dgtpi.service. Remove the file capabilities older
+# installers put on the shared interpreter, which gave them to every local
+# user's python3.
+drop_python_caps() {
+    case "$(basename "$1")" in
+        python3*) ;;
+        *) return 0 ;;  # never strip rights from a file the venv link was pointed at
+    esac
+    if [ -x "$1" ] && [ -n "$(getcap "$1" 2>/dev/null)" ]; then
+        setcap -r "$1" || echo "Warning: could not remove capabilities from $1" >&2
     fi
-    # apply capabilities to venv python, continue even if it fails
-    if [ -x "$VENV_PYTHON" ]; then
-        setcap 'cap_sys_boot,cap_net_bind_service,cap_sys_rawio,cap_dac_override+eip' "$VENV_PYTHON" || \
-            echo "Warning: setcap failed for $VENV_PYTHON" >&2
-    else
-        echo "Warning: venv python $VENV_PYTHON not found or not executable" >&2
-    fi
-elif [ "$ARCH" = "x86_64" ]; then
-    # minimal capabilities for non-DGTPi installs (port 80)
-    # apply capabilities if the helper exists
-    if [ -f "$BLUEPY_HELPER" ]; then
-        setcap 'cap_net_raw,cap_net_admin+eip' "$BLUEPY_HELPER" || \
-            echo "Warning: setcap failed for $BLUEPY_HELPER" >&2
-    else
-        echo "Warning: $BLUEPY_HELPER not found, skipping setcap" >&2
-    fi
-    if [ -x "$VENV_PYTHON" ]; then
-        setcap 'cap_sys_boot,cap_net_bind_service,cap_sys_rawio,cap_dac_override-eip' "$VENV_PYTHON" || \
-            echo "Warning: setcap failed for $VENV_PYTHON" >&2
-    else
-        echo "Warning: venv python $VENV_PYTHON not found or not executable" >&2
-    fi
-    SYS_PYTHON=$(readlink -f "$(command -v python3 2>/dev/null)")
-    if [ -n "$SYS_PYTHON" ] && [ -x "$SYS_PYTHON" ]; then
-        setcap 'cap_net_bind_service=+ep' "$SYS_PYTHON" || \
-            echo "Warning: setcap failed for $SYS_PYTHON" >&2
-    else
-        echo "Warning: system python3 not found or not executable" >&2
-    fi
+}
+case "$INSTALL_ERRORS" in
+    *dgtpi-clock*)
+        echo "Keeping the Python capabilities: the DGTPi clock service is not installed." >&2
+        ;;
+    *)
+        drop_python_caps "$(readlink -f "$REPO_DIR/venv/bin/python")"
+        drop_python_caps "$(readlink -f "$(command -v python3 2>/dev/null)" 2>/dev/null)"
+        ;;
+esac
+# Bluetooth rights go to a root-owned bluepy-helper built from pinned source,
+# not to the copy in the user-owned venv. Take them from the venv copy only
+# once the root-owned helper is in place.
+if INSTALL_USER="$INSTALL_USER" sh "$REPO_DIR/install-bluepy-helper.sh"; then
+    for venv_helper in "$REPO_DIR"/venv/lib/python*/site-packages/bluepy/bluepy-helper; do
+        if [ -f "$venv_helper" ] && [ -n "$(getcap "$venv_helper" 2>/dev/null)" ]; then
+            setcap -r "$venv_helper" || echo "Warning: could not remove capabilities from $venv_helper" >&2
+        fi
+    done
+elif [ -x /usr/local/libexec/picochess/bluepy-helper ] || \
+        [ -n "$(getcap "$REPO_DIR"/venv/lib/python*/site-packages/bluepy/bluepy-helper 2>/dev/null)" ]; then
+    # Bluetooth worked before this update and still does with the old helper;
+    # fail at the end so the boot updater reports it and tries again.
+    echo "Error: bluepy-helper update failed; the previous Bluetooth helper is unchanged." >&2
+    INSTALL_ERRORS="$INSTALL_ERRORS bluepy-helper"
 else
-    echo "Warning: Unsupported arch '$ARCH', applying minimal net_bind_service only" >&2
-    if [ -x "$VENV_PYTHON" ]; then
-        setcap 'cap_net_bind_service=+ep' "$VENV_PYTHON" || \
-            echo "Warning: setcap failed for $VENV_PYTHON" >&2
-    else
-        echo "Warning: venv python $VENV_PYTHON not found or not executable" >&2
-    fi
+    echo "Warning: bluepy-helper was not installed; Bluetooth e-boards will not connect." >&2
 fi
 echo " ------- setcap end ------- "
 
@@ -884,6 +891,11 @@ if [ -f "$REPO_DIR/enable-dgt-bt-reconnect.sh" ]; then
 else
     echo "Warning: enable-dgt-bt-reconnect.sh not found; skipping." >&2
 fi
+# Older enable-wifi-setup.sh versions allowed any nmcli command; narrow an existing rule.
+if [ -f /etc/sudoers.d/picochess-nmcli ]; then
+    SUDO_USER="$INSTALL_USER" sh "$REPO_DIR/enable-wifi-setup.sh" || \
+        echo "Warning: enable-wifi-setup.sh failed; Wi-Fi setup from the web page may need manual setup." >&2
+fi
 
 # backup folder ownership fix
 echo "Fixing ownership for backup folders - in case user has run install-engines as sudo"
@@ -909,4 +921,8 @@ echo "In case of problems have a look in the log $REPO_DIR/logs/picochess.log"
 echo "You can rerun this installation whenever you want to update your system"
 echo "Use the parameter pico if you want to skip system update"
 
+if [ -n "$INSTALL_ERRORS" ]; then
+    echo "Error: these installation steps failed:$INSTALL_ERRORS. Rerun this installer to retry them." >&2
+    exit 1
+fi
 exit 0

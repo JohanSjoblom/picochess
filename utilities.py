@@ -28,12 +28,13 @@ import configparser
 import subprocess
 import asyncio
 import time
-from ctypes import cdll, c_int
+import ctypes
 
 from subprocess import Popen, PIPE
 
 from dgt.translate import DgtTranslate
 from dgt.api import Dgt, Message
+from dgt.pi_clock_service import CLOCK_LOCK, CLOCK_STOPPED, open_dgtpicom
 from dgt.util import game_ending_from_result
 
 from configobj import ConfigObj, ConfigObjError, DuplicateError  # type: ignore
@@ -503,37 +504,54 @@ def shutdown(dgtpi: bool, dev: str):
         os.system("sudo shutdown -h now")
 
 
+PR_CAP_AMBIENT = 47
+PR_CAP_AMBIENT_CLEAR_ALL = 4
+
+
+def drop_inherited_capabilities():
+    """Keep the capabilities picochess.service grants for this process only.
+
+    AmbientCapabilities would otherwise pass CAP_NET_BIND_SERVICE on to every
+    engine and script PicoChess starts. Clearing the ambient set leaves this
+    process's own capabilities in place.
+    """
+    if platform.system() != "Linux":
+        return
+    try:
+        ctypes.CDLL(None, use_errno=True).prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0)
+    except (OSError, AttributeError) as e:
+        logging.debug("could not clear ambient capabilities: %s", e)
+
+
 def shutdown_dgtpi():
-    """Shutdown and close communication to DGTPI, clearing the clock screen."""
+    """Shutdown and close communication to DGTPI, clearing the clock screen.
+
+    Blocks for up to several clock-service timeouts: call it off the event loop.
+    """
     logging.debug("shutting down dgtpi system")
     try:
-        dgt_functions = cdll.LoadLibrary("etc/dgtpicom.so")
+        com = open_dgtpicom()
+        with CLOCK_LOCK:  # keep the clock driver's polling out of this sequence
+            # Init and configure
+            if com.init() < 0:
+                logging.debug("dgtpicom_init failed in shutdown")
+            if com.configure() < 0:
+                logging.debug("dgtpicom_configure may have failed in shutdown")
 
-        # Set function prototypes
-        dgt_functions.dgtpicom_init.restype = c_int
-        dgt_functions.dgtpicom_configure.restype = c_int
-        dgt_functions.dgtpicom_off.argtypes = [c_int]
-        dgt_functions.dgtpicom_off.restype = c_int
-        dgt_functions.dgtpicom_stop.restype = None
-
-        # Init and configure
-        if dgt_functions.dgtpicom_init() < 0:
-            logging.debug("dgtpicom_init failed in shutdown")
-        if dgt_functions.dgtpicom_configure() < 0:
-            logging.debug("dgtpicom_configure may have failed in shutdown")
-
-        time.sleep(0.2)  # allow clock to settle
-        max_retries = 3
-        for attempt in range(max_retries):
-            result = dgt_functions.dgtpicom_off(1)
-            if result == 0:
-                logging.debug("dgtpicom succesfully closed on attempt %d", attempt + 1)
-                break
-            else:
-                logging.debug("dgtpicom_off attempt %d failed with return code %s", attempt + 1, result)
+            time.sleep(0.2)  # allow clock to settle
+            max_retries = 3
+            for attempt in range(max_retries):
+                result = com.off(1)
+                if result == 0:
+                    logging.debug("dgtpicom succesfully closed on attempt %d", attempt + 1)
+                    break
+                else:
+                    logging.debug("dgtpicom_off attempt %d failed with return code %s", attempt + 1, result)
+                time.sleep(0.2)
+            com.stop()
+            # Still holding the lock: the clock driver makes no call after stop.
+            CLOCK_STOPPED.set()
             time.sleep(0.2)
-        dgt_functions.dgtpicom_stop()
-        time.sleep(0.2)
     except Exception as e:
         logging.error("Exception during shutdown_dgtpi: %s", e)
 

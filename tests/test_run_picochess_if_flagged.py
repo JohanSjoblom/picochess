@@ -14,50 +14,41 @@ def write_executable(path, contents):
     path.chmod(0o755)
 
 
-class TestRepairPythonBindCapability(unittest.TestCase):
-    def setUp(self):
-        self.temp_dir = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp_dir.cleanup)
-        self.root = Path(self.temp_dir.name)
-        self.bin = self.root / "bin"
-        self.bin.mkdir()
-        self.repo = self.root / "repo"
-        (self.repo / "venv" / "bin").mkdir(parents=True)
-        self.log = self.root / "update.log"
-        self.executed = self.root / "python-executed"
-        self.setcap_args = self.root / "setcap-args"
+class TestPort80Capability(unittest.TestCase):
+    def test_picochess_service_grants_port_80(self):
+        unit = (REPO_ROOT / "etc" / "picochess.service").read_text(encoding="utf-8")
+        self.assertIn("AmbientCapabilities=CAP_NET_BIND_SERVICE", unit.splitlines())
 
-        # Root check, empty capabilities and a recording setcap.
-        write_executable(self.bin / "id", "#!/bin/sh\necho 0\n")
-        write_executable(self.bin / "getcap", "#!/bin/sh\nexit 0\n")
-        write_executable(self.bin / "setcap", f'#!/bin/sh\necho "$@" > "{self.setcap_args}"\n')
-        self.python = self.root / "python3.13"
-        write_executable(self.python, f'#!/bin/sh\ntouch "{self.executed}"\necho "{self.python}"\n')
-        (self.repo / "venv" / "bin" / "python3").symlink_to(self.python)
+    def test_boot_updater_leaves_python_capabilities_alone(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            bin_dir = root / "bin"
+            bin_dir.mkdir()
+            repo = root / "repo"
+            (repo / "venv" / "bin").mkdir(parents=True)
+            home = root / "home"
+            home.mkdir()
+            calls = root / "calls"
+            executed = root / "python-executed"
 
-    def run_repair(self):
-        script = FLAGGED_SCRIPT.read_text(encoding="utf-8")
-        start = script.index("find_cap_tool() {")
-        end = script.index("\n}\n", script.index("repair_python_bind_capability() {")) + 3
-        command = f'REPO_DIR="$1"\nLOGFILE="$2"\n{script[start:end]}\nrepair_python_bind_capability\n'
-        env = dict(os.environ, PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}")
-        return subprocess.run(
-            ["sh", "-c", command, "flagged-test", str(self.repo), str(self.log)],
-            check=False,
-            capture_output=True,
-            text=True,
-            env=env,
-        )
+            # Root without an update flag; record any capability tool call.
+            write_executable(bin_dir / "id", "#!/bin/sh\necho 0\n")
+            write_executable(bin_dir / "stat", "#!/bin/sh\necho pi\n")
+            write_executable(bin_dir / "getent", f"#!/bin/sh\necho 'pi:x:1000:1000::{home}:/bin/sh'\n")
+            for tool in ("getcap", "setcap"):
+                write_executable(bin_dir / tool, f'#!/bin/sh\necho "{tool} $*" >> "{calls}"\n')
+            python = root / "python3.13"
+            write_executable(python, f'#!/bin/sh\ntouch "{executed}"\n')
+            (repo / "venv" / "bin" / "python3").symlink_to(python)
 
-    def test_resolves_venv_python_without_executing_it(self):
-        result = self.run_repair()
+            script = FLAGGED_SCRIPT.read_text(encoding="utf-8")
+            script = script.replace("/opt/picochess", str(repo)).replace("/var/log/", f"{root}/")
+            env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+            result = subprocess.run(["sh", "-c", script], check=False, capture_output=True, text=True, env=env)
 
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertFalse(self.executed.exists(), "user-owned venv Python was executed as root")
-        self.assertEqual(
-            self.setcap_args.read_text(encoding="utf-8").split(),
-            ["cap_net_bind_service=+ep", str(self.python.resolve())],
-        )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertFalse(calls.exists(), calls.read_text(encoding="utf-8") if calls.exists() else "")
+            self.assertFalse(executed.exists(), "user-owned venv Python was executed as root")
 
 
 if __name__ == "__main__":

@@ -40,6 +40,7 @@ from uci.engine_provider import EngineProvider
 from theme import ThemeResolver
 from utilities import update_pico_v4
 from utilities import AsyncRepeatingTimer, DisplayMsg, version, set_window_control_backend_preference
+from utilities import drop_inherited_capabilities
 from pgn import Emailer, PgnDisplay, ModeInfo
 from server import WebDisplay, WebServer, WebVr, EventHandler
 from picotalker import PicoTalkerDisplay
@@ -124,6 +125,7 @@ def _warn_unknown_parameters(unknown: list[str]) -> None:
 
 async def main() -> None:
     """Main function."""
+    drop_inherited_capabilities()  # before any engine or script is started
     # Use asyncio's event loop as the Tornado IOLoop
     AsyncIOMainLoop().install()
     main_loop = asyncio.get_event_loop()

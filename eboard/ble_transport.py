@@ -31,6 +31,19 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+ROOT_BLUEPY_HELPER = "/usr/local/libexec/picochess/bluepy-helper"
+BLUEPY_FIX_CMD = "sudo sh /opt/picochess/install-bluepy-helper.sh"
+
+
+def use_root_bluepy_helper() -> str:
+    """Point bluepy at the root-owned helper that has the Bluetooth rights, if this user can run it."""
+    if os.access(ROOT_BLUEPY_HELPER, os.X_OK):
+        bluepy.btle.helperExe = ROOT_BLUEPY_HELPER
+    elif os.path.exists(ROOT_BLUEPY_HELPER):
+        # The helper is 0750 for the install user's group; another user keeps bluepy's own helper.
+        logger.warning("cannot run %s, using %s; run: %s", ROOT_BLUEPY_HELPER, bluepy.btle.helperExe, BLUEPY_FIX_CMD)
+    return bluepy.btle.helperExe
+
 
 class Transport(object):
 
@@ -52,11 +65,10 @@ class Transport(object):
         self.worker_threader = None
         self.conn_state = None
 
-        self.bp_path = os.path.dirname(os.path.abspath(bluepy.__file__))
-        self.bp_helper = os.path.join(self.bp_path, "bluepy-helper")
+        self.bp_helper = use_root_bluepy_helper()
         if not os.path.exists(self.bp_helper):
             logger.warning(f"Unexpected: {self.bp_helper} does not exist!")
-        self.fix_cmd = "sudo setcap 'cap_net_raw,cap_net_admin+eip' " + self.bp_helper
+        self.fix_cmd = BLUEPY_FIX_CMD
 
     def quit(self):
         self.worker_thread_active = False

@@ -3,7 +3,7 @@ import os
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import utilities
 from utilities import (
@@ -260,3 +260,24 @@ class TestAsyncRepeatingTimer(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDropInheritedCapabilities(unittest.TestCase):
+    def test_clears_the_ambient_set_on_linux(self):
+        import utilities
+
+        libc = MagicMock()
+        with patch.object(utilities.platform, "system", return_value="Linux"), patch.object(
+            utilities.ctypes, "CDLL", return_value=libc
+        ):
+            utilities.drop_inherited_capabilities()
+        libc.prctl.assert_called_once_with(47, 4, 0, 0, 0)  # PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL
+
+    def test_does_nothing_elsewhere(self):
+        import utilities
+
+        with patch.object(utilities.platform, "system", return_value="Darwin"), patch.object(
+            utilities.ctypes, "CDLL"
+        ) as cdll:
+            utilities.drop_inherited_capabilities()
+        cdll.assert_not_called()

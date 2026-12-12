@@ -45,6 +45,16 @@ sudo sh vm_run.sh
 `vm_setup.sh` adds the user to the `bluetooth` group; log in again before
 `vm_run.sh`.
 
+`vm_run.sh` starts its own `btvirt` and expects exactly two controllers. If
+`vm_service_setup.sh` has already run, stop the boot-time units first and start
+them again afterwards:
+
+```bash
+sudo systemctl stop picochess dgt-bt-board dgt-btvirt
+sudo sh vm_run.sh
+sudo systemctl start dgt-btvirt dgt-bt-board picochess
+```
+
 ## Against an installed PicoChess
 
 1. Install PicoChess with `sudo ./install-picochess.sh`, so that it lives in

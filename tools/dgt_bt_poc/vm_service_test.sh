@@ -113,7 +113,9 @@ expect_board D
 fi
 
 if [ "$MODE" != bt ]; then
-echo "=== USB: emulated DGT USB board (dummy_hcd CDC-ACM gadget); BT board stopped so it cannot take over"
+echo "=== USB: emulated DGT USB board (dummy_hcd CDC-ACM gadget); BT board masked so it cannot take over"
+# Masked, not just stopped: picochess.service would start it again through Wants=.
+systemctl mask --runtime --quiet dgt-bt-board
 systemctl stop dgt-bt-board
 systemd-run --quiet --unit=poc-usb-board --collect "$VENV/bin/python" "$DIR/dgt_usb_board.py"
 for _ in $(seq 20); do ls /dev/ttyACM* >/dev/null 2>&1 && break; sleep 0.5; done
@@ -125,7 +127,7 @@ restart_pico U1
 expect_board U1 /dev/ttyACM
 
 echo "=== U2: cable pulled while PicoChess runs, then plugged back"
-versions=$(grep -c "board version" "$LOG")
+log_mark=$(wc -l < "$LOG")
 
 "$VENV/bin/python" "$DIR/dgt_usb_board.py" unplug
 sleep 8
@@ -134,11 +136,13 @@ check "U2: /dev/ttyACM0 gone after unplug" "$r"
 grep -m1 "MSG_DGT_NO_EBOARD_ERROR" "$LOG" | sed 's/^/    loss shown: /'
 "$VENV/bin/python" "$DIR/dgt_usb_board.py" plug
 r=FAIL
-for _ in $(seq 60); do
-    [ "$(grep -c "board version" "$LOG")" -gt "$versions" ] && { r=PASS; break; }
+for _ in $(seq 60); do  # a fresh ttyACM connection, then a board version after it
+    tail -n +"$((log_mark + 1))" "$LOG" |
+        awk '/board connected to \/dev\/ttyACM/ {c = 1} c && /board version/ {ok = 1} END {exit !ok}' &&
+        { r=PASS; break; }
     sleep 1
 done
-grep "board connected to\|board version" "$LOG" | tail -2 | sed 's/^/    /'
+tail -n +"$((log_mark + 1))" "$LOG" | grep "board connected to\|board version" | tail -2 | sed 's/^/    /'
 check "U2: PicoChess reconnects and handshakes again after the cable is back" "$r"
 
 echo "=== U3: service restart with the USB board present"
@@ -146,6 +150,7 @@ restart_pico U3
 expect_board U3 /dev/ttyACM
 
 systemctl stop poc-usb-board
+systemctl unmask --runtime --quiet dgt-bt-board
 systemctl start dgt-bt-board
 fi
 

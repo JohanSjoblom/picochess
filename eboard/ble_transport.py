@@ -36,9 +36,12 @@ BLUEPY_FIX_CMD = "sudo sh /opt/picochess/install-bluepy-helper.sh"
 
 
 def use_root_bluepy_helper() -> str:
-    """Point bluepy at the root-owned helper that has the Bluetooth rights, if installed."""
-    if os.path.exists(ROOT_BLUEPY_HELPER):
+    """Point bluepy at the root-owned helper that has the Bluetooth rights, if this user can run it."""
+    if os.access(ROOT_BLUEPY_HELPER, os.X_OK):
         bluepy.btle.helperExe = ROOT_BLUEPY_HELPER
+    elif os.path.exists(ROOT_BLUEPY_HELPER):
+        # The helper is 0750 for the install user's group; another user keeps bluepy's own helper.
+        logger.warning("cannot run %s, using %s; run: %s", ROOT_BLUEPY_HELPER, bluepy.btle.helperExe, BLUEPY_FIX_CMD)
     return bluepy.btle.helperExe
 
 

@@ -14,6 +14,7 @@ User=pi
 Group=pi
 # Capabilities belong to this service, not to the shared python3 binary.
 # The DGTPi clock is reached through picochess-dgtpi.service, which alone has /dev/mem access.
+# picochess.py clears the ambient set at start, so the engines it runs do not inherit this.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Type=simple
 ExecStart=/opt/picochess/venv/bin/python3 /opt/picochess/picochess.py

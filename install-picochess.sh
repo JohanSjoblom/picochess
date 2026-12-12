@@ -85,6 +85,8 @@ ENGINE_VARIANT="small"
 SKIP_ENGINES=false
 INSTALL_DGTPI=false
 INSTALL_DGT3000=false
+# Steps that failed but must not stop the rest of the update; reported at the end.
+INSTALL_ERRORS=""
 EXPLICIT_ENGINE_VARIANT=false
 INSTALL_KIOSK=false
 INSTALL_PI3_BT=false
@@ -712,17 +714,22 @@ install_dgtpi_clock() {
         return 1
     fi
 }
-# Stop before the old clock rights are removed below if the service is missing.
+# A failed clock install keeps the old clock rights (see setcap below) and
+# fails the update at the end, after every other step has run.
 if [ "$INSTALL_DGTPI" = true ]; then
     echo "DGTPi flag set - installing DGTPi clock support"
     configure_dgtpi_clock_timing
-    install_dgtpi_clock || exit 1
+    install_dgtpi_clock || INSTALL_ERRORS="$INSTALL_ERRORS dgtpi-clock"
 elif [ "$INSTALL_DGT3000" != true ] && { [ -f /etc/systemd/system/dgtpi.service ] || \
         ini_setting_is_true "$REPO_DIR/picochess.ini" dgtpi; }; then
     # An update runs without the dgtpi flag; PicoChess no longer has clock
     # rights itself, so an existing DGTPi needs the clock service too.
-    echo "Existing DGTPi setup found - updating DGTPi clock support"
-    install_dgtpi_clock || exit 1
+    if [ -f "$REPO_DIR/etc/$(uname -m)/dgtpicom" ]; then
+        echo "Existing DGTPi setup found - updating DGTPi clock support"
+        install_dgtpi_clock || INSTALL_ERRORS="$INSTALL_ERRORS dgtpi-clock"
+    else
+        echo "Warning: dgtpi is set, but there is no DGTPi clock driver for $(uname -m); skipping" >&2
+    fi
 elif [ "$INSTALL_DGT3000" = true ]; then
     echo "Standalone DGT3000 flag set - removing legacy DGTPi GPIO support"
     remove_dgtpi_clock_support || exit 1
@@ -791,7 +798,7 @@ if [ -n "$INSTALL_USER_ID" ]; then
         -e "s|^Environment=\"XAUTHORITY=.*\"|Environment=\"XAUTHORITY=$INSTALL_USER_HOME/.Xauthority\"|" \
         -e "s|^Environment=\"XDG_RUNTIME_DIR=.*\"|Environment=\"XDG_RUNTIME_DIR=/run/user/$INSTALL_USER_ID\"|" \
         -e "s|^User=.*|User=$INSTALL_USER|" \
-        -e "s|^Group=.*|Group=$INSTALL_USER|" \
+        -e "s|^Group=.*|Group=$(id -gn "$INSTALL_USER")|" \
         /etc/systemd/system/picochess.service
 fi
 ln -sf "$REPO_DIR/gamesdb/$(uname -m)/tcscid" "$REPO_DIR/gamesdb/tcscid"
@@ -831,8 +838,15 @@ drop_python_caps() {
         setcap -r "$1" || echo "Warning: could not remove capabilities from $1" >&2
     fi
 }
-drop_python_caps "$(readlink -f "$REPO_DIR/venv/bin/python")"
-drop_python_caps "$(readlink -f "$(command -v python3 2>/dev/null)" 2>/dev/null)"
+case "$INSTALL_ERRORS" in
+    *dgtpi-clock*)
+        echo "Keeping the Python capabilities: the DGTPi clock service is not installed." >&2
+        ;;
+    *)
+        drop_python_caps "$(readlink -f "$REPO_DIR/venv/bin/python")"
+        drop_python_caps "$(readlink -f "$(command -v python3 2>/dev/null)" 2>/dev/null)"
+        ;;
+esac
 # Bluetooth rights go to a root-owned bluepy-helper built from pinned source,
 # not to the copy in the user-owned venv. Take them from the venv copy only
 # once the root-owned helper is in place.
@@ -845,9 +859,9 @@ if INSTALL_USER="$INSTALL_USER" sh "$REPO_DIR/install-bluepy-helper.sh"; then
 elif [ -x /usr/local/libexec/picochess/bluepy-helper ] || \
         [ -n "$(getcap "$REPO_DIR"/venv/lib/python*/site-packages/bluepy/bluepy-helper 2>/dev/null)" ]; then
     # Bluetooth worked before this update and still does with the old helper;
-    # fail so the boot updater reports it and tries again.
+    # fail at the end so the boot updater reports it and tries again.
     echo "Error: bluepy-helper update failed; the previous Bluetooth helper is unchanged." >&2
-    exit 1
+    INSTALL_ERRORS="$INSTALL_ERRORS bluepy-helper"
 else
     echo "Warning: bluepy-helper was not installed; Bluetooth e-boards will not connect." >&2
 fi
@@ -877,6 +891,11 @@ if [ -f "$REPO_DIR/enable-dgt-bt-reconnect.sh" ]; then
 else
     echo "Warning: enable-dgt-bt-reconnect.sh not found; skipping." >&2
 fi
+# Older enable-wifi-setup.sh versions allowed any nmcli command; narrow an existing rule.
+if [ -f /etc/sudoers.d/picochess-nmcli ]; then
+    SUDO_USER="$INSTALL_USER" sh "$REPO_DIR/enable-wifi-setup.sh" || \
+        echo "Warning: enable-wifi-setup.sh failed; Wi-Fi setup from the web page may need manual setup." >&2
+fi
 
 # backup folder ownership fix
 echo "Fixing ownership for backup folders - in case user has run install-engines as sudo"
@@ -902,4 +921,8 @@ echo "In case of problems have a look in the log $REPO_DIR/logs/picochess.log"
 echo "You can rerun this installation whenever you want to update your system"
 echo "Use the parameter pico if you want to skip system update"
 
+if [ -n "$INSTALL_ERRORS" ]; then
+    echo "Error: these installation steps failed:$INSTALL_ERRORS. Rerun this installer to retry them." >&2
+    exit 1
+fi
 exit 0

@@ -182,6 +182,37 @@ class TestDgtPiClockPaths(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(pi.display_text_on_clock(text))
         self.assertEqual(["stop"], com.calls[stopped_at:])
 
+    async def test_a_startup_retry_does_not_wake_the_clock_after_shutdown(self):
+        import utilities
+        from dgt.pi import DgtPi
+
+        com = ServiceFakeCom()
+        loop = asyncio.get_running_loop()
+        first_init = asyncio.Event()
+
+        def init():
+            com.calls.append("init")
+            if not first_init.is_set():
+                loop.call_soon_threadsafe(first_init.set)
+                return -1  # jack not ready: startup retries after 0.5 s
+            return 0
+
+        com.init = init
+        show = patch("dgt.pi.DisplayMsg.show", new_callable=AsyncMock)
+        shown = show.start()
+        self.addCleanup(show.stop)
+        self.addCleanup(CLOCK_STOPPED.clear)
+        with patch("dgt.pi.open_dgtpicom", return_value=com):
+            pi = DgtPi(Mock(), loop)
+        await asyncio.wait_for(first_init.wait(), 2)
+        with patch.object(utilities, "open_dgtpicom", return_value=com), patch.object(utilities.time, "sleep"):
+            await asyncio.to_thread(utilities.shutdown_dgtpi)
+        await asyncio.wait_for(pi._startup_complete.wait(), 2)
+        self.assertEqual(["stop"], com.calls[com.calls.index("stop"):])
+        from dgt.api import Message
+
+        self.assertFalse(any(isinstance(c.args[0], Message.DGT_CLOCK_VERSION) for c in shown.call_args_list))
+
     async def test_a_failing_clock_is_reported_once_and_polled_less_often(self):
         com = MagicMock(init=Mock(return_value=0), configure=Mock(return_value=0))
         pi = await self.make_pi(com)

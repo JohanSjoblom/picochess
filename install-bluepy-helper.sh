@@ -14,12 +14,32 @@ HELPER_DIR="${BLUEPY_HELPER_DIR:-/usr/local/libexec/picochess}"
 HELPER="$HELPER_DIR/bluepy-helper"
 STAMP="$HELPER.sha256"
 INSTALL_GROUP=$(id -gn "${INSTALL_USER:-${SUDO_USER:-pi}}" 2>/dev/null || echo pi)
+STAGED="$HELPER.new"
+
+# Give a copy of $1 its group, mode and rights as $STAGED, then rename it over
+# the helper, so a failure leaves any installed helper as it was.
+install_staged() {
+    if ! install -o root -g "$INSTALL_GROUP" -m 0750 "$1" "$STAGED" || \
+            ! setcap 'cap_net_raw,cap_net_admin+eip' "$STAGED"; then
+        rm -f "$STAGED"
+        echo "Error: could not install bluepy-helper" >&2
+        exit 1
+    fi
+    mv -f "$STAGED" "$HELPER" || { rm -f "$STAGED"; exit 1; }
+}
 
 if [ -x "$HELPER" ] && [ "$(cat "$STAMP" 2>/dev/null)" = "$BLUEPY_SHA256" ]; then
-    # Group and rights may differ after a change of install user; refresh them.
-    chgrp "$INSTALL_GROUP" "$HELPER" && \
-        setcap 'cap_net_raw,cap_net_admin+eip' "$HELPER" && \
-        echo "bluepy-helper $BLUEPY_VERSION already installed at $HELPER" && exit 0
+    CAPS=$(getcap "$HELPER" 2>/dev/null)
+    if [ -n "$(find "$HELPER" -prune -group "$INSTALL_GROUP" 2>/dev/null)" ] && \
+            echo "$CAPS" | grep -q 'cap_net_raw' && echo "$CAPS" | grep -q 'cap_net_admin' && \
+            echo "$CAPS" | grep -q '[=+]eip'; then
+        echo "bluepy-helper $BLUEPY_VERSION already installed at $HELPER"
+        exit 0
+    fi
+    # The install user or the rights changed: repair a copy, not the live helper.
+    install_staged "$HELPER"
+    echo "Updated the group and rights of bluepy-helper at $HELPER"
+    exit 0
 fi
 
 BUILD_DIR=$(mktemp -d) || exit 1
@@ -37,16 +57,7 @@ fi
 tar -xzf "$ARCHIVE" -C "$BUILD_DIR" || exit 1
 make -C "$SOURCE" bluepy-helper >/dev/null || { echo "Error: bluepy-helper build failed" >&2; exit 1; }
 
-# Stage the new helper with its rights next to the old one and rename it into
-# place, so a failure leaves any installed helper as it was.
-STAGED="$HELPER.new"
 install -d -o root -g root -m 0755 "$HELPER_DIR" || exit 1
-if ! install -o root -g "$INSTALL_GROUP" -m 0750 "$SOURCE/bluepy-helper" "$STAGED" || \
-        ! setcap 'cap_net_raw,cap_net_admin+eip' "$STAGED"; then
-    rm -f "$STAGED"
-    echo "Error: could not install bluepy-helper" >&2
-    exit 1
-fi
-mv -f "$STAGED" "$HELPER" || { rm -f "$STAGED"; exit 1; }
+install_staged "$SOURCE/bluepy-helper"
 printf '%s\n' "$BLUEPY_SHA256" > "$STAMP"
 echo "Installed bluepy-helper at $HELPER"

@@ -1,3 +1,4 @@
+import grp
 import os
 import subprocess
 import tempfile
@@ -118,12 +119,15 @@ class TestInstallBluepyHelper(unittest.TestCase):
             'eval "src=\\${$(($# - 1))}"; eval "dst=\\${$#}"; cp "$src" "$dst"',
             "setcap": 'echo "setcap $*" >> "$LOG"; [ -z "$FAIL_SETCAP" ]',
             "chgrp": 'echo "chgrp $*" >> "$LOG"',
-            "id": "echo pi",
+            "getcap": '[ -z "$TEST_CAPS" ] || echo "$1 $TEST_CAPS"',
+            "id": 'echo "$TEST_GROUP"',
         }
+        # The group the temporary files get, so the script's own group check runs for real.
+        self.group = grp.getgrgid(os.getegid()).gr_name
         for name, body in stubs.items():
             write_executable(self.bin / name, "#!/bin/sh\n" + body + "\n")
 
-    def run_script(self, sha256, fail_setcap=""):
+    def run_script(self, sha256, fail_setcap="", caps=""):
         self.log.write_text("", encoding="utf-8")
         result = subprocess.run(
             ["sh", str(REPO_ROOT / "install-bluepy-helper.sh")],
@@ -134,6 +138,8 @@ class TestInstallBluepyHelper(unittest.TestCase):
                 "TEST_SHA256": sha256,
                 "LOG": str(self.log),
                 "FAIL_SETCAP": fail_setcap,
+                "TEST_CAPS": caps,
+                "TEST_GROUP": self.group,
             },
             capture_output=True, text=True, check=False,
         )
@@ -151,7 +157,7 @@ class TestInstallBluepyHelper(unittest.TestCase):
         result, log = self.run_script(self.PINNED)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("files.pythonhosted.org/packages/source/b/bluepy/bluepy-1.3.0.tar.gz", log)
-        self.assertIn("install -o root -g pi -m 0750 ", log)
+        self.assertIn(f"install -o root -g {self.group} -m 0750 ", log)
         self.assertIn(f"setcap cap_net_raw,cap_net_admin+eip {self.libexec}/bluepy-helper.new", log)
         self.assertEqual("helper\n", (self.libexec / "bluepy-helper").read_text())
         self.assertFalse((self.libexec / "bluepy-helper.new").exists())
@@ -166,14 +172,36 @@ class TestInstallBluepyHelper(unittest.TestCase):
         self.assertFalse((self.libexec / "bluepy-helper.new").exists())
         self.assertFalse((self.libexec / "bluepy-helper.sha256").exists())
 
-    def test_an_installed_helper_of_the_pinned_version_is_not_rebuilt(self):
+    def install_pinned(self):
         self.run_script(self.PINNED)
-        (self.libexec / "bluepy-helper").chmod(0o755)  # the stub install does not set the mode
+        (self.libexec / "bluepy-helper").chmod(0o750)  # the stub install does not set the mode
+        (self.libexec / "bluepy-helper").write_text("installed helper\n", encoding="utf-8")
+
+    def test_a_configured_helper_of_the_pinned_version_is_left_alone(self):
+        self.install_pinned()
+        result, log = self.run_script(self.PINNED, caps="cap_net_admin,cap_net_raw=eip")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("", log)
+        self.assertEqual("installed helper\n", (self.libexec / "bluepy-helper").read_text())
+
+    def test_a_helper_without_its_rights_is_repaired_on_a_copy(self):
+        self.install_pinned()
         result, log = self.run_script(self.PINNED)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertNotIn("wget", log)
-        self.assertIn(f"chgrp pi {self.libexec}/bluepy-helper", log)
-        self.assertIn("setcap", log)
+        self.assertNotIn("chgrp", log)
+        self.assertIn(f"setcap cap_net_raw,cap_net_admin+eip {self.libexec}/bluepy-helper.new", log)
+        self.assertEqual("installed helper\n", (self.libexec / "bluepy-helper").read_text())
+        self.assertFalse((self.libexec / "bluepy-helper.new").exists())
+
+    def test_a_failed_repair_leaves_the_live_helper_untouched(self):
+        self.install_pinned()
+        result, log = self.run_script(self.PINNED, fail_setcap="1")
+        self.assertNotEqual(0, result.returncode)
+        live = f"{self.libexec}/bluepy-helper"
+        self.assertFalse([line for line in log.splitlines() if line.endswith(" " + live)], log)
+        self.assertEqual("installed helper\n", (self.libexec / "bluepy-helper").read_text())
+        self.assertFalse((self.libexec / "bluepy-helper.new").exists())
 
 
 class TestInstallerBluepyUpdate(unittest.TestCase):

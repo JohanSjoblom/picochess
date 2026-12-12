@@ -52,16 +52,32 @@ class DgtPi(DgtIface):
 
         self.loop.create_task(self._startup_i2c_clock())
 
+    def _startup_call(self, call):
+        """Run one startup call under the clock lock; None once shutdown has stopped the clock."""
+        with self.lib_lock:
+            if CLOCK_STOPPED.is_set():
+                return None
+            return call()
+
     async def _startup_i2c_clock(self):
         try:
-            while await asyncio.to_thread(self.com.init) < 0:
+            while True:
+                res = await asyncio.to_thread(self._startup_call, self.com.init)
+                if res is None:
+                    return
+                if res >= 0:
+                    break
                 logger.warning("Init() failed - Jack half connected?")
                 await DisplayMsg.show(Message.DGT_JACK_CONNECTED_ERROR())
                 await asyncio.sleep(0.5)  # dont flood the log
-            if await asyncio.to_thread(self.com.configure) < 0:
+            res = await asyncio.to_thread(self._startup_call, self.com.configure)
+            if res is None:
+                return
+            if res < 0:
                 logger.warning("Configure() failed - Jack connected back?")
                 await DisplayMsg.show(Message.DGT_JACK_CONNECTED_ERROR())
-            await DisplayMsg.show(Message.DGT_CLOCK_VERSION(main=2, sub=2, dev="i2c", text=None))
+            if not CLOCK_STOPPED.is_set():
+                await DisplayMsg.show(Message.DGT_CLOCK_VERSION(main=2, sub=2, dev="i2c", text=None))
         finally:
             self._startup_complete.set()
 

@@ -705,7 +705,13 @@ def _get_wayland_ydotool_commands() -> dict[str, str]:
         # behind the kiosk when it is already in front.
         focus_mame = f"wlrctl toplevel focus app_id:{_MAME_APP_ID}"
     else:
-        focus_mame = ydotool_alt_tab
+        # Same Alt+Tab, but a failed press must not be hidden by the Alt
+        # release that follows it: Alt is still released, and the step fails
+        # if either call failed.
+        focus_mame = (
+            f"{ydotool_prefix} key 56:1 15:1 15:0; alt_tab_status=$?; "
+            f'sleep 0.2; {ydotool_prefix} key 56:0 && [ "$alt_tab_status" -eq 0 ]'
+        )
     return {
         "switch_window": ydotool_alt_tab,
         "switch_window_toggle_fullscreen": _after_mame_focus(focus_mame, ydotool_alt_enter),

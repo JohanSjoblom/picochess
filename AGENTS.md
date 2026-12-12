@@ -721,6 +721,14 @@ the same code path.
 - Takeback is always allowed in PONDER. The normal MAME, online-engine, and
   takeback-lock restrictions apply to playing modes, not flexible analysis.
 
+## Pending Moves During Engine Selection
+
+A standard engine switch in the same game and variant keeps an announced
+physical-board move pending, including when startup falls back to the old
+engine. Preserve the clock move, LEDs and web confirmation until the board
+matches. Restore the clock move after setup only if still pending. Discard
+the previous engine's predicted reply.
+
 ## Selecting A MAME Engine Starts A New Game
 
 Switching to a MAME/retro emulation engine intentionally starts a new game

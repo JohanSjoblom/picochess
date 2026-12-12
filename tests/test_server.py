@@ -1921,6 +1921,37 @@ class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
                     else:
                         self.assertNotIn("restart_message", result)
 
+    async def test_reverted_selection_during_service_query_does_not_restart(self):
+        # DGT is active: select Chessnut, then DGT again before systemctl answers.
+        service_answer = asyncio.Event()
+
+        async def slow_service_query(_dgtpi):
+            await service_answer.wait()
+            return False
+
+        def request(board_name):
+            handler = Mock(shared={"dgtmenu": Mock()})
+            handler.get_argument.side_effect = {"action": "eboard", "type": board_name}.get
+            return handler
+
+        chessnut, dgt = request("chessnut"), request("dgt")
+        with (
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server.ModeInfo.get_eboard_type", return_value=EBoardType.DGT),
+            patch("server.write_picochess_ini", return_value=True) as write_ini,
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+            patch("server.eboard_change_requires_manual_restart", side_effect=slow_service_query),
+        ):
+            first = asyncio.create_task(ChannelHandler.post(chessnut))
+            await asyncio.sleep(0)
+            await ChannelHandler.post(dgt)
+            service_answer.set()
+            await first
+
+        self.assertEqual(("board-type", "dgt"), write_ini.call_args.args)
+        fire.assert_not_awaited()
+        self.assertNotIn("restart_message", chessnut.write.call_args.args[0])
+
     async def test_failed_save_does_not_change_menu_or_request_restart(self):
         menu = Mock()
         handler = Mock(shared={"dgtmenu": menu})

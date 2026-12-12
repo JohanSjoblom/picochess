@@ -613,6 +613,20 @@ def get_location():
 # picochess.service restarts PicoChess when it exits with this status (RestartForceExitStatus).
 RESTART_EXIT_STATUS = 75
 
+# Each saved eboard choice gets a number. A choice that a later one replaced while
+# systemctl answered must not restart PicoChess.
+_eboard_selection = 0
+
+
+def new_eboard_selection() -> int:
+    global _eboard_selection
+    _eboard_selection += 1
+    return _eboard_selection
+
+
+def is_latest_eboard_selection(selection: int) -> bool:
+    return selection == _eboard_selection
+
 
 async def eboard_change_requires_manual_restart(dgtpi: bool) -> bool:
     """Return True when PicoChess cannot restart itself to use a new eboard type."""

@@ -11,6 +11,7 @@ from dgt.translate import DgtTranslate
 from dgt.util import Beep, EngineRetroSettings, EngineTop, Language, PicoComment, EBoard, PicoCoach, Theme, TimeMode, Voice
 from uci.read import read_engine_ini
 from uci.engine_provider import EngineProvider
+from utilities import new_eboard_selection
 
 
 class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
@@ -194,6 +195,26 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual("Please stop and start PicoChess", text.web_text)
                     else:
                         self.assertEqual("ok eboard", text.large_text)
+
+    @patch("platform.machine")
+    async def test_eboard_replaced_during_service_query_does_not_restart(self, machine_mock):
+        menu = self.create_menu(machine_mock)
+        menu.state = MenuState.SYS_EBOARD_TYPE
+        menu.set_board_type(EBoard.CHESSNUT)
+
+        async def web_selects_again(_dgtpi):
+            new_eboard_selection()  # the web saves another eboard before systemctl answers
+            return False
+
+        with (
+            patch("dgt.menu.eboard_change_requires_manual_restart", side_effect=web_selects_again),
+            patch("dgt.menu.write_picochess_ini", return_value=True),
+            patch("dgt.menu.Observable.fire", new_callable=AsyncMock) as events,
+            patch("dgt.menu.DispatchDgt.fire", new_callable=AsyncMock),
+        ):
+            await menu.main_down()
+
+        self.assertNotIn(EventApi.RESTART, [repr(call.args[0]) for call in events.await_args_list])
 
     @patch("platform.machine")
     async def test_retro_view_item_fires_next_view_event(self, machine_mock):

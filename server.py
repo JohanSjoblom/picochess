@@ -55,6 +55,8 @@ from utilities import (
     ensure_important_headers,
     get_opening_books,
     eboard_change_requires_manual_restart,
+    is_latest_eboard_selection,
+    new_eboard_selection,
     write_picochess_ini,
     version as pico_version,
 )
@@ -1988,11 +1990,15 @@ class ChannelHandler(ServerRequestHandler):
                 self.set_status(500)
                 self.write({"error": "Could not save the eboard setting"})
                 return
+            selection = new_eboard_selection()
             if dgtmenu:
                 dgtmenu.set_board_type(board)
             response = {"board_type": ini_value}
             if board != ModeInfo.get_eboard_type():
-                if await eboard_change_requires_manual_restart(Rev2Info.is_dgtpi):
+                manual = await eboard_change_requires_manual_restart(Rev2Info.is_dgtpi)
+                if not is_latest_eboard_selection(selection):
+                    logger.info("web eboard: a later selection replaced %s", ini_value)
+                elif manual:
                     language = dgttranslate.language if dgttranslate else "en"
                     response["restart_message"] = get_menu_text(language, "system.eboard_restart")
                 else:

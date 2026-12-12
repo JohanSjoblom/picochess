@@ -539,6 +539,11 @@ async def main() -> None:
     await gather_main_tasks(all_tasks, shutdown_requested)
     await wait_for_shutdown_cleanup(shutdown_requested, shutdown_complete)
     logger.debug("all tasks done, exiting main loop and picochess program")
+    if my_main.exit_status:
+        # A board search thread can keep the interpreter alive after the cleanup,
+        # and systemd restarts PicoChess only once the process has ended.
+        logging.shutdown()
+        os._exit(my_main.exit_status)
     # await asyncio.Event().wait()  # wait forever
 
 

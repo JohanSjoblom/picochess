@@ -3864,13 +3864,13 @@ class DgtMenu(object):
             changed = board != self.current_board_type
             if not write_picochess_ini("board-type", board.name.lower()):
                 text = await self._fire_dispatchdgt(self.dgttranslate.text("Y10_errormenu"))
-            elif changed and eboard_change_requires_manual_restart():
+            elif changed and await eboard_change_requires_manual_restart(Rev2Info.is_dgtpi):
                 text = await self._fire_dispatchdgt(self.dgttranslate.text("B30_restartpico"))
             else:
                 text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okeboard"))
                 await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
                 if changed:
-                    await self._fire_event(Event.REBOOT(dev="menu"))
+                    await self._fire_event(Event.RESTART(dev="menu"))
 
         elif self.state == MenuState.SYS_WIFI:
             if self.menu_system_wifi == Wifi.CONNECT_HOTSPOT:

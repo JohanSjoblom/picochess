@@ -111,6 +111,7 @@ from utilities import (
     get_opening_books,
     shutdown,
     reboot,
+    RESTART_EXIT_STATUS,
     exit_pico,
     checkout_tag,
     ensure_important_headers,
@@ -394,6 +395,7 @@ class MainLoop:
         self.shutdown_task: asyncio.Task | None = None
         self.shutdown_requested = shutdown_requested
         self.shutdown_complete = shutdown_complete
+        self.exit_status = 0  # process exit status once the main loop has stopped
         self.update_status = None
         self.git_status = None
         ###########################################
@@ -8079,7 +8081,9 @@ class MainLoop:
             shutdown(self.args.dgtpi, dev=event.dev)  # @todo make independant of remote eng
             await self.final_exit_or_reboot_cleanups()
 
-        elif isinstance(event, Event.REBOOT):
+        elif isinstance(event, (Event.REBOOT, Event.RESTART)):
+            # shortcut: the DGT Pi keeps rebooting until a service restart is tested on its clock
+            restart = isinstance(event, Event.RESTART) and not self.args.dgtpi
             await self.get_rid_of_engine_move()
             await self.pre_exit_or_reboot_cleanups()
             result = GameResult.ABORT
@@ -8093,12 +8097,19 @@ class MainLoop:
                     mode=self.state.interaction_mode,
                 )
             )
-            await DisplayMsg.show(Message.SYSTEM_REBOOT())
+            if not restart:
+                await DisplayMsg.show(Message.SYSTEM_REBOOT())
             # no messaging or events beyond this point
             await asyncio.sleep(3)  # molli allow more time (5) for commentary chat
-            reboot(
-                self.args.dgtpi and self.uci_local_shell.get() is None, dev=event.dev
-            )  # @todo make independant of remote eng
+            if restart:
+                # picochess.service starts PicoChess again on this exit status. The callers
+                # checked that the service runs this process; the kiosk browser reconnects.
+                logger.debug("PicoChess restart requested by (%s)", event.dev)
+                self.exit_status = RESTART_EXIT_STATUS
+            else:
+                reboot(
+                    self.args.dgtpi and self.uci_local_shell.get() is None, dev=event.dev
+                )  # @todo make independant of remote eng
             await self.final_exit_or_reboot_cleanups()
 
         elif isinstance(event, Event.EXIT):

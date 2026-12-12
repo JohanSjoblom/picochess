@@ -79,6 +79,7 @@ class EventApi:
     SET_TIME_CONTROL = "EVT_SET_TIME_CONTROL"  # User sets time control
     SHUTDOWN = "EVT_SHUTDOWN"  # User wants to shutdown the machine
     REBOOT = "EVT_REBOOT"  # User wants to reboot the machine
+    RESTART = "EVT_RESTART"  # PicoChess must start again, e.g. for a new eboard type
     EXIT = "EVT_EXIT"  # User wants to exit picochess
     ALTERNATIVE_MOVE = "EVT_ALTERNATIVE_MOVE"  # User wants engine to recalculate the position
     EMAIL_LOG = "EVT_EMAIL_LOG"  # User want to send the log file by eMail
@@ -396,6 +397,7 @@ class Event:
     SET_TIME_CONTROL = ClassFactory(EventApi.SET_TIME_CONTROL, ["tc_init", "time_text", "show_ok"])
     SHUTDOWN = ClassFactory(EventApi.SHUTDOWN, ["dev"])
     REBOOT = ClassFactory(EventApi.REBOOT, ["dev"])
+    RESTART = ClassFactory(EventApi.RESTART, ["dev"])
     EXIT = ClassFactory(EventApi.EXIT, ["dev"])
     ALTERNATIVE_MOVE = ClassFactory(EventApi.ALTERNATIVE_MOVE, [])
     EMAIL_LOG = ClassFactory(EventApi.EMAIL_LOG, [])

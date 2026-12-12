@@ -148,10 +148,20 @@ select_engine_package() {
     # ldconfig may be outside the install user's PATH. Ignore 32-bit entries.
     libstdcpp=$(PATH="$PATH:/usr/sbin:/sbin" LC_ALL=C ldconfig -p 2>/dev/null |
         awk '$1 == "libstdc++.so.6" && /libc6,(x86-64|AArch64)/ {print $NF; exit}')
-    if [ -n "$glibc" ] && awk -v version="$glibc" 'BEGIN {
-        split(version, v, "[.]")
-        exit !(v[1] < 2 || (v[1] == 2 && v[2] < 38))
-    }'; then
+    # Compare numeric components, including versions such as 2.9 and 2.100.
+    if [ -n "$glibc" ]; then
+        major=${glibc%.*}
+        minor=${glibc#*.}
+        if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 34 ]; }; then
+            echo "Error: glibc $glibc is too old. Even the historical engines need glibc 2.34." >&2
+            return 1
+        fi
+    fi
+    if [ -r "$libstdcpp" ] && ! LC_ALL=C grep -aFq GLIBCXX_3.4.30 "$libstdcpp"; then
+        echo "Error: even the historical engines need libstdc++ with GLIBCXX_3.4.30." >&2
+        return 1
+    fi
+    if [ -n "$glibc" ] && [ "$major" -eq 2 ] && [ "$minor" -lt 38 ]; then
         COMPAT=true
     elif [ -r "$libstdcpp" ] && ! LC_ALL=C grep -aFq "$required_cxx" "$libstdcpp"; then
         COMPAT=true
@@ -207,7 +217,8 @@ if [ "$select_only" = true ]; then
     echo "$ENGINE_VARIANT"
     exit 0
 fi
-select_engine_package "${2:-}" standalone || exit 1
+# The boot updater distinguishes incompatible runtimes from transient errors.
+select_engine_package "${2:-}" standalone || exit 3
 if [ "$COMPAT" = true ] && [ "$ARCH:$ENGINE_VARIANT" = x86_64:large ]; then
     echo "Using v4.4.1 x86_64 large resources despite library requirements."
 elif [ "$COMPAT" = true ]; then

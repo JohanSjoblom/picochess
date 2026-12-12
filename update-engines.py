@@ -322,9 +322,9 @@ def main():
     # Resolve the package before creating a backup. Staging and swapping must
     # use the same size, including when the user chooses small at the prompt.
     confirmed = False
-    if arch == "x86_64" and args.variant == "large":
+    if args.variant:
         selection = subprocess.run(
-            ["sh", str(repo / "install-engines.sh"), "--select-only", "large"],
+            ["sh", str(repo / "install-engines.sh"), "--select-only", args.variant],
             env={**os.environ, "REPO_DIR": str(repo)}, stdout=subprocess.PIPE, text=True,
         )
         if selection.returncode:
@@ -332,7 +332,7 @@ def main():
         args.variant = selection.stdout.strip()
         if args.variant not in ("small", "large"):
             parser.error("Unexpected package selection from install-engines.sh")
-        confirmed = args.variant == "large"
+        confirmed = arch == "x86_64" and args.variant == "large"
     backup_root = repo / "engines" / ".update-backups"
     backup_root.mkdir(parents=True, exist_ok=True)
     with (backup_root / ".lock").open("w") as lock:

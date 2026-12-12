@@ -315,10 +315,20 @@ select_engine_package() {
     # ldconfig may be outside the install user's PATH. Ignore 32-bit entries.
     libstdcpp=$(PATH="$PATH:/usr/sbin:/sbin" LC_ALL=C ldconfig -p 2>/dev/null |
         awk '$1 == "libstdc++.so.6" && /libc6,(x86-64|AArch64)/ {print $NF; exit}')
-    if [ -n "$glibc" ] && awk -v version="$glibc" 'BEGIN {
-        split(version, v, "[.]")
-        exit !(v[1] < 2 || (v[1] == 2 && v[2] < 38))
-    }'; then
+    # Compare numeric components, including versions such as 2.9 and 2.100.
+    if [ -n "$glibc" ]; then
+        major=${glibc%.*}
+        minor=${glibc#*.}
+        if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 34 ]; }; then
+            echo "Error: glibc $glibc is too old. Even the historical engines need glibc 2.34." >&2
+            return 1
+        fi
+    fi
+    if [ -r "$libstdcpp" ] && ! LC_ALL=C grep -aFq GLIBCXX_3.4.30 "$libstdcpp"; then
+        echo "Error: even the historical engines need libstdc++ with GLIBCXX_3.4.30." >&2
+        return 1
+    fi
+    if [ -n "$glibc" ] && [ "$major" -eq 2 ] && [ "$minor" -lt 38 ]; then
         COMPAT=true
     elif [ -r "$libstdcpp" ] && ! LC_ALL=C grep -aFq "$required_cxx" "$libstdcpp"; then
         COMPAT=true
@@ -369,13 +379,19 @@ EOF_OPTIONS
 }
 # END engine selection
 
+engines_present() {
+    arch_dir="$REPO_DIR/engines/$(uname -m)"
+    [ -d "$arch_dir" ] && find "$arch_dir" -mindepth 1 -type f -print -quit | grep -q .
+}
+
 # This script can run before the repository exists. Decide before apt or backup.
 ENGINE_CONFIRMATION=
-if [ "$SKIP_ENGINES" = false ] && [ "$ENGINE_VARIANT" = large ]; then
+if [ "$SKIP_ENGINES" = false ]; then
     ARCH=$(uname -m)
-    if [ "$ARCH" = x86_64 ]; then
+    # A source-only update that preserves existing engines needs no runtime check.
+    if [ "$ENGINE_VARIANT" = large ] || ! engines_present; then
         select_engine_package "" main || exit 1
-        if [ "$COMPAT" = true ] && [ "$ENGINE_VARIANT" = large ]; then
+        if [ "$ARCH:$COMPAT:$ENGINE_VARIANT" = x86_64:true:large ]; then
             ENGINE_CONFIRMATION=--confirmed-limited
         fi
     fi
@@ -640,12 +656,7 @@ if [ "$SKIP_ENGINES" = true ]; then
 elif [ -f install-engines.sh ]; then
     cd "$REPO_DIR" || exit 1
     chmod +x install-engines.sh 2>/dev/null
-    ARCH_DIR="$REPO_DIR/engines/$(uname -m)"
-    ENGINES_PRESENT=false
-    if [ -d "$ARCH_DIR" ] && find "$ARCH_DIR" -mindepth 1 -type f -print -quit | grep -q .; then
-        ENGINES_PRESENT=true
-    fi
-    if [ "$ENGINES_PRESENT" = true ]; then
+    if engines_present; then
         if [ "$EXPLICIT_ENGINE_VARIANT" = true ] && [ "$ENGINE_VARIANT" = "large" ]; then
             echo "Engines present for $(uname -m) and variant explicitly requested ($ENGINE_VARIANT)"
             if [ -f move-engines-to-backup.sh ]; then

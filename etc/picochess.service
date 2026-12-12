@@ -7,6 +7,8 @@ After=picochess-update.service
 
 [Service]
 TimeoutStopSec=15s
+# PicoChess exits with 75 to restart itself, e.g. after an eboard type change
+RestartForceExitStatus=75
 Environment="DISPLAY=:0"
 Environment="XAUTHORITY=/home/pi/.Xauthority"
 Environment="XDG_RUNTIME_DIR=/run/user/1000"

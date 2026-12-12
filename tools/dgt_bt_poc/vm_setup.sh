@@ -17,8 +17,9 @@ done
 
 python3 -m venv "$VENV"
 "$VENV/bin/pip" install -q bumble pyserial==3.5 configobj==5.0.9 chess==1.11.2 typing_extensions
-# PicoChess talks to bluetoothd through bluetoothctl; Pi OS gives its user the same group.
-usermod -aG bluetooth "$SUDO_USER"
+# PicoChess talks to bluetoothd through bluetoothctl and opens /dev/rfcomm* and /dev/ttyACM*,
+# which belong to dialout. Pi OS gives its first user both groups; plain Debian may not.
+usermod -aG bluetooth,dialout "$SUDO_USER"
 
 "$VENV/bin/python" -c "import bumble, serial, chess, configobj; print('python deps ok')"
 [ "$missing" -eq 0 ] && echo "setup ok" || { echo "setup incomplete"; exit 1; }

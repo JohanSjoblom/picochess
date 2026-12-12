@@ -2148,6 +2148,51 @@
 
             /* ── display picker (board / pieces / theme / clock) ─ */
             var currentThemeSetting = {% raw theme_setting_json %};
+            var themeRequestPending = false;
+            var lastThemeRequest = -Infinity;
+
+            function applyWebTheme(theme) {
+                var root = document.documentElement;
+                if ((theme !== 'light' && theme !== 'dark') || root.getAttribute('data-theme') === theme) {
+                    return;
+                }
+                var stylesheet = document.querySelector('link[href*="mdb.dark"], link[href*="mdb.min"]');
+                if (!stylesheet) {
+                    stylesheet = document.createElement('link');
+                    stylesheet.rel = 'stylesheet';
+                    document.head.appendChild(stylesheet);
+                }
+                stylesheet.onload = function() {
+                    if (window.chessground1) window.chessground1.redrawAll();
+                };
+                stylesheet.href = theme === 'light' ? '/static/css/mdb.min.css' : '/static/css/mdb.dark.min.css';
+                root.setAttribute('data-theme', theme);
+            }
+
+            function refreshAutomaticTheme() {
+                var setting = currentThemeSetting;
+                var now = performance.now();
+                if (document.hidden || themeRequestPending || now - lastThemeRequest < 20000 ||
+                    (setting !== 'auto' && setting !== 'time')) {
+                    return;
+                }
+                themeRequestPending = true;
+                lastThemeRequest = now;
+                fetch('/info?action=get_web_theme', {cache: 'no-store'})
+                    .then(function(response) { return response.ok ? response.json() : {}; })
+                    .then(function(data) {
+                        if (currentThemeSetting === setting) applyWebTheme(data.theme);
+                    })
+                    .catch(function() {})
+                    .finally(function() { themeRequestPending = false; });
+            }
+
+            // Catch clock or network corrections soon after the kiosk starts.
+            [30000, 60000, 120000].forEach(function(delay) {
+                setTimeout(refreshAutomaticTheme, delay);
+            });
+            setInterval(refreshAutomaticTheme, 300000);
+            document.addEventListener('visibilitychange', refreshAutomaticTheme);
 
             var DISPLAY_CATS = {
                 clock: {
@@ -2256,31 +2301,7 @@
                             return;
                         }
 
-                        var currentTheme = document.documentElement.getAttribute('data-theme');
-                        if (currentTheme === val) {
-                            fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
-                                body: JSON.stringify({entries:[{key:'theme',value:val,enabled:true}]})}).catch(function(){});
-                            return;
-                        }
-
-                        // Swap MDB stylesheet client-side
-                        ['link[href*="mdb.dark"]','link[href*="mdb.min"]'].forEach(function(sel) {
-                            var el = document.querySelector(sel);
-                            if (el) el.parentNode.removeChild(el);
-                        });
-                        var link = document.createElement('link');
-                        link.rel = 'stylesheet';
-                        link.href = val === 'light' ? '/static/css/mdb.min.css' : '/static/css/mdb.dark.min.css';
-                        document.documentElement.setAttribute('data-theme', val === 'light' ? 'light' : 'dark');
-                        // After the new stylesheet is applied, Chessground must
-                        // recalculate piece positions because the layout reflowed.
-                        link.onload = function() {
-                            if (window.chessground1) {
-                                window.chessground1.redrawAll();
-                            }
-                        };
-                        document.head.appendChild(link);
-                        // Persist for next server start
+                        applyWebTheme(val);
                         fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
                             body: JSON.stringify({entries:[{key:'theme',value:val,enabled:true}]})}).catch(function(){});
                     }

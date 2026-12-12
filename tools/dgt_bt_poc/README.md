@@ -1,8 +1,10 @@
-# Emulated DGT boards (proof of concept)
+# Emulated e-boards (proof of concept)
 
 These tools let you run PicoChess's unmodified DGT code (`dgt/board.py`) against
 an emulated DGT e-board instead of a physical one. They were used for the test
 results in [issue #573](https://github.com/JohanSjoblom/picochess/issues/573).
+`ble_eboard.py` does the same for the Bluetooth LE drivers of ChessLink,
+Chessnut and iChessOne.
 
 | File | What it does |
 |---|---|
@@ -13,6 +15,8 @@ results in [issue #573](https://github.com/JohanSjoblom/picochess/issues/573).
 | `vm_run.sh` | BT path with the harness in temporary systemd units: fresh start, stop/start, SIGKILL. |
 | `vm_service_setup.sh` | Boot-time units for `btvirt` and the BT board, ordered before `picochess.service`. |
 | `vm_service_test.sh` | Scenarios against an installed `picochess.service`. |
+| `ble_eboard.py` | Bluetooth LE boards: ChessLink (Millennium), Chessnut and iChessOne. Takes over the second `btvirt` controller, advertises the board's name with its GATT service, answers the driver's commands and plays moves given on the command line. |
+| `vm_ble_test.sh` | The three BLE boards against an installed `picochess.service`. |
 
 ## Requirements
 
@@ -29,6 +33,7 @@ The protocol part runs anywhere PicoChess's Python dependencies are installed:
 
 ```bash
 python dgt_bt_board.py --self-test
+python ble_eboard.py --self-test
 python harness.py --pty-emulator --exit-after-connect
 ```
 
@@ -89,6 +94,47 @@ sudo /opt/dgt-bt-poc/venv/bin/python dgt_usb_board.py unplug
 sudo /opt/dgt-bt-poc/venv/bin/python dgt_usb_board.py plug
 ```
 
+## Bluetooth LE boards
+
+ChessLink uses its own bluepy transport (`eboard/chesslink/chess_link_bluepy.py`);
+Chessnut and iChessOne share `eboard/ble_transport.py`. All three run
+`bluepy-helper`, which needs `cap_net_raw` and `cap_net_admin` for scanning.
+After `vm_service_setup.sh`:
+
+```bash
+sudo sh vm_ble_test.sh all
+```
+
+`vm_ble_test.sh` takes `chesslink`, `chessnut`, `ichessone` or `all` (default).
+For each board, step `L<n>` checks that PicoChess connects over BLE, that
+`e2e4` made on the board arrives as the user's move, and that the LEDs for the
+engine's reply reach the board. It prints which `bluepy-helper` ran and as
+which user. Afterwards it restores `board-type` and the DGT_BT board and checks
+that PicoChess connects to it again. Logs per step, including the board's, are kept in
+`/opt/picochess/logs/vm_ble_test/<run>/<step>/`.
+
+The test works around three properties of the virtual setup:
+
+- **No scanning.** With `btvirt`, bluepy 1.3.0 finds the board but raises
+  `Device disconnected` when it stops the scan, also as root. The script writes
+  the board's address to the driver's config file (`chess_link_config.json`,
+  `chessnut_config.json` or `ichessone_config.json`), so the driver connects
+  without a scan.
+- **Shared address.** The BLE boards take over `hci1`, the controller of the
+  DGT_BT board, and so its address. Links to that address can outlive the board
+  process, and once the DGT_BT board is paired, `bluetoothd` connects to the
+  address by itself and holds the only LE link. Before each board the script
+  drops the links, restarts `bluetoothd` and removes its record of the address.
+  It does the same at the end; PicoChess then pairs the DGT_BT board again.
+- **One controller.** `picochess.service` starts the DGT_BT board through
+  `Wants=`, so the script masks it with `--runtime` while the BLE boards run.
+
+To run one board by hand, stop the DGT_BT board first (see above), then:
+
+```bash
+sudo /opt/dgt-bt-poc/venv/bin/python ble_eboard.py --board chessnut --hci 1 --moves e2e4
+```
+
 ## Cleanup
 
 ```bash
@@ -104,5 +150,6 @@ sudo systemctl daemon-reload
   branch that only runs on non-x86_64.
 - Real radio and real boards. A virtual controller does not reproduce firmware
   quirks of real Bluetooth modules.
-- BLE boards from other makers (Chessnut, ChessLink and others).
+- BLE board discovery by scanning (see above) and the Chessnut Move,
+  whose protocol differs from the regular Chessnut.
 - Windows and macOS.

@@ -26,7 +26,9 @@ import logging
 import os
 import re
 import ipaddress
+import stat
 import subprocess
+import tempfile
 from collections import OrderedDict
 from typing import Any, Set, TypedDict
 from urllib.parse import urlsplit
@@ -374,6 +376,47 @@ def _get_picochess_config():
     from configobj import ConfigObj  # type: ignore[import-untyped]
 
     return ConfigObj(_get_ini_path(), default_encoding="utf8")
+
+
+_favorite_save_lock = asyncio.Lock()
+
+
+def _save_engine_favorite(profile_id: str, favorite: bool) -> list[str]:
+    from configobj import ConfigObj  # type: ignore[import-untyped]
+    from uci.engine_provider import EngineProvider
+
+    ini_path = os.path.realpath(_get_ini_path())
+    original = os.stat(ini_path)
+    config = ConfigObj(ini_path, encoding="utf-8", file_error=True, raise_errors=True)
+    saved = EngineProvider.parse_starred_ids(config.get("engine-favorites", EngineProvider.starred_profile_ids))
+    if favorite and profile_id not in saved:
+        saved.append(profile_id)
+    elif not favorite and profile_id in saved:
+        saved.remove(profile_id)
+    value = json.dumps(saved, separators=(",", ":"))
+    if config.get("engine-favorites") == value:
+        return saved
+
+    config["engine-favorites"] = value
+    mode = stat.S_IMODE(original.st_mode)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(ini_path), delete=False) as temporary:
+            temporary_path = temporary.name
+            config.write(temporary)
+            temporary.flush()
+            os.chmod(temporary_path, mode)
+            os.fsync(temporary.fileno())
+        # Other settings may have been saved while the worker flushed the file.
+        current = os.stat(ini_path)
+        if current.st_mtime_ns != original.st_mtime_ns or not os.path.samestat(original, current):
+            raise OSError("picochess.ini changed while saving favorites")
+        os.replace(temporary_path, ini_path)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            os.unlink(temporary_path)
+    return saved
 
 
 def _bounded_voice_speed(value) -> int:
@@ -1430,26 +1473,39 @@ class ChannelHandler(ServerRequestHandler):
                 for event in _engine_change_events(eng, level, dgttranslate):
                     await Observable.fire(event)
         elif action == "set_engine_favorite":
+            from configobj import ConfigObjError  # type: ignore[import-untyped]
             from uci.engine_provider import EngineProvider
 
             profile_id = self.get_argument("profile_id", "")
-            favorite = self.get_argument("favorite", "").strip().lower() in ("1", "true", "yes", "on")
+            value = self.get_argument("favorite", "").strip().lower()
             self.set_header("Content-Type", "application/json")
-            if not EngineProvider.set_starred(profile_id, favorite):
+            if profile_id not in EngineProvider.profiles_by_id:
                 self.set_status(400)
                 self.write({"success": False, "error": "Unknown engine profile"})
+            elif value not in ("1", "true", "yes", "on", "0", "false", "no", "off"):
+                self.set_status(400)
+                self.write({"success": False, "error": "Invalid favorite state"})
             else:
-                write_picochess_ini("engine-favorites", EngineProvider.serialized_starred_ids())
+                try:
+                    async with _favorite_save_lock:
+                        saved = await asyncio.to_thread(
+                            _save_engine_favorite, profile_id, value in ("1", "true", "yes", "on")
+                        )
+                except (ConfigObjError, OSError, UnicodeError):
+                    logger.exception("Could not save engine favorites")
+                    self.set_status(500)
+                    self.write({"success": False, "error": "Could not save engine favorites"})
+                    return
+                favorite_ids = EngineProvider.set_starred_ids(saved)
+                self.shared.setdefault("system_info", {})["engine_favorites"] = favorite_ids
+                EventHandler.write_to_clients(
+                    {"event": "SystemInfo", "msg": {"engine_favorites": favorite_ids}}
+                )
                 dgtmenu = self.shared.get("dgtmenu")
                 if dgtmenu is not None:
                     refresh_text = dgtmenu.sync_starred_engines()
                     if refresh_text is not None:
                         await DispatchDgt.fire(refresh_text)
-                favorite_ids = list(EngineProvider.starred_profile_ids)
-                self.shared.setdefault("system_info", {})["engine_favorites"] = favorite_ids
-                EventHandler.write_to_clients(
-                    {"event": "SystemInfo", "msg": {"engine_favorites": favorite_ids}}
-                )
                 self.write({"success": True, "engine_favorites": favorite_ids})
         elif action == "engine_menu_sort":
             selected_sort = _apply_engine_menu_sort(self.shared, self.get_argument("val", ""))

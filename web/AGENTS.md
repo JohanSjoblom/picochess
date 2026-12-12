@@ -105,7 +105,8 @@ explicitly requires it.
   Favorites category is built from the ordered `engine-favorites` profile IDs.
 - A web favorite star is a separate touch target of at least 44px. Toggling it
   must only persist and synchronize favorites; it must not select the engine or
-  restart the game.
+  restart the game. Update stars in place after the atomic INI save succeeds.
+  Retain unavailable profile IDs on disk and ignore them in the running menu.
 
 ## MAME Capability Visibility
 

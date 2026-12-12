@@ -179,7 +179,7 @@ console.log(JSON.stringify({rows: rows, opened: opened}));
             ("openEngineCat",),
             r"""
 var window = {};
-var _engCurrentCat, _engAllData, _engCatDefs = [];
+var navigationRevision = 0, _engFavoriteRevision = 0, _engAllData, _engCatDefs = [];
 var opened = [];
 var responses = {
     '/info?action=get_current_settings': {engine_category: 'modern', engine_manufacturer: ''},
@@ -194,6 +194,8 @@ function applyMenuText() {}
 function setCurrentSetting() {}
 function _showEngineList() { opened.push(['list'].concat(Array.from(arguments))); }
 function _showManufacturerList(cat) { opened.push(['manufacturers', cat]); }
+openEngineCat('retro'); // superseded before either fetch resolves
+navigationRevision++;
 openEngineCat('modern');
 setTimeout(function() {
     openEngineCat('retro');
@@ -207,6 +209,37 @@ setTimeout(function() {
         )
 
         self.assertEqual([["list", "modern", "", True], ["manufacturers", "retro"], ["list", "special"]], result)
+
+    def test_favorite_save_updates_existing_star_only_on_success(self):
+        result = self.run_node(
+            ("_applyFavoriteIds", "_drawFavoriteStar", "_setFavoriteSaving", "_updateFavoriteRows"),
+            _block(self.template, "async function _saveFavoriteStar(") + """
+let _engFavoriteSaving = false, _engFavoriteIds = [], _engFavoriteRevision = 0;
+let _engAllData = [{category: 'modern', profile_id: 'a'}];
+const list = document.getElementById('ovl-engine-list');
+list.dataset.engineCategory = 'modern';
+const star = list.appendChild(makeElement('button'));
+star.dataset.profileId = 'a';
+star.setAttribute = (key, value) => star[key] = value;
+star.getAttribute = key => star[key];
+_drawFavoriteStar(star, false);
+list.querySelectorAll = () => [star];
+document.getElementById('ovl-engine-cat-grid').style.display = 'none';
+const level = document.getElementById('ovl-level-col');
+level.style.display = 'flex';
+let ok = true;
+function post() { return {ok, json: () => ({success: true, engine_favorites: ['a']})}; }
+(async () => {
+    await _saveFavoriteStar(star);
+    const saved = star.textContent;
+    ok = false;
+    await _saveFavoriteStar(star);
+    console.log(JSON.stringify([saved, star.textContent, list.children[0] === star, level.style.display,
+        document.getElementById('ovl-engine-favorite-status').textContent, _engFavoriteSaving]));
+})();
+""",
+        )
+        self.assertEqual(["★", "★", True, "flex", "Could not save engine favorites", False], result)
 
     def test_current_time_control_prefers_settings_over_system_info(self):
         result = self.run_node(

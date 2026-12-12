@@ -43,9 +43,12 @@ cp etc/dgtpi.service /etc/systemd/system/ || exit 1
 cp etc/picochess-dgtpi.service /etc/systemd/system/ || exit 1
 sed "s|^SocketGroup=.*|SocketGroup=$CLOCK_GROUP|" etc/picochess-dgtpi.socket \
     > /etc/systemd/system/picochess-dgtpi.socket || exit 1
-# Standby is optional: update it only where the project's unit was installed.
-if grep -qF "$REPO_DIR/etc/dgtpicom" /etc/systemd/system/dgtpistandby.service 2>/dev/null; then
-    cp etc/dgtpistandby.service /etc/systemd/system/ || exit 1
+# Standby is optional and may be customized: only move an installed unit's
+# ExecStart to the root-owned dgtpicom and keep the rest of it.
+STANDBY_UNIT=/etc/systemd/system/dgtpistandby.service
+if grep -q "^ExecStart=.*$REPO_DIR/etc/dgtpicom" "$STANDBY_UNIT" 2>/dev/null; then
+    STANDBY=$(sed "/^ExecStart=/s|$REPO_DIR/etc/dgtpicom|$HELPER_DIR/dgtpicom|g" "$STANDBY_UNIT") || exit 1
+    printf '%s\n' "$STANDBY" > "$STANDBY_UNIT" || exit 1
 fi
 cp etc/unblock-bt.service /etc/systemd/system/
 systemctl daemon-reload || exit 1

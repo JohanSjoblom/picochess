@@ -28,16 +28,24 @@ repository and runs it with the system python3.
 
 import ctypes
 import json
+import logging
 import os
 import socket
 import socketserver
 import sys
 import threading
+import time
+
+logger = logging.getLogger(__name__)
 
 SOCKET_PATH = "/run/picochess-dgtpi.sock"
 # Held around each clock call sequence, by the clock driver and by the
 # shutdown path, so their sequences do not interleave.
 CLOCK_LOCK = threading.Lock()
+# Set by shutdown_dgtpi() at the end of its off/stop sequence, while it holds
+# CLOCK_LOCK: from then on the clock driver makes no clock calls.
+CLOCK_STOPPED = threading.Event()
+SETUP_RETRY = 0.5  # seconds between set-up attempts of a clock that does not answer
 MAX_REQUEST = 1024
 MAX_TEXT = 32  # the clock shows 11 characters; longer text is a caller error
 
@@ -117,11 +125,12 @@ class DirectDgtPiCom:
 def handle_request(com, line, state=None):
     """Run one request line on com and return the reply as a dict.
 
-    state belongs to one service process. A restarted service loads a fresh
-    copy of dgtpicom.so while PicoChess keeps polling without calling init
-    again, so until a client has initialized this process, any other call
-    first initializes and configures the clock. A reconnect to a running
-    process keeps its state and needs neither.
+    state (new_state()) belongs to one service process. A restarted service
+    loads a fresh copy of dgtpicom.so while PicoChess keeps polling without
+    calling init again, so a call first runs whichever of init and configure
+    this process still lacks, at most every SETUP_RETRY seconds. A reconnect
+    to a running process keeps its state. After stop only init is accepted,
+    so nothing wakes a clock that was switched off.
     """
     try:
         request = json.loads(line)
@@ -131,18 +140,52 @@ def handle_request(com, line, state=None):
         return {"res": -1, "error": "bad request"}
     if not isinstance(args, list) or len(args) != len(checks) or not all(c(a) for c, a in zip(checks, args)):
         return {"res": -1, "error": "bad arguments for " + op}
-    if state is not None and state["fresh"] and op not in ("init", "stop"):
-        if com.init() < 0 or (op != "configure" and com.configure() < 0):
-            return {"res": -1, "error": "clock not ready"}
-        state["fresh"] = False
+    if state is not None:
+        not_ready = _set_up(com, state, op)
+        if not_ready:
+            return not_ready
     result = getattr(com, op)(*args)
-    if state is not None and op == "init" and result >= 0:
-        state["fresh"] = False
+    if state is not None:
+        _record(state, op, result)
     if op == "get_button_message":
         return {"res": result[0], "out": list(result[1:])}
     if op == "get_time":
         return {"res": 0, "out": result}
     return {"res": result}
+
+
+def new_state():
+    """Set-up state of a newly started service process."""
+    return {"initialized": False, "configured": False, "stopped": False, "retry_at": 0.0}
+
+
+def _set_up(com, state, op):
+    """Run the init and configure op still needs; return an error reply if the clock is not ready."""
+    if op in ("init", "stop"):
+        return None
+    if state["stopped"]:
+        return {"res": -1, "error": "clock stopped"}
+    if state["initialized"] and (state["configured"] or op == "configure"):
+        return None
+    if time.monotonic() < state["retry_at"]:
+        return {"res": -1, "error": "clock not ready"}
+    if not state["initialized"]:
+        state["initialized"] = com.init() >= 0
+    if state["initialized"] and op != "configure" and not state["configured"]:
+        state["configured"] = com.configure() >= 0
+    if state["initialized"] and (state["configured"] or op == "configure"):
+        return None
+    state["retry_at"] = time.monotonic() + SETUP_RETRY
+    return {"res": -1, "error": "clock not ready"}
+
+
+def _record(state, op, result):
+    if op == "init" and result >= 0:
+        state.update(initialized=True, configured=False, stopped=False)
+    elif op == "configure":
+        state["configured"] = result >= 0
+    elif op == "stop":
+        state.update(initialized=False, configured=False, stopped=True)
 
 
 class DgtPiComClient:
@@ -160,6 +203,7 @@ class DgtPiComClient:
         self.lock = threading.Lock()
         self.sock = None
         self.reader = None
+        self.error = None  # the connection problem last logged, until the service answers again
 
     def _call(self, op, *args):
         with self.lock:
@@ -173,9 +217,16 @@ class DgtPiComClient:
                 reply = json.loads(self.reader.readline(MAX_REQUEST) or b"null")
                 if not isinstance(reply, dict):
                     raise OSError("clock service closed the connection")
+                if self.error:
+                    logger.info("clock service %s answers again", self.path)
+                    self.error = None
                 return reply
-            except (OSError, ValueError):
+            except (OSError, ValueError) as exc:
                 self.close_locked()
+                # Name socket and permission problems once, so they are not taken for a jack fault.
+                if str(exc) != self.error:
+                    logger.warning("clock service %s: %s", self.path, exc)
+                    self.error = str(exc)
                 return {"res": -1}
 
     def close_locked(self):
@@ -245,6 +296,9 @@ class _Handler(socketserver.StreamRequestHandler):
             if not line:
                 return
             if len(line) > MAX_REQUEST:
+                # Read the rest of the line too: one reply per request keeps the client in step.
+                while line and not line.endswith(b"\n"):
+                    line = self.rfile.readline(MAX_REQUEST + 1)
                 reply = {"res": -1, "error": "request too long"}
             else:
                 with self.server.com_lock:
@@ -265,7 +319,7 @@ if hasattr(socketserver, "UnixStreamServer"):
             self.socket = listen_socket
             self.com = com
             self.com_lock = threading.Lock()
-            self.state = {"fresh": True}
+            self.state = new_state()
 
 
 def main(argv):

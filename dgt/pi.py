@@ -24,7 +24,7 @@ from dgt.api import Message
 from dgt.util import ClockIcons, ClockSide
 from dgt.iface import DgtIface
 from dgt.board import Rev2Info
-from dgt.pi_clock_service import CLOCK_LOCK, open_dgtpicom
+from dgt.pi_clock_service import CLOCK_LOCK, CLOCK_STOPPED, open_dgtpicom
 from pgn import ModeInfo
 
 
@@ -70,9 +70,13 @@ class DgtPi(DgtIface):
             await self._startup_complete.wait()
             times = [0] * 6
             counter = 0
+            failing = False
             logger.debug("incoming_clock ready")
             while True:
                 res, ack3, times = await asyncio.to_thread(self._read_clock_blocking, times)
+                if CLOCK_STOPPED.is_set():
+                    logger.debug("incoming_clock stopped: the clock was switched off for shutdown")
+                    return
                 if res > 0:
                     if ack3 == 0x01:
                         logger.debug("(i2c) clock button 0 pressed")
@@ -101,8 +105,11 @@ class DgtPi(DgtIface):
                     if ack3 == -0x40:
                         logger.debug("(i2c) clock lever pressed > left side down")
                         await DisplayMsg.show(Message.DGT_BUTTON(button=-0x40, dev="i2c"))
-                if res < 0:
+                if res < 0 and not failing:
                     logger.warning("GetButtonMessage returned error %i", res)
+                elif res >= 0 and failing:
+                    logger.info("GetButtonMessage works again")
+                failing = res < 0
 
                 counter = (counter + 1) % 10
                 if counter == 0:
@@ -126,13 +133,15 @@ class DgtPi(DgtIface):
                         time_left=self.l_time, time_right=self.r_time, connect=True, dev="i2c"
                     )
                     await DisplayMsg.show(text)
-                await asyncio.sleep(0.05)
+                await asyncio.sleep(0.5 if failing else 0.05)  # poll a failing clock less often
         except asyncio.CancelledError:
             logger.debug("incoming_clock cancelled")
 
     def _read_clock_blocking(self, last_times):
         """Read the button and time events (worker thread)."""
         with self.lib_lock:
+            if CLOCK_STOPPED.is_set():
+                return 0, 0, last_times
             res, button, _ = self.com.get_button_message()
             if res > 0 and button == 0x20:
                 self.com.configure()  # restart the clock - cause its OFF
@@ -151,6 +160,8 @@ class DgtPi(DgtIface):
             logger.warning("(i2c) clock message too long [%s]", text)
         logger.debug("[%s]", text)
         with self.lib_lock:
+            if CLOCK_STOPPED.is_set():
+                return True  # the clock stays off after shutdown
             res = self.com.set_text(
                 text, 0x03 if beep else 0x00, left_icons.value, right_icons.value
             )
@@ -210,6 +221,8 @@ class DgtPi(DgtIface):
             return True
         if self.side_running != ClockSide.NONE or message.force:
             with self.lib_lock:
+                if CLOCK_STOPPED.is_set():
+                    return True
                 res = self.com.end_text()
                 if res < 0:
                     logger.warning("EndText() returned error %i, running configure", res)
@@ -265,6 +278,8 @@ class DgtPi(DgtIface):
             if side == ClockSide.RIGHT:
                 l_run = 1
         with self.lib_lock:
+            if CLOCK_STOPPED.is_set():
+                return True
             res = self.com.run(l_run, r_run)
             if res < 0:
                 logger.warning("Run() returned error %i, running configure", res)
@@ -312,6 +327,8 @@ class DgtPi(DgtIface):
     def _set_and_run(self, l_run: int, r_run: int, l_hms, r_hms):
         """Send the times and run flags to the clock (worker thread)."""
         with self.lib_lock:
+            if CLOCK_STOPPED.is_set():
+                return 0
             if ModeInfo.get_clock_side() == "left":
                 res = self.com.set_and_run(
                     l_run, l_hms[0], l_hms[1], l_hms[2], r_run, r_hms[0], r_hms[1], r_hms[2]

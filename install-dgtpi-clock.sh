@@ -14,6 +14,10 @@ fi
 
 echo "setting up dgtpi service for hardwired clock like DGTPi"
 cd "$REPO_DIR" || exit 1
+if [ ! -f "etc/$(uname -m)/dgtpicom" ] || [ ! -f "etc/$(uname -m)/dgtpicom.so" ]; then
+    echo "Error: no DGTPi clock driver for $(uname -m) in $REPO_DIR/etc" >&2
+    exit 1
+fi
 if [ ! -f "$REPO_DIR/picochess.ini" ]; then
     if [ -f "$REPO_DIR/picochess.ini.example-dgtpi-clock" ]; then
         cp "$REPO_DIR/picochess.ini.example-dgtpi-clock" "$REPO_DIR/picochess.ini"

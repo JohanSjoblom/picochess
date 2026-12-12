@@ -87,6 +87,7 @@ class TestPrivilegedHelperSudoers(unittest.TestCase):
             self.assertNotIn('"/opt/picochess/Fix_bluetooth.sh"', text, source)
             self.assertNotIn('"/opt/picochess/reconnect-dgt-bt.sh"', text, source)
             self.assertIn('"/usr/local/libexec/picochess/Fix_bluetooth.sh"', text, source)
+            self.assertIn('"/usr/local/libexec/picochess/reconnect-dgt-bt.sh"', text, source)
 
 
 class TestFixBluetoothBluepyHelper(unittest.TestCase):
@@ -200,7 +201,10 @@ class TestInstallerBluepyUpdate(unittest.TestCase):
             write_executable(bin_dir / "setcap", f'#!/bin/sh\necho "setcap $*" >> "{log}"\n')
             write_executable(repo / "install-bluepy-helper.sh", f"#!/bin/sh\nexit {0 if helper_installs else 1}\n")
             script = section.replace("/usr/local/libexec/picochess", str(libexec))
-            script = f'REPO_DIR="{repo}"; INSTALL_USER=pi\n' + script + 'echo "after bluepy section"\n'
+            script = (
+                f'REPO_DIR="{repo}"; INSTALL_USER=pi; INSTALL_ERRORS=""\n' + script
+                + 'echo "after bluepy section, errors:$INSTALL_ERRORS"\n'
+            )
             env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
             result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False, env=env)
             removed = log.read_text(encoding="utf-8") if log.exists() else ""
@@ -211,25 +215,82 @@ class TestInstallerBluepyUpdate(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("setcap -r ", setcap)
 
-    def test_a_failed_update_keeps_a_working_bluetooth_setup_and_fails(self):
+    def test_a_failed_update_keeps_a_working_bluetooth_setup_and_is_reported(self):
         for venv_caps, root_helper in ((True, False), (False, True)):
             with self.subTest(venv_caps=venv_caps, root_helper=root_helper):
                 result, setcap = self.run_section(helper_installs=False, venv_caps=venv_caps, root_helper=root_helper)
-                self.assertNotEqual(0, result.returncode)
+                self.assertEqual(0, result.returncode, result.stderr)
                 self.assertEqual("", setcap)
-                self.assertNotIn("after bluepy section", result.stdout)
+                self.assertIn("after bluepy section, errors: bluepy-helper", result.stdout)
 
     def test_a_setup_without_bluetooth_rights_only_warns(self):
         result, setcap = self.run_section(helper_installs=False, venv_caps=False)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("Warning: bluepy-helper was not installed", result.stderr)
         self.assertEqual("", setcap)
+        self.assertIn("errors:\n", result.stdout + "\n")
+
+
+def installer_section(start, end):
+    installer = (REPO_ROOT / "install-picochess.sh").read_text(encoding="utf-8")
+    return installer[installer.index(start):installer.index(end) if end else len(installer)]
+
+
+class TestInstallerFailures(unittest.TestCase):
+    """A failed step keeps the old rights, lets the rest of the update run and fails it at the end."""
+
+    def test_the_python_clock_rights_stay_while_the_clock_service_is_missing(self):
+        section = installer_section('echo " ------- setcap start ------- "', "# Bluetooth rights go to a root-owned")
+        for errors, expect_removed in (("", True), (" dgtpi-clock", False)):
+            with self.subTest(errors=errors), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                (root / "bin").mkdir()
+                (root / "repo" / "venv" / "bin").mkdir(parents=True)
+                python = root / "python3.13"
+                write_executable(python, "")
+                (root / "repo" / "venv" / "bin" / "python").symlink_to(python)
+                log = root / "log"
+                write_executable(root / "bin" / "getcap", '#!/bin/sh\necho "$1 cap_sys_rawio+eip"\n')
+                write_executable(root / "bin" / "setcap", f'#!/bin/sh\necho "setcap $*" >> "{log}"\n')
+                script = f'REPO_DIR="{root / "repo"}"; INSTALL_ERRORS="{errors}"\n' + section
+                env = dict(os.environ, PATH=f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}")
+                result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False, env=env)
+                self.assertEqual(0, result.returncode, result.stderr)
+                removed = log.read_text(encoding="utf-8") if log.exists() else ""
+                self.assertEqual(expect_removed, f"setcap -r {python.resolve()}" in removed, removed)
+
+    def test_the_installer_fails_at_the_end_when_a_step_failed(self):
+        section = installer_section('if [ -n "$INSTALL_ERRORS" ]; then', None)
+        for errors, rc in (("", 0), (" dgtpi-clock bluepy-helper", 1)):
+            with self.subTest(errors=errors):
+                result = subprocess.run(
+                    ["sh", "-c", f'INSTALL_ERRORS="{errors}"\n' + section], capture_output=True, text=True, check=False
+                )
+                self.assertEqual(rc, result.returncode)
+                if rc:
+                    self.assertIn("dgtpi-clock bluepy-helper", result.stderr)
+
+    def test_an_existing_wifi_sudoers_rule_is_narrowed(self):
+        section = installer_section("# Older enable-wifi-setup.sh", "# backup folder ownership fix")
+        for exists in (True, False):
+            with self.subTest(exists=exists), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                rule = root / "picochess-nmcli"
+                if exists:
+                    rule.write_text("pi ALL=NOPASSWD: /usr/bin/nmcli\n", encoding="utf-8")
+                write_executable(root / "enable-wifi-setup.sh", '#!/bin/sh\necho "wifi rule for $SUDO_USER"\n')
+                script = f'REPO_DIR="{root}"; INSTALL_USER=pi\n' + section.replace(
+                    "/etc/sudoers.d/picochess-nmcli", str(rule)
+                )
+                result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(exists, "wifi rule for pi" in result.stdout)
 
 
 class TestInstallerDgtpiUpdate(unittest.TestCase):
     """An automatic update runs the installer without the dgtpi flag."""
 
-    def run_section(self, ini, dgt3000=False, flag=False, clock_script=None, expect_rc=0):
+    def run_section(self, ini, dgt3000=False, flag=False, clock_script=None, driver=True):
         clock_script = clock_script or '#!/bin/sh\necho "clock installed for $INSTALL_USER"\n'
         installer = (REPO_ROOT / "install-picochess.sh").read_text(encoding="utf-8")
         section = installer[
@@ -240,16 +301,21 @@ class TestInstallerDgtpiUpdate(unittest.TestCase):
             repo = Path(temp)
             (repo / "picochess.ini").write_text(ini, encoding="utf-8")
             write_executable(repo / "install-dgtpi-clock.sh", clock_script)
+            if driver:
+                arch = subprocess.run(["uname", "-m"], capture_output=True, text=True, check=True).stdout.strip()
+                (repo / "etc" / arch).mkdir(parents=True)
+                (repo / "etc" / arch / "dgtpicom").write_text("", encoding="utf-8")
             script = (
                 f'. "{REPO_ROOT / "install-managed-files.sh"}"\n'
                 'configure_dgtpi_clock_timing() { echo "timing configured"; }\n'
                 'remove_dgtpi_clock_support() { echo "clock removed"; }\n'
-                f'REPO_DIR="{repo}"; INSTALL_USER=pi; INSTALL_DGTPI={"true" if flag else "false"}\n'
-                f'INSTALL_DGT3000={"true" if dgt3000 else "false"}\n' + section + 'echo "after clock section"\n'
+                f'REPO_DIR="{repo}"; INSTALL_USER=pi; INSTALL_ERRORS=""; INSTALL_DGTPI={"true" if flag else "false"}\n'
+                f'INSTALL_DGT3000={"true" if dgt3000 else "false"}\n' + section
+                + 'echo "after clock section, errors:$INSTALL_ERRORS"\n'
             )
             result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, check=False)
-        self.assertEqual(expect_rc, result.returncode, result.stdout + result.stderr)
-        return result.stdout
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        return result.stdout + result.stderr
 
     def test_existing_dgtpi_setting_installs_the_clock_service(self):
         output = self.run_section("dgtpi = True\n")
@@ -262,17 +328,23 @@ class TestInstallerDgtpiUpdate(unittest.TestCase):
         self.assertNotIn("clock installed", output)
         self.assertIn("clock removed", output)
 
-    def test_a_failed_clock_install_stops_before_the_old_rights_are_removed(self):
+    def test_a_failed_clock_install_is_reported_and_the_update_goes_on(self):
         for flag in (False, True):
-            output = self.run_section("dgtpi = True\n", flag=flag, clock_script="#!/bin/sh\nexit 1\n", expect_rc=1)
-            self.assertNotIn("after clock section", output)
+            output = self.run_section("dgtpi = True\n", flag=flag, clock_script="#!/bin/sh\nexit 1\n")
+            self.assertIn("after clock section, errors: dgtpi-clock", output)
+
+    def test_an_update_without_a_clock_driver_for_this_machine_skips_the_clock(self):
+        output = self.run_section("dgtpi = True\n", driver=False)
+        self.assertNotIn("clock installed", output)
+        self.assertIn("no DGTPi clock driver", output)
+        self.assertIn("errors:\n", output)
 
 
 class TestInstallDgtpiClock(unittest.TestCase):
     setUp = TestPrivilegedHelperSudoers.setUp
     run_enable = TestPrivilegedHelperSudoers.run_enable
 
-    def run_install(self, failing_systemctl_verb="none", standby_unit=None):
+    def run_install(self, failing_systemctl_verb="none", standby_unit=None, arch="aarch64"):
         units = self.root / "units"
         units.mkdir()
         (self.opt / "picochess.ini").write_text("dgtpi = True\n", encoding="utf-8")
@@ -287,11 +359,17 @@ class TestInstallDgtpiClock(unittest.TestCase):
             (self.opt / "etc" / name).write_text(unit, encoding="utf-8")
         if standby_unit is not None:
             (units / "dgtpistandby.service").write_text(standby_unit, encoding="utf-8")
-        write_executable(self.bin / "uname", "#!/bin/sh\necho aarch64\n")
+        write_executable(self.bin / "uname", f"#!/bin/sh\necho {arch}\n")
         systemctl = f'#!/bin/sh\n[ "$1" = "{failing_systemctl_verb}" ] && exit 1\nexit 0\n'
         write_executable(self.bin / "systemctl", systemctl)
         result = self.run_enable("install-dgtpi-clock.sh", (("/etc/systemd/system", str(units)),))
         return result, units
+
+    def test_a_machine_without_a_clock_driver_fails_before_installing_anything(self):
+        result, units = self.run_install(arch="x86_64")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("no DGTPi clock driver for x86_64", result.stderr)
+        self.assertEqual([], list(units.iterdir()))
 
     def test_a_socket_that_does_not_start_fails_the_install(self):
         result, _ = self.run_install(failing_systemctl_verb="restart")

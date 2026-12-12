@@ -1,3 +1,4 @@
+import ctypes
 import json
 import os
 import socket
@@ -118,7 +119,10 @@ class TestClientAndServer(unittest.TestCase):
         self.assertEqual((1, -0x40, 3), client.get_button_message())
         self.assertEqual([0, 5, 0, 0, 4, 59], client.get_time())
         self.assertEqual(0, client.stop())
-        self.assertEqual(["init", "set_text", "get_button_message", "get_time", "stop"], [c[0] for c in com.calls])
+        # init without configure: the service configures the clock before the first other call
+        self.assertEqual(
+            ["init", "configure", "set_text", "get_button_message", "get_time", "stop"], [c[0] for c in com.calls]
+        )
 
     def test_two_clients_are_served_at_once(self):
         # The clock driver and the shutdown path may each hold a connection.
@@ -174,6 +178,28 @@ class TestClientAndServer(unittest.TestCase):
         self.assertEqual([0, 5, 0, 0, 4, 59], client.get_time())
         self.assertEqual(["init", "configure", "get_time"], [c[0] for c in com.calls])
 
+    def test_a_too_long_request_gets_one_reply(self):
+        self.start_server(FakeCom())
+        client = service.DgtPiComClient(self.path)
+        self.addCleanup(client.close_locked)
+        self.assertEqual(0, client.init())
+        self.assertEqual(-1, client.set_text("x" * (2 * service.MAX_REQUEST), 0, 0, 0))
+        self.assertEqual([0, 5, 0, 0, 4, 59], client.get_time())
+        self.assertEqual((1, -0x40, 3), client.get_button_message())
+
+    def test_a_missing_service_is_logged_once_and_its_return(self):
+        client = service.DgtPiComClient(self.path, timeout=0.5)
+        self.addCleanup(client.close_locked)
+        with self.assertLogs("dgt.pi_clock_service", "INFO") as logs:
+            for _ in range(3):
+                self.assertEqual(-1, client.get_time() or -1)
+            self.start_server(FakeCom())
+            self.assertEqual(0, client.init())
+        warnings = [line for line in logs.output if line.startswith("WARNING")]
+        self.assertEqual(1, len(warnings))
+        self.assertIn(self.path, warnings[0])
+        self.assertIn("answers again", logs.output[-1])
+
     def test_a_fresh_service_reports_a_clock_that_cannot_be_set_up(self):
         com = FakeCom()
         com.init = lambda: com.calls.append(("init", ())) or -1
@@ -223,19 +249,83 @@ class TestServiceStart(unittest.TestCase):
 
 
 class TestShutdownDgtpi(unittest.TestCase):
-    def test_holds_the_clock_lock_so_polling_cannot_interleave(self):
+    def shutdown(self, com):
         import utilities
 
+        self.addCleanup(service.CLOCK_STOPPED.clear)
+        with mock.patch.object(utilities, "open_dgtpicom", return_value=com):
+            with mock.patch.object(utilities.time, "sleep"):
+                utilities.shutdown_dgtpi()
+
+    def test_holds_the_clock_lock_so_polling_cannot_interleave(self):
         held = []
         com = mock.Mock()
         com.init.side_effect = lambda: held.append(service.CLOCK_LOCK.locked()) or 0
         com.configure.return_value = com.off.return_value = 0
-        with mock.patch.object(utilities, "open_dgtpicom", return_value=com):
-            with mock.patch.object(utilities.time, "sleep"):
-                utilities.shutdown_dgtpi()
+        self.shutdown(com)
         self.assertEqual([True], held)
         self.assertFalse(service.CLOCK_LOCK.locked())
+        com.off.assert_called_once_with(1)
         com.stop.assert_called_once_with()
+        self.assertTrue(service.CLOCK_STOPPED.is_set())
+
+    def test_retries_switching_the_clock_off(self):
+        com = mock.Mock()
+        com.init.return_value = com.configure.return_value = 0
+        com.off.side_effect = [-1, -1, 0]
+        self.shutdown(com)
+        self.assertEqual(3, com.off.call_count)
+        com.stop.assert_called_once_with()
+
+
+class TestServiceState(unittest.TestCase):
+    def run_ops(self, com, state, *ops):
+        return [service.handle_request(com, request(op), state)["res"] for op in ops]
+
+    def test_a_clock_that_will_not_configure_is_not_initialized_again(self):
+        com = FakeCom()
+        com.configure = lambda: com.calls.append(("configure", ())) or -1
+        state = service.new_state()
+        self.assertEqual([-1, -1, -1], self.run_ops(com, state, "get_button_message", "get_time", "get_time"))
+        self.assertEqual(["init", "configure"], [c[0] for c in com.calls])  # later retries wait SETUP_RETRY
+        state["retry_at"] = 0
+        self.run_ops(com, state, "get_time")
+        self.assertEqual(["init", "configure", "configure"], [c[0] for c in com.calls])
+
+    def test_after_stop_only_init_reaches_the_library(self):
+        com = FakeCom()
+        state = service.new_state()
+        self.assertEqual([0, 0, 0], self.run_ops(com, state, "init", "configure", "stop"))
+        com.calls.clear()
+        self.assertEqual([-1, -1, -1], self.run_ops(com, state, "get_button_message", "get_time", "configure"))
+        self.assertEqual([], com.calls)
+        self.assertEqual([0, 0], self.run_ops(com, state, "init", "configure"))
+        self.assertEqual(0, self.run_ops(com, state, "get_time")[0])
+
+
+class TestDirectDgtPiCom(unittest.TestCase):
+    def test_wraps_the_library_calls(self):
+        lib = mock.Mock()
+        lib.dgtpicom_set_text.return_value = 0
+
+        def get_button_message(button, button_time):
+            button.contents.value, button_time.contents.value = -0x40, 3
+            return 1
+
+        def get_time(buffer):
+            ctypes.memmove(buffer, bytes([0, 5, 0, 0, 4, 59]), 6)
+
+        lib.dgtpicom_get_button_message.side_effect = get_button_message
+        lib.dgtpicom_get_time.side_effect = get_time
+        with mock.patch.object(service.ctypes.cdll, "LoadLibrary", return_value=lib):
+            com = service.DirectDgtPiCom("dgtpicom.so")
+        self.assertEqual((1, -0x40, 3), com.get_button_message())
+        self.assertEqual([0, 5, 0, 0, 4, 59], com.get_time())
+        self.assertEqual(0, com.set_text("e4", 3, 16, 0))
+        lib.dgtpicom_set_text.assert_called_once_with(b"e4", 3, 16, 0)
+        self.assertEqual(0, com.stop())
+        # Replies go to the client as JSON.
+        self.assertEqual({"res": 0, "out": [0, 5, 0, 0, 4, 59]}, service.handle_request(com, request("get_time")))
 
 
 class TestImportWithoutUnixSockets(unittest.TestCase):

@@ -75,12 +75,13 @@ class TestBlockingWorkOffLoop(unittest.IsolatedAsyncioTestCase):
             self.threads.append(threading.get_ident())
             order.append(blocking_name)
 
-        with patch.object(mainloop, blocking_name, side_effect=blocking), patch.object(
+        with patch.object(mainloop, blocking_name, autospec=True, side_effect=blocking) as called, patch.object(
             mainloop, "stop_legacy_kiosk"
         ), patch.object(mainloop.asyncio, "sleep", new_callable=AsyncMock):
             await controller.process_main_events(event)
         self.assert_ran_off_loop()
         self.assertEqual([blocking_name, "final cleanup"], order)
+        called.assert_called_once_with(True, dev="web")
 
     async def test_shutdown(self):
         await self.run_exit_event(Event.SHUTDOWN(dev="web"), "shutdown")

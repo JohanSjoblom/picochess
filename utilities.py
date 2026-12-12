@@ -28,12 +28,13 @@ import configparser
 import subprocess
 import asyncio
 import time
+import ctypes
 
 from subprocess import Popen, PIPE
 
 from dgt.translate import DgtTranslate
 from dgt.api import Dgt, Message
-from dgt.pi_clock_service import CLOCK_LOCK, open_dgtpicom
+from dgt.pi_clock_service import CLOCK_LOCK, CLOCK_STOPPED, open_dgtpicom
 from dgt.util import game_ending_from_result
 
 from configobj import ConfigObj, ConfigObjError, DuplicateError  # type: ignore
@@ -503,6 +504,25 @@ def shutdown(dgtpi: bool, dev: str):
         os.system("sudo shutdown -h now")
 
 
+PR_CAP_AMBIENT = 47
+PR_CAP_AMBIENT_CLEAR_ALL = 4
+
+
+def drop_inherited_capabilities():
+    """Keep the capabilities picochess.service grants for this process only.
+
+    AmbientCapabilities would otherwise pass CAP_NET_BIND_SERVICE on to every
+    engine and script PicoChess starts. Clearing the ambient set leaves this
+    process's own capabilities in place.
+    """
+    if platform.system() != "Linux":
+        return
+    try:
+        ctypes.CDLL(None, use_errno=True).prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0)
+    except (OSError, AttributeError) as e:
+        logging.debug("could not clear ambient capabilities: %s", e)
+
+
 def shutdown_dgtpi():
     """Shutdown and close communication to DGTPI, clearing the clock screen.
 
@@ -529,6 +549,8 @@ def shutdown_dgtpi():
                     logging.debug("dgtpicom_off attempt %d failed with return code %s", attempt + 1, result)
                 time.sleep(0.2)
             com.stop()
+            # Still holding the lock: the clock driver makes no call after stop.
+            CLOCK_STOPPED.set()
             time.sleep(0.2)
     except Exception as e:
         logging.error("Exception during shutdown_dgtpi: %s", e)

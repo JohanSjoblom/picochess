@@ -158,6 +158,28 @@ refreshed from the repository and its previous contents are saved as
 `~/kiosk.sh.backup`. To keep a customized kiosk script unchanged, add an exact
 `# no update` comment line to it. Explicit `reset` mode overrides this marker.
 
+Switching between the local web board and retro artwork (experimental)
+---------------------------------------------------------------------
+With `board-type = noeboard` and `rdisplay = True`, open the live board on
+localhost and select a retro engine with artwork. Leave Explore off.
+
+- Drag a piece at least one square away and back to its starting square within
+  three seconds. Release it there to show the current artwork.
+- Use either king for the same gesture to show the **next** view instead.
+- Tap the arrow at the top right of MAME to return to PicoChess.
+
+The Linux helper uses GTK 3 and PyGObject from the system Python. X11 needs
+`xdotool` and the Wnck 3 bindings (`gir1.2-wnck-3.0` on Debian). On GNOME
+Wayland, both MAME and Chromium must run through XWayland for this path.
+Chromium accepts `--ozone-platform=x11`. The XWayland kiosk uses desktop
+fullscreen to keep the arrow clickable. MAME itself runs with `-window`
+even when the artwork fills the screen. The native labwc path uses
+`wlrctl` and GTK Layer Shell with its Python bindings. These are optional
+desktop dependencies. Keep a single PicoChess browser window and one MAME
+window open in the same desktop session. If the helper cannot identify both
+windows, the gesture does nothing. Setting `window-control-backend = none`
+disables window switching.
+
 How to analyse a PGN game using Picotutor?
 ------------------------------------------
 You can upload a PGN game. Go to `localhost/upload` and choose a PGN file to upload to Picochess. It will ask you for your pi user password. It will load the PGN game into the starting position. Now you can step through the PGN game in Picochess by using the play-pause button. Finally save the game from the menu if you want to store the evaluations. Uploads are written to `/opt/picochess/games/upload`. Games are saved in `/opt/picochess/games`.

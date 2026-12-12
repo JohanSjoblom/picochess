@@ -2200,8 +2200,19 @@ class DGTHandler(ServerRequestHandler):
 
 
 class InfoHandler(ServerRequestHandler):
+    def initialize(self, shared=None, theme="dark", theme_resolver=None):
+        super().initialize(shared)
+        self.theme = theme
+        self.theme_resolver = theme_resolver
+
     async def get(self, *args, **kwargs):
         action = self.get_argument("action")
+        if action == "get_web_theme":
+            self.set_header("Cache-Control", "no-store")
+            theme_setting = (self.shared or {}).get("theme", self.theme)
+            theme = await _resolve_web_theme(theme_setting, self.theme, self.theme_resolver)
+            self.write({"theme": theme})
+            return
         if action == "get_system_info":
             if "system_info" in self.shared:
                 self.write(self.shared["system_info"])
@@ -2547,9 +2558,9 @@ class BookHandler(ServerRequestHandler):
 async def _resolve_web_theme(theme_setting, fallback_theme, theme_resolver):
     if theme_resolver is None:
         return fallback_theme
-    if theme_resolver.needs_location_lookup(theme_setting):
-        # Location discovery can use blocking network APIs. Keep the first Auto
-        # lookup off the main loop; later page loads are local calculations.
+    if theme_setting == "auto":
+        # A retry can become due during this request. Keep Auto's location I/O
+        # off the main loop even when recent requests used cached coordinates.
         return await asyncio.to_thread(theme_resolver.resolve, theme_setting)
     return theme_resolver.resolve(theme_setting)
 
@@ -3118,7 +3129,7 @@ class WebServer:
             (r"/clock", RetroClockHandler, dict(theme=theme, shared=shared)),
             (r"/event", EventHandler, dict(shared=shared)),
             (r"/dgt", DGTHandler, dict(shared=shared)),
-            (r"/info", InfoHandler, dict(shared=shared)),
+            (r"/info", InfoHandler, dict(shared=shared, theme=theme, theme_resolver=theme_resolver)),
             (r"/book", BookHandler, dict(shared=shared)),
             (r"/help", HelpHandler, dict(theme=theme)),
             (r"/manual/?", ManualHandler),

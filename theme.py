@@ -13,6 +13,7 @@
 
 import datetime
 import threading
+import time
 from geopy.geocoders import Nominatim  # type: ignore
 from geopy.exc import GeopyError  # type: ignore
 from astral import LocationInfo  # type: ignore
@@ -23,12 +24,13 @@ import utilities
 
 
 class ThemeResolver:
-    """Resolve a theme while performing location discovery at most once."""
+    """Resolve a theme using a cached location, with retries after lookup failures."""
 
     def __init__(self, location_setting: str):
         self.location_setting = location_setting
         self._location_info = None
-        self._location_checked = False
+        self._location_retry_at = 0.0
+        self._location_retry_delay = 30
         self._location_lock = threading.Lock()
 
     def resolve(self, theme_in: str) -> str:
@@ -46,13 +48,17 @@ class ThemeResolver:
 
     def needs_location_lookup(self, theme_in: str) -> bool:
         """Return whether resolving this preference may perform blocking I/O."""
-        return theme_in == "auto" and not self._location_checked
+        return (
+            theme_in == "auto"
+            and self._location_info is None
+            and time.monotonic() >= self._location_retry_at
+        )
 
     def _get_location_info(self):
-        if self._location_checked:
+        if not self.needs_location_lookup("auto"):
             return self._location_info
         with self._location_lock:
-            if not self._location_checked:
+            if self.needs_location_lookup("auto"):
                 location = (
                     utilities.get_location()[0] if self.location_setting == "auto" else self.location_setting
                 )
@@ -60,7 +66,9 @@ class ThemeResolver:
                     self._location_info = astral.geocoder.lookup(location, astral.geocoder.database())
                 except KeyError:
                     self._location_info = _location_info_from_location(location)
-                self._location_checked = True
+                if self._location_info is None:
+                    self._location_retry_at = time.monotonic() + self._location_retry_delay
+                    self._location_retry_delay = min(self._location_retry_delay * 2, 900)
         return self._location_info
 
 

@@ -103,6 +103,28 @@ class TestTheme(unittest.TestCase):
         mocked_get_location.assert_called_once_with()
         self.assertFalse(resolver.needs_location_lookup("auto"))
 
+    @patch("theme.time.monotonic")
+    @patch("theme._location_info_from_location")
+    def test_retry_backoff_and_cache_after_recovery(self, lookup, now, _):
+        resolver = theme.ThemeResolver("Unknown city")
+        lookup.return_value = None
+        elapsed = 0
+        for attempt, delay in enumerate((30, 60, 120, 240, 480, 900, 900), 1):
+            now.return_value = elapsed
+            resolver.resolve("auto")
+            elapsed += delay
+            now.return_value = elapsed - 1
+            resolver.resolve("auto")
+            self.assertEqual(attempt, lookup.call_count)
+
+        now.return_value = elapsed
+        lookup.return_value = theme.LocationInfo()
+        with patch("theme._theme_from_location_info", return_value="light"):
+            self.assertEqual("light", resolver.resolve("auto"))
+            now.return_value = elapsed + 3600
+            self.assertEqual("light", resolver.resolve("auto"))
+        self.assertEqual(8, lookup.call_count)
+
     def test_resolver_does_not_look_up_location_for_explicit_theme(self, mocked_get_location):
         resolver = theme.ThemeResolver("auto")
 

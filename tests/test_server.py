@@ -952,6 +952,28 @@ class TestServerWebDisplayStartup(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([shared["last_dgt_move_msg"]], positions)
 
 
+class TestServerWebDisplayConsumer(unittest.IsolatedAsyncioTestCase):
+    async def test_backlog_is_drained_without_throttling_sleep_per_message(self):
+        with patch("utilities.msgdisplay_devices", []):
+            display = WebDisplay({}, asyncio.get_running_loop())
+        display.task = AsyncMock()
+        for _ in range(20):
+            display.msg_queue.put_nowait(Message.CLOCK_TIME(time_white=1, time_black=1, low_time=False))
+        sleep = AsyncMock()
+
+        with patch("server.asyncio.sleep", sleep):
+            consumer = asyncio.create_task(display.message_consumer())
+            try:
+                await asyncio.wait_for(display.msg_queue.join(), timeout=1)
+            finally:
+                consumer.cancel()
+                await asyncio.gather(consumer, return_exceptions=True)
+
+        self.assertEqual(20, display.task.await_count)
+        delays = [call.args[0] for call in sleep.await_args_list]
+        self.assertEqual([0] * 19 + [0.05], delays)
+
+
 class TestServerWebDisplayTutorCoach(unittest.IsolatedAsyncioTestCase):
     async def test_system_info_includes_picochess_version(self):
         shared = {}

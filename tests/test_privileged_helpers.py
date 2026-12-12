@@ -240,13 +240,25 @@ class TestInstallDgtpiClock(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertFalse((units / "dgtpistandby.service").exists())
 
-    def test_an_installed_project_standby_unit_runs_the_root_owned_copy(self):
-        old = 'ExecStart=/bin/sh -c "/opt/picochess/etc/dgtpicom; /bin/systemctl --fail --no-block default"\n'
-        result, units = self.run_install(standby_unit=old.replace("/opt/picochess", str(self.opt)))
+    def test_a_customized_standby_unit_keeps_everything_but_the_old_executable(self):
+        old = (
+            "[Unit]\nAfter=local-fs.target\n[Service]\n"
+            '#ExecStart=/bin/sh -c "/opt/picochess/etc/dgtpicom"\n'
+            'ExecStart=/bin/sh -c "/opt/picochess/etc/dgtpicom; /bin/systemctl --fail --no-block default"\n'
+        ).replace("/opt/picochess", str(self.opt))
+        result, units = self.run_install(standby_unit=old)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         unit = (units / "dgtpistandby.service").read_text(encoding="utf-8")
+        expected = old.replace(
+            f'ExecStart=/bin/sh -c "{self.opt}/etc/dgtpicom;', f'ExecStart=/bin/sh -c "{self.libexec}/dgtpicom;'
+        )
+        self.assertNotEqual(old, expected)
+        self.assertEqual(expected, unit)
+
+    def test_shipped_standby_unit_runs_the_root_owned_copy(self):
+        unit = (REPO_ROOT / "etc" / "dgtpistandby.service").read_text(encoding="utf-8")
         self.assertIn('ExecStart=/bin/sh -c "/usr/local/libexec/picochess/dgtpicom;', unit)
-        self.assertNotIn("/opt/picochess", unit)
+        self.assertNotIn("/opt/picochess/etc/dgtpicom;", unit)
 
 
 if __name__ == "__main__":

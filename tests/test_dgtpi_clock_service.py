@@ -72,6 +72,7 @@ class TestHandleRequest(unittest.TestCase):
                 self.assertEqual([], com.calls)
 
 
+@unittest.skipUnless(hasattr(socket, "AF_UNIX"), "the clock service needs Unix sockets")
 class TestClientAndServer(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -170,8 +171,10 @@ class TestServiceStart(unittest.TestCase):
 class TestImportWithoutUnixSockets(unittest.TestCase):
     def test_picochess_startup_imports_work_on_python_without_af_unix(self):
         # Windows Python has no AF_UNIX, so socketserver has no UnixStreamServer.
+        # Remove it elsewhere to take the same path; it is already absent there.
         code = (
-            "import socket; del socket.AF_UNIX\n"
+            "import socket\n"
+            "if hasattr(socket, 'AF_UNIX'): del socket.AF_UNIX\n"
             "import utilities, dgt.pi\n"
             "from dgt import pi_clock_service\n"
             "assert not hasattr(pi_clock_service, 'ClockServer')\n"

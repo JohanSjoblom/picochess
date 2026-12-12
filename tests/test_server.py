@@ -6,10 +6,12 @@ import re
 import threading
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, patch
 
 import chess
 import tornado.web
+from configobj import ConfigObj
 
 import picotutor_constants as picotutor_c
 from dgt.api import DgtApi, Event, EventApi, Message
@@ -762,16 +764,23 @@ class TestEngineFavoriteAction(unittest.IsolatedAsyncioTestCase):
         handler.get_argument.side_effect = lambda name, default=None: arguments.get(name, default)
 
         with (
+            TemporaryDirectory() as directory,
             patch("server._require_auth_if_remote", return_value=True),
-            patch("server.write_picochess_ini") as write_ini,
+            patch("server._get_ini_path", return_value=str(Path(directory) / "picochess.ini")),
             patch("server.EventHandler.write_to_clients") as write_clients,
             patch("server.Observable.fire", new_callable=AsyncMock) as fire,
             patch("server.DispatchDgt.fire", new_callable=AsyncMock) as dispatch,
         ):
+            ini = Path(directory) / "picochess.ini"
+            ini.write_text(
+                "# Retain existing settings\nengine-favorites = '[\"script/unavailable\"]'\n", encoding="utf-8"
+            )
             await ChannelHandler.post(handler)
+            stored = ConfigObj(str(ini), encoding="utf-8")["engine-favorites"]
+            self.assertEqual(["script/unavailable", "script/turing"], json.loads(stored))
+            self.assertIn("# Retain existing settings", ini.read_text(encoding="utf-8"))
 
         self.assertEqual([self.engine["profile_id"]], EngineProvider.starred_profile_ids)
-        write_ini.assert_called_once_with("engine-favorites", '["script/turing"]')
         menu.sync_starred_engines.assert_called_once_with()
         write_clients.assert_called_once()
         fire.assert_not_awaited()
@@ -779,6 +788,33 @@ class TestEngineFavoriteAction(unittest.IsolatedAsyncioTestCase):
         handler.write.assert_called_once_with(
             {"success": True, "engine_favorites": [self.engine["profile_id"]]}
         )
+
+    async def test_invalid_ini_does_not_change_favorites(self):
+        handler = Mock()
+        handler.shared = {}
+        arguments = {
+            "action": "set_engine_favorite",
+            "profile_id": self.engine["profile_id"],
+            "favorite": "true",
+        }
+        handler.get_argument.side_effect = arguments.get
+
+        with (
+            TemporaryDirectory() as directory,
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server._get_ini_path", return_value=str(Path(directory) / "picochess.ini")),
+            patch("server.EventHandler.write_to_clients") as write_clients,
+            self.assertLogs("server", level="ERROR"),
+        ):
+            ini = Path(directory) / "picochess.ini"
+            duplicate = "engine-favorites = []\nengine-favorites = []\n"
+            ini.write_text(duplicate, encoding="utf-8")
+            await ChannelHandler.post(handler)
+            self.assertEqual(duplicate, ini.read_text(encoding="utf-8"))
+        self.assertEqual([], EngineProvider.starred_profile_ids)
+        write_clients.assert_not_called()
+        handler.set_status.assert_called_once_with(500)
+        handler.write.assert_called_once_with({"success": False, "error": "Could not save engine favorites"})
 
 
 class TestServerClockMenuHelpers(unittest.TestCase):

@@ -32,6 +32,7 @@ from web_analysis import web_analysis_payload
 from board_position import board_fen_after_move, previous_position_matching_board_fen
 from position_setup import (
     RK_STARTING_BOARD_FEN,
+    live_pgn_prefix,
     loaded_pgn_interaction_mode,
     mame_requires_fresh_fen_root,
     pending_set_position_fen_action,
@@ -608,6 +609,40 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
 
     def test_picostop_zero_does_not_load_moves(self):
         self.assertFalse(should_load_pgn_moves(stop_at_halfmove=0))
+
+    def test_picostop_live_tree_matches_loaded_prefix_without_changing_replay(self):
+        board = chess.Board()
+        for move in ("e4", "e5", "Nf3", "Nc6"):
+            board.push_san(move)
+        source = chess.pgn.Game.from_board(board)
+        source.headers["PicoStop"] = "1"
+        source.add_variation(chess.Move.from_uci("d2d4"))
+        source[0].comment = "Keep this note"
+        source[0].add_variation(chess.Move.from_uci("c7c5"))
+
+        live = live_pgn_prefix(source, 1)
+        self.assertEqual(["e2e4"], [move.uci() for move in live.mainline_moves()])
+        self.assertEqual(chess.BLACK, live.end().board().turn)
+        self.assertEqual("Keep this note", live.end().comment)
+        self.assertEqual(2, len(live.variations))
+        self.assertNotIn("PicoStop", live.headers)
+        self.assertEqual("1", source.headers["PicoStop"])
+        self.assertEqual(board.fen(), source.end().board().fen())
+        self.assertEqual(2, len(source[0].variations))
+
+    def test_picostop_is_relative_to_custom_root_and_zero_keeps_only_root(self):
+        root = chess.Board("4k3/8/8/8/8/8/P7/4K3 b - - 0 42")
+        board = root.copy()
+        board.push_san("Kd7")
+        board.push_san("a4")
+        source = chess.pgn.Game.from_board(board)
+        for stop in (0, 1, 2, 20):
+            with self.subTest(stop=stop):
+                source.headers["PicoStop"] = str(stop)
+                live = live_pgn_prefix(source, stop)
+                self.assertEqual(root.fen(), live.board().fen())
+                self.assertEqual(board.move_stack[:stop], list(live.mainline_moves()))
+                self.assertNotIn("PicoStop", live.headers)
 
     def test_read_game_history_policy_is_limited_to_pos_only_mame(self):
         self.assertTrue(

@@ -71,6 +71,7 @@ from board_position import (
 )
 from position_setup import (
     RK_STARTING_BOARD_FEN,
+    live_pgn_prefix,
     loaded_pgn_interaction_mode,
     mame_requires_fresh_fen_root,
     pending_set_position_fen_action,
@@ -4729,7 +4730,6 @@ class MainLoop:
         ensure_important_headers(l_game_pgn.headers)
         self.state.loaded_pgn_game = copy.deepcopy(l_game_pgn)
         self.state.loaded_pgn_filename = file_name
-        self.shared["loaded_pgn_game"] = copy.deepcopy(l_game_pgn)
 
         if show_pgn_headers:
             await DisplayMsg.show(Message.READ_GAME)
@@ -4758,7 +4758,6 @@ class MainLoop:
                     l_stop_at_halfmove = 0  # for DGT board its better with zero
 
         mame_engine_selected = engine.is_mame_engine()
-        published_pgn_game = l_game_pgn
         load_pgn_moves = should_load_pgn_moves(l_stop_at_halfmove)
         if load_pgn_moves:
             for l_move in l_game_pgn.mainline_moves():
@@ -4767,6 +4766,13 @@ class MainLoop:
                     # stop loading pgn game moves... Store them so user can step through them
                     break
             self._update_variant_shared()
+
+        # Browser live move entry and MCP both use the end of the published
+        # mainline. Keep the uncut source in state for explicit PGN replay.
+        if not start_replay and l_stop_at_halfmove is not None:
+            l_game_pgn = live_pgn_prefix(l_game_pgn, len(self.state.game.move_stack))
+        published_pgn_game = l_game_pgn
+        self.shared["loaded_pgn_game"] = copy.deepcopy(l_game_pgn)
 
         # take back last move in order to send it with user_move for web publishing
         # @ todo Pico V3 made user + engine move here = unnecessary waiting for engine move

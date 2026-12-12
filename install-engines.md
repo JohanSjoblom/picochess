@@ -98,8 +98,9 @@ require newer libraries. Rodent, weights, scripts and audio stay on v4.4.1.
 | aarch64 | `engines-aarch64-small.tar.gz` | `aarch64_engines_lite.tar.gz` | `aarch64_mame_lite.tar.gz` |
 | x86_64 | `engines-x86_64-small.tar.gz` | v4.4.1 after confirmation | v4.4.1 after confirmation |
 
-The older packs need at least glibc 2.34 and GLIBCXX_3.4.30. Lc0 also
-needs OpenBLAS (`libopenblas0` on Debian).
+If the installer detects glibc below 2.34 or libstdc++ without GLIBCXX_3.4.30,
+it stops before backing up or downloading engines. Use `noengines` to skip
+engine installation. Lc0 also needs OpenBLAS (`libopenblas0` on Debian).
 
 **x86_64 Bookworm limitation.** Even the historical MAME build needs
 glibc 2.38 and GLIBCXX_3.4.32. If either library is too
@@ -116,6 +117,11 @@ old, requesting `large` (including `lite`) prompts before any backup or download
 Without a terminal, this request fails. Specify `small` explicitly for
 unattended installation on x86_64 Bookworm. The prompt does not apply to
 aarch64 or systems with compatible libraries.
+
+Web and DGT engine updates request an unattended large installation. If the
+runtime check rejects it, PicoChess keeps the installed engines and skips
+the reboot. On x86_64 Bookworm use `./update-engines.py small` with PicoChess
+stopped to update the small package instead.
 
 ## Updating without losing ROMs or retro menu selections
 

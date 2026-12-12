@@ -117,9 +117,21 @@ Preserve the existing physical DGT eboard takeback behavior.
 - On Windows and macOS, prompt the user to stop and start PicoChess through
   its control panel when the saved type differs from the active type.
 - On Linux and Raspberry Pi, a changed eboard type fires `Event.RESTART`,
-  which runs the reboot cleanups and then restarts `picochess.service` instead
-  of rebooting (issue #573). Stopping the service also ends its `rfcomm`
-  child, so the next start pairs and connects the board from scratch.
+  which runs the reboot cleanups and then exits with status 75 instead of
+  rebooting (issue #573). `RestartForceExitStatus=75` in `picochess.service`
+  makes systemd start PicoChess again without sudo. After the cleanup,
+  `picochess.py` ends the process with `os._exit()`: a board search thread,
+  for example for a missing Chessnut board, would otherwise keep it alive and
+  systemd would never restart it. When the main process
+  exits, systemd also ends the `rfcomm` child, so the next start pairs and
+  connects the board from scratch.
+- Before firing `Event.RESTART`, the web and DGT menus check with
+  `systemctl show` that `picochess.service` has that setting and that its
+  `MainPID` is this process. If either check fails (an older unit file or a
+  manually started PicoChess), keep running with the active board and show the
+  same "stop and start PicoChess" message as on Windows and macOS.
+- Leave the legacy kiosk browser open across the restart: it reconnects when
+  PicoChess is back.
 - The DGT Pi keeps the full reboot for eboard changes until a service restart
   has been tested with its clock. System Restart, updates and engine updates
   keep their own reboot or restart paths.

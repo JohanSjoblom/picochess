@@ -77,6 +77,7 @@ from dgt.util import (
 )
 from dgt.util import EBoard as EBoardType
 from timecontrol import TimeControl
+from dgt.board import Rev2Info
 from dgt.iface import DgtIface
 from eboard.eboard import EBoard as EBoardProtocol
 from pgn import (
@@ -1914,7 +1915,7 @@ class ChannelHandler(ServerRequestHandler):
                 dgtmenu.set_board_type(board)
             response = {"board_type": ini_value}
             if board != ModeInfo.get_eboard_type():
-                if eboard_change_requires_manual_restart():
+                if await eboard_change_requires_manual_restart(Rev2Info.is_dgtpi):
                     language = dgttranslate.language if dgttranslate else "en"
                     response["restart_message"] = get_menu_text(language, "system.eboard_restart")
                 else:

@@ -1836,9 +1836,9 @@ class TestServerChannelAuth(unittest.TestCase):
 class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
     async def test_saved_board_change_uses_host_restart_policy(self):
         selections = (("chessnut", EBoardType.CHESSNUT), ("none", EBoardType.NOEBOARD), ("dgt", EBoardType.DGT))
-        for system in ("Windows", "Darwin", "Linux"):
+        for manual in (True, False):
             for selection, board in selections:
-                with self.subTest(system=system, selection=selection):
+                with self.subTest(manual=manual, selection=selection):
                     menu = Mock()
                     handler = Mock(shared={"dgtmenu": menu})
                     arguments = {"action": "eboard", "type": selection}
@@ -1849,7 +1849,9 @@ class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
                         patch("server.ModeInfo.get_eboard_type", return_value=EBoardType.DGT),
                         patch("server.write_picochess_ini", return_value=True) as write_ini,
                         patch("server.Observable.fire", new_callable=AsyncMock) as fire,
-                        patch("platform.system", return_value=system),
+                        patch(
+                            "server.eboard_change_requires_manual_restart", new_callable=AsyncMock, return_value=manual
+                        ),
                     ):
                         await ChannelHandler.post(handler)
 
@@ -1857,12 +1859,12 @@ class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
                     menu.set_board_type.assert_called_once_with(board)
                     result = handler.write.call_args.args[0]
                     self.assertEqual(board.name.lower(), result["board_type"])
-                    if board != EBoardType.DGT and system == "Linux":
+                    if board != EBoardType.DGT and not manual:
                         fire.assert_awaited_once()
                         self.assertIsInstance(fire.await_args.args[0], Event.RESTART)
                     else:
                         fire.assert_not_awaited()
-                    if board != EBoardType.DGT and system in ("Windows", "Darwin"):
+                    if board != EBoardType.DGT and manual:
                         self.assertIn("stop and start PicoChess", result["restart_message"])
                     else:
                         self.assertNotIn("restart_message", result)

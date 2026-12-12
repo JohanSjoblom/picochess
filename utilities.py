@@ -569,25 +569,6 @@ def reboot(dgtpi: bool, dev: str):
         os.system("sudo reboot")
 
 
-def restart_picochess(dev: str):
-    """Restart picochess.service without rebooting the system."""
-    logging.debug("PicoChess restart requested by (%s)", dev)
-    if platform.system() != "Linux":
-        logging.warning("PicoChess service restart is supported only on Linux")
-        return
-    try:
-        # --no-block: systemd stops this process as part of the restart.
-        subprocess.Popen(
-            ["sudo", "systemctl", "--no-block", "restart", "picochess"],
-            start_new_session=True,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-    except OSError as exc:
-        logging.error("Failed to restart PicoChess: %s", exc)
-
-
 def _get_internal_ip() -> Optional[str]:
     try:
         iproute = subprocess.run(["ip", "-j", "route", "get", "8.8.8.8"], capture_output=True, timeout=5)
@@ -629,9 +610,40 @@ def get_location():
     return "?", None, None
 
 
-def eboard_change_requires_manual_restart() -> bool:
-    """Desktop launchers own the PicoChess process on Windows and macOS."""
-    return platform.system() in {"Windows", "Darwin"}
+# picochess.service restarts PicoChess when it exits with this status (RestartForceExitStatus).
+RESTART_EXIT_STATUS = 75
+
+
+async def eboard_change_requires_manual_restart(dgtpi: bool) -> bool:
+    """Return True when PicoChess cannot restart itself to use a new eboard type."""
+    system_name = platform.system()
+    if system_name != "Linux":
+        # Desktop launchers own the PicoChess process on Windows and macOS.
+        return True
+    if dgtpi:
+        return False  # the DGT Pi reboots instead
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "systemctl",
+            "show",
+            "picochess",
+            "--property=MainPID,RestartForceExitStatus",
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=5)
+    except (OSError, asyncio.TimeoutError) as exc:
+        logging.warning("Cannot query picochess.service: %s", exc)
+        return True
+    service = dict(line.split("=", 1) for line in stdout.decode(errors="replace").splitlines() if "=" in line)
+    if service.get("MainPID") != str(os.getpid()):
+        logging.info("PicoChess was not started by picochess.service; the new eboard applies at the next start")
+        return True
+    if str(RESTART_EXIT_STATUS) not in service.get("RestartForceExitStatus", "").split():
+        logging.info("picochess.service is from an older installation; the new eboard applies at the next start")
+        return True
+    return False
 
 
 def write_picochess_ini(key: str, value) -> bool:

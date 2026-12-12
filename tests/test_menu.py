@@ -165,13 +165,17 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
     async def test_eboard_change_uses_host_restart_policy(self, machine_mock):
         menu = self.create_menu(machine_mock)
         menu.int_ip = "127.0.0.1"
-        for system in ("Windows", "Darwin", "Linux"):
+        for manual in (True, False):
             for board in (EBoard.CHESSNUT, EBoard.NOEBOARD, EBoard.DGT):
-                with self.subTest(system=system, board=board):
+                with self.subTest(manual=manual, board=board):
                     menu.state = MenuState.SYS_EBOARD_TYPE
                     menu.set_board_type(board)
                     with (
-                        patch("platform.system", return_value=system),
+                        patch(
+                            "dgt.menu.eboard_change_requires_manual_restart",
+                            new_callable=AsyncMock,
+                            return_value=manual,
+                        ) as policy,
                         patch("dgt.menu.write_picochess_ini", return_value=True) as write_ini,
                         patch("dgt.menu.Observable.fire", new_callable=AsyncMock) as events,
                         patch("dgt.menu.DispatchDgt.fire", new_callable=AsyncMock) as messages,
@@ -180,11 +184,13 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
 
                     write_ini.assert_called_once_with("board-type", board.name.lower())
                     self.assertEqual(EBoard.DGT, menu.current_board_type)
+                    if board != EBoard.DGT:
+                        policy.assert_awaited_once_with(False)
                     fired = [repr(call.args[0]) for call in events.await_args_list]
                     self.assertNotIn(EventApi.REBOOT, fired)
-                    self.assertEqual(board != EBoard.DGT and system == "Linux", EventApi.RESTART in fired)
+                    self.assertEqual(board != EBoard.DGT and not manual, EventApi.RESTART in fired)
                     text = messages.await_args.args[0]
-                    if board != EBoard.DGT and system in ("Windows", "Darwin"):
+                    if board != EBoard.DGT and manual:
                         self.assertEqual("Please stop and start PicoChess", text.web_text)
                     else:
                         self.assertEqual("ok eboard", text.large_text)

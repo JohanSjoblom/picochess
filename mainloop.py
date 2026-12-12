@@ -110,7 +110,7 @@ from utilities import (
     get_opening_books,
     shutdown,
     reboot,
-    restart_picochess,
+    RESTART_EXIT_STATUS,
     exit_pico,
     checkout_tag,
     ensure_important_headers,
@@ -394,6 +394,7 @@ class MainLoop:
         self.shutdown_task: asyncio.Task | None = None
         self.shutdown_requested = shutdown_requested
         self.shutdown_complete = shutdown_complete
+        self.exit_status = 0  # process exit status once the main loop has stopped
         self.update_status = None
         self.git_status = None
         ###########################################
@@ -7968,9 +7969,10 @@ class MainLoop:
             # no messaging or events beyond this point
             await asyncio.sleep(3)  # molli allow more time (5) for commentary chat
             if restart:
-                # As in update_picochess_now(): the kiosk supervisor relaunches its own browser.
-                await asyncio.to_thread(stop_legacy_kiosk, web_port=self.args.web_server_port or 0)
-                restart_picochess(dev=event.dev)
+                # picochess.service starts PicoChess again on this exit status. The callers
+                # checked that the service runs this process; the kiosk browser reconnects.
+                logger.debug("PicoChess restart requested by (%s)", event.dev)
+                self.exit_status = RESTART_EXIT_STATUS
             else:
                 reboot(
                     self.args.dgtpi and self.uci_local_shell.get() is None, dev=event.dev

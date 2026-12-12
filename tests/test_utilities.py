@@ -9,11 +9,11 @@ import utilities
 from utilities import (
     AsyncRepeatingTimer,
     _choose_wayland_backend,
+    eboard_change_requires_manual_restart,
     exit_pico,
     get_engine_mame_par,
     get_window_command,
     reboot,
-    restart_picochess,
     shutdown,
     update_pico_engines,
     update_pico_v4,
@@ -40,18 +40,45 @@ class TestUtilities(unittest.TestCase):
         update_pico_engines()
         update_pico_v4()
         update_picochess_now()
-        restart_picochess("web")
 
         run.assert_not_called()
         popen.assert_not_called()
 
-    @patch("utilities.subprocess.Popen")
-    @patch("utilities.platform.system", return_value="Linux")
-    def test_restart_picochess_queues_a_service_restart(self, _, popen):
-        restart_picochess("menu")
+    def _manual_restart_with_service(self, show_output, system="Linux", dgtpi=False):
+        process = unittest.mock.Mock()
+        process.communicate = unittest.mock.AsyncMock(return_value=(show_output.encode(), None))
+        with (
+            patch("utilities.platform.system", return_value=system),
+            patch("utilities.asyncio.create_subprocess_exec", return_value=process) as systemctl,
+        ):
+            manual = asyncio.run(eboard_change_requires_manual_restart(dgtpi))
+        return manual, systemctl
 
-        self.assertEqual(["sudo", "systemctl", "--no-block", "restart", "picochess"], popen.call_args.args[0])
-        self.assertTrue(popen.call_args.kwargs["start_new_session"])
+    def test_service_restarts_picochess_after_an_eboard_change(self):
+        manual, systemctl = self._manual_restart_with_service(f"MainPID={os.getpid()}\nRestartForceExitStatus=75\n")
+
+        self.assertFalse(manual)
+        self.assertEqual(
+            ("systemctl", "show", "picochess", "--property=MainPID,RestartForceExitStatus"), systemctl.call_args.args
+        )
+
+    def test_older_service_file_needs_a_manual_restart(self):
+        manual, _ = self._manual_restart_with_service(f"MainPID={os.getpid()}\nRestartForceExitStatus=\n")
+        self.assertTrue(manual)
+
+    def test_manually_started_picochess_needs_a_manual_restart(self):
+        # the installed service has the setting but runs another process, or none
+        for main_pid in (0, os.getpid() + 1):
+            with self.subTest(main_pid=main_pid):
+                manual, _ = self._manual_restart_with_service(f"MainPID={main_pid}\nRestartForceExitStatus=75\n")
+                self.assertTrue(manual)
+
+    def test_desktop_and_dgtpi_restart_policies_skip_systemd(self):
+        for system, dgtpi, expected in (("Windows", False, True), ("Darwin", False, True), ("Linux", True, False)):
+            with self.subTest(system=system, dgtpi=dgtpi):
+                manual, systemctl = self._manual_restart_with_service("", system=system, dgtpi=dgtpi)
+                self.assertEqual(expected, manual)
+                systemctl.assert_not_called()
 
     @patch("utilities.ConfigObj")
     def test_write_picochess_ini_uses_install_directory(self, config_obj):

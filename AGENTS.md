@@ -74,9 +74,9 @@ Preserve the current X11 and Wayland split for retro/MAME artwork handling.
   assume `swaymsg` is the default backend on Raspberry Pi.
 - Local NOEBOARD artwork gestures are independent of physical scan handling.
   A deliberate web drag and return with any piece shows the current artwork.
-  Only enable switching when the helper identifies
-  both windows. The MAME overlay only returns to the web client. Keep GTK
-  and desktop commands outside the shared asyncio loop.
+  Only enable switching when the helper identifies both windows. The MAME
+  overlay returns to the web client or advances the artwork view in place.
+  Keep GTK and desktop commands outside the shared asyncio loop.
 - Every physical or software `Message.DGT_FEN` carries `timestamp`, the local
   monotonic time in seconds at message creation. Use this for scan intervals
   so time spent in display queues does not affect gesture detection.

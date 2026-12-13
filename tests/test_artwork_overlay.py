@@ -144,6 +144,7 @@ class TestShowArtwork(unittest.IsolatedAsyncioTestCase):
         state.dgtmenu.get_engine_rwindow.return_value = False
         process = Mock(returncode=None, stdout=asyncio.StreamReader(), wait=AsyncMock())
         process.stdin.is_closing.return_value = False
+        advanced = asyncio.Event()
 
         async def wait_for_readiness(expected):
             async with asyncio.timeout(1):
@@ -151,12 +152,14 @@ class TestShowArtwork(unittest.IsolatedAsyncioTestCase):
                     await asyncio.sleep(0.01)
 
         with patch("artwork_overlay.asyncio.create_subprocess_exec", return_value=process):
-            task = asyncio.create_task(overlay.supervise(state, "x11"))
+            task = asyncio.create_task(overlay.supervise(state, "x11", advanced.set))
             try:
                 process.stdout.feed_data(b"ready\n")
                 await wait_for_readiness(True)
                 process.stdout.feed_data(b"idle\n")
                 await wait_for_readiness(False)
+                process.stdout.feed_data(b"next-view\n")
+                await asyncio.wait_for(advanced.wait(), timeout=1)
                 self.assertFalse(overlay.show_artwork())
                 self.assertIs(overlay.stdin, process.stdin)
                 self.assertTrue(overlay.set_windowed(True))

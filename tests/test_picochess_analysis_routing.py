@@ -2849,6 +2849,7 @@ class TestColdStartAllowsEngineAnalysis(unittest.IsolatedAsyncioTestCase):
             engine_file="/opt/picochess/engines/x86_64/stockfish",
             get_variant_board=Mock(return_value=None),
             rating=None,
+            dgtmenu=SimpleNamespace(get_engine_rdisplay=Mock(return_value=False)),
             dgttranslate=Mock(),
             game_copy=Mock(),
             interaction_mode=Mode.NORMAL,

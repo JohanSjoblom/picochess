@@ -50,7 +50,7 @@ if (typeof window !== "undefined" && window.picoWebConfig) {
 
 function isLocalWebClient() {
     const hostname = String(location.hostname || '').toLowerCase();
-    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1';
+    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1' || hostname === '[::1]';
 }
 
 function updateWebAudioMuteButtonVisibility() {
@@ -1643,6 +1643,21 @@ var cfg3 = {
 };
 
 var chessground1 = new Chessground(document.getElementById('board'), cfg3);
+
+const showArtworkButton = document.getElementById('showArtworkBtn');
+
+function updateShowArtworkButton() {
+    if (!showArtworkButton) return;
+    const info = window._picoSystemInfo || {};
+    showArtworkButton.hidden = !(isLocalWebClient() && info.has_board === false &&
+        info.is_mame === true && info.rdisplay === true);
+}
+
+if (showArtworkButton) {
+    showArtworkButton.addEventListener('click', function () {
+        $.post('/channel', { action: 'show_artwork', next_view: 0 });
+    });
+}
 
 // Observe the pointer independently of Chessground's legal move destinations.
 // Either colour can request artwork, including while the engine is thinking.
@@ -3758,6 +3773,7 @@ function getAllInfo() {
         // when a physical board is the source of truth for piece positions.
         window._picoSystemInfo = window._picoSystemInfo || {};
         Object.assign(window._picoSystemInfo, data);
+        updateShowArtworkButton();
         updateDgtBatteryStatus();
         applyInitialWebExploreBoardPolicy();
         if (Object.prototype.hasOwnProperty.call(data, 'game_started') && window.setPicoGameActive) {
@@ -4230,6 +4246,7 @@ $(function () {
                         // diagram immediately locks/unlocks when mode changes.
                         var _analysisClockModeChanged = updateAnalysisClockSystemInfo(data.msg);
                         updateDgtBatteryStatus();
+                        updateShowArtworkButton();
                         applyInitialWebExploreBoardPolicy();
                         // Refresh the clock on entry and exit, preserving a finished
                         // position's result when entering Ponder/free-analysis mode.

@@ -601,6 +601,7 @@ class MainLoop:
             "version": version,
             "engine_name": self.engine.get_name(),
             "is_mame": self.engine.is_mame_engine(),
+            "rdisplay": self.state.dgtmenu.get_engine_rdisplay(),
             "mame_capabilities": self.engine.get_mame_capabilities().as_dict(),
             "retro_info_only": (
                 self.engine.get_mame_capabilities().info
@@ -7843,8 +7844,11 @@ class MainLoop:
         elif isinstance(event, Event.SET_RETRO_WINDOW):
             self.state.dgtmenu.set_retro_window(event.windowed)
             if self.emulation_mode() and self.state.dgtmenu.get_engine_rdisplay():
-                if self.state.artwork_in_use and self.artwork_overlay.desktop_managed:
-                    self.artwork_overlay.set_windowed(event.windowed)
+                if (
+                    self.state.artwork_in_use
+                    and self.artwork_overlay.desktop_managed
+                    and self.artwork_overlay.set_windowed(event.windowed)
+                ):
                     return
                 cmd = get_window_command("switch_window_toggle_fullscreen")
                 if cmd:
@@ -7882,6 +7886,7 @@ class MainLoop:
 
         elif isinstance(event, Event.RETRO_RESTART):
             # sound and artwork display are MAME start options: restart with a new game
+            await DisplayMsg.show(Message.SYSTEM_INFO(info={"rdisplay": self.state.dgtmenu.get_engine_rdisplay()}))
             if self.emulation_mode():
                 await self.restart_retro_engine()
 

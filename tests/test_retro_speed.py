@@ -20,7 +20,11 @@ class TestRetroSpeedEvents(unittest.IsolatedAsyncioTestCase):
         self.controller = object.__new__(mainloop.MainLoop)
         self.controller.state = SimpleNamespace(
             position_checkpoint_restore_pending=False,
-            dgtmenu=SimpleNamespace(set_retro_speed=Mock(), get_engine_rspeed=Mock(return_value=2.0)),
+            dgtmenu=SimpleNamespace(
+                set_retro_speed=Mock(),
+                get_engine_rspeed=Mock(return_value=2.0),
+                get_engine_rdisplay=Mock(return_value=True),
+            ),
         )
         self.controller.engine = SimpleNamespace(set_mame_speed=Mock(return_value=True))
         self.controller.emulation_mode = Mock(return_value=True)
@@ -56,6 +60,7 @@ class TestRetroSpeedEvents(unittest.IsolatedAsyncioTestCase):
 
     async def test_sound_or_display_change_restarts_the_engine(self):
         await self.controller.process_main_events(Event.RETRO_RESTART())
+        self.assertEqual({"rdisplay": True}, self.show.await_args.args[0].info)
         self.controller.restart_retro_engine.assert_awaited_once()
         self.controller.engine.set_mame_speed.assert_not_called()
 

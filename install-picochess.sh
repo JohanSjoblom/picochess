@@ -322,8 +322,15 @@ apt -y install libsndfile1 libportaudio2
 apt -y install unclutter
 # for mame_emulation we need xdotool (X11) and ydotool (Wayland-compatible key injection)
 apt -y install xdotool
-# wlrctl brings the MAME window to the front by name on Wayland (labwc) for the fullscreen toggle
-apt -y install wlrctl || echo "Warning: failed to install package 'wlrctl'; the retro fullscreen toggle falls back to Alt+Tab." >&2
+# Optional window tools and bindings for the retro artwork overlay.
+if ! apt -y install wlrctl; then
+    echo "Warning: failed to install package 'wlrctl'; the labwc overlay may be unavailable." >&2
+fi
+for overlay_package in python3-gi gir1.2-gtklayershell-0.1 gir1.2-wnck-3.0; do
+    if ! apt -y install "$overlay_package"; then
+        echo "Warning: failed to install package '$overlay_package'; the corresponding retro artwork overlay may be unavailable." >&2
+    fi
+done
 if apt-cache show ydotool >/dev/null 2>&1; then
     if apt -y install ydotool; then
         YDOTOOL_INSTALLED=true

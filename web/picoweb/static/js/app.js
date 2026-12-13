@@ -1653,10 +1653,12 @@ function updateShowArtworkButton() {
         info.is_mame === true && info.rdisplay === true);
 }
 
+function showCurrentArtwork() {
+    $.post('/channel', { action: 'show_artwork' });
+}
+
 if (showArtworkButton) {
-    showArtworkButton.addEventListener('click', function () {
-        $.post('/channel', { action: 'show_artwork', next_view: 0 });
-    });
+    showArtworkButton.addEventListener('click', showCurrentArtwork);
 }
 
 // Observe the pointer independently of Chessground's legal move destinations.
@@ -1676,10 +1678,9 @@ function installArtworkGesture(board, ground) {
         cancel();
         if (!e.isPrimary || e.button !== 0 || !board.contains(e.target) || !enabled()) return;
         const origin = square(e);
-        const piece = ground.state.pieces[origin];
-        if (!piece) return;
+        if (!ground.state.pieces[origin]) return;
         drag = {
-            id: e.pointerId, origin, king: piece.role === 'king', fen: ground.getFen(),
+            id: e.pointerId, origin, fen: ground.getFen(),
             x: e.clientX, y: e.clientY, start: e.timeStamp,
             distance: ground.state.dom.bounds().width / 8, moved: false
         };
@@ -1696,7 +1697,7 @@ function installArtworkGesture(board, ground) {
             !enabled() || ground.getFen() !== candidate.fen) return;
         // Clear the pending drag before mouseup/touchend can submit a move.
         ground.cancelMove();
-        $.post('/channel', { action: 'show_artwork', next_view: candidate.king ? 1 : 0 });
+        showCurrentArtwork();
     }, true);
     window.addEventListener('pointercancel', cancel);
     window.addEventListener('blur', cancel);

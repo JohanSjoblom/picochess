@@ -73,8 +73,8 @@ Preserve the current X11 and Wayland split for retro/MAME artwork handling.
 - Raspberry Pi OS Trixie defaults to Wayland with `labwc`, not Sway. Do not
   assume `swaymsg` is the default backend on Raspberry Pi.
 - Local NOEBOARD artwork gestures are independent of physical scan handling.
-  A deliberate web drag and return shows the current artwork, or advances
-  once for either king. Only enable switching when the helper identifies
+  A deliberate web drag and return with any piece shows the current artwork.
+  Only enable switching when the helper identifies
   both windows. The MAME overlay only returns to the web client. Keep GTK
   and desktop commands outside the shared asyncio loop.
 - Every physical or software `Message.DGT_FEN` carries `timestamp`, the local

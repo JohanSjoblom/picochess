@@ -163,40 +163,41 @@ class TestShowArtwork(unittest.IsolatedAsyncioTestCase):
             await ChannelHandler.post(handler)
             event = fire.await_args.args[0]
             self.assertEqual(EventApi.SHOW_ARTWORK, repr(event))
-            self.assertTrue(event.next_view)
+            self.assertFalse(hasattr(event, "next_view"))
 
-    async def test_king_only_advances_when_switch_available(self):
+    async def test_show_artwork_switches_without_advancing_view(self):
         controller = object.__new__(MainLoop)
         controller.state = SimpleNamespace(position_checkpoint_restore_pending=False)
         controller.artwork_shown = Mock(return_value=True)
         controller.artwork_overlay = Mock()
         controller.engine = Mock()
         controller.board_type = EBoard.DGT
-        king = Event.SHOW_ARTWORK(next_view=True)
-        await controller.process_main_events(king)
+        event = Event.SHOW_ARTWORK()
+        await controller.process_main_events(event)
         controller.board_type = EBoard.NOEBOARD
         controller.artwork_shown.return_value = False
-        await controller.process_main_events(king)
+        await controller.process_main_events(event)
         controller.artwork_overlay.show_artwork.assert_not_called()
         controller.artwork_shown.return_value = True
-        controller.artwork_overlay.show_artwork.side_effect = [False, True, True]
-        await controller.process_main_events(king)
-        await controller.process_main_events(Event.SHOW_ARTWORK(next_view=False))
+        controller.artwork_overlay.show_artwork.return_value = True
+        await controller.process_main_events(event)
+        controller.artwork_overlay.show_artwork.assert_called_once_with()
         controller.engine.next_mame_view.assert_not_called()
-        await controller.process_main_events(king)
-        controller.engine.next_mame_view.assert_called_once_with()
 
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is required for browser JavaScript tests")
 class TestArtworkGesture(unittest.TestCase):
     def test_drag_and_return(self):
         app = (Path(__file__).parents[1] / "web/picoweb/static/js/app.js").read_text(encoding="utf-8")
-        gesture = app[app.index("function installArtworkGesture("):app.index("installArtworkGesture(document")]
-        program = gesture + """
+        controls = app[app.index("const showArtworkButton"):app.index("installArtworkGesture(document")]
+        program = """
 const assert = require('node:assert/strict');
 const h = {}, info = {has_board:false, is_mame:true}, requests = [];
 const window = {_picoSystemInfo:info, addEventListener:(name,fn)=>h[name]=fn};
-const $ = {post:(url,params)=>requests.push([url,params.action,params.next_view])};
+const button = {addEventListener:(name,fn)=>h[name]=fn};
+const document = {getElementById:()=>button};
+const $ = {post:(url,params)=>requests.push([url,params])};
+""" + controls + """
 let local=true, live=true, webExploreMode=false, fen='start', cancelled=0;
 function isLocalWebClient(){return local;}
 function isLiveMoveEntryPosition(){return live;}
@@ -223,8 +224,9 @@ info.has_board=true; drag(); info.has_board=false;
 info.is_mame=false; drag(); info.is_mame=true;
 assert.equal(cancelled,0);
 drag(); piece.role='king'; drag();
+h.click();
 assert.equal(cancelled,2);
-assert.deepEqual(requests,[['/channel','show_artwork',0],['/channel','show_artwork',1]]);
+assert.deepEqual(requests,Array(3).fill(['/channel',{action:'show_artwork'}]));
 """
         result = subprocess.run(["node", "-e", program], capture_output=True, text=True, timeout=10)
         self.assertEqual(0, result.returncode, result.stderr)

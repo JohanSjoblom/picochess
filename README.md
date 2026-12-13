@@ -166,9 +166,10 @@ localhost and select a retro engine with artwork. Leave Explore off.
 - In landscape, tap the right arrow at the far end of the clock row to show
   the current artwork. The arrow appears when a MAME engine is selected and
   Retro Display is enabled.
-- Drag a piece at least one square away and back to its starting square within
-  three seconds. Release it there to show the current artwork.
-- Use either king for the same gesture to show the **next** view instead.
+- Drag any piece, including either king, at least one square away and back to
+  its starting square within three seconds. Release it there to show the
+  current artwork.
+- Use **System → Retro View** to select the next view.
 - Tap the arrow at the top right of MAME to return to PicoChess.
 
 The Linux helper uses GTK 3 and PyGObject from the system Python. X11 needs

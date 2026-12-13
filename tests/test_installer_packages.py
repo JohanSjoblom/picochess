@@ -50,6 +50,21 @@ class TestInstallerPackages(unittest.TestCase):
     def tearDown(self):
         self.assertFalse(self.sudo_log.exists(), "Installer tests must not invoke sudo")
 
+    def test_artwork_overlay_dependencies_are_optional_and_independent(self):
+        source = (REPO_ROOT / "install-picochess.sh").read_text()
+        package_step = source.split("# Optional window tools and bindings for the retro artwork overlay.\n", 1)[1]
+        package_step = package_step.split("if apt-cache show ydotool", 1)[0]
+        result = subprocess.run(
+            ["sh", "-ec", 'apt() { printf "%s\\n" "$3"; [ "$3" = gir1.2-wnck-3.0 ]; }\n' + package_step],
+            env=self.env, capture_output=True, text=True, check=True,
+        )
+        self.assertEqual(
+            ["wlrctl", "python3-gi", "gir1.2-gtklayershell-0.1", "gir1.2-wnck-3.0"],
+            result.stdout.splitlines(),
+        )
+        self.assertIn("failed to install package 'gir1.2-gtklayershell-0.1'", result.stderr)
+        self.assertNotIn("failed to install package 'gir1.2-wnck-3.0'", result.stderr)
+
     def test_help_is_safe_without_an_install_user(self):
         for script in ("install-picochess.sh", "install-engines.sh"):
             with self.subTest(script=script):

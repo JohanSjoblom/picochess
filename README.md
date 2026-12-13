@@ -180,8 +180,10 @@ Wayland, both MAME and Chromium must run through XWayland for this path.
 Chromium accepts `--ozone-platform=x11`. The XWayland kiosk uses desktop
 fullscreen to keep the arrow clickable. MAME itself runs with `-window`
 even when the artwork fills the screen. The native labwc path uses
-`wlrctl` and GTK Layer Shell with its Python bindings. On Raspberry Pi with
-labwc, give the service the desktop session's `WAYLAND_DISPLAY` value (often
+`wlrctl` and the GTK Layer Shell bindings (`gir1.2-gtklayershell-0.1`).
+`install-picochess.sh` attempts to install these tools and bindings when
+available. On Raspberry Pi with labwc, give the service the desktop
+session's `WAYLAND_DISPLAY` value (often
 `wayland-0`) and matching `XDG_RUNTIME_DIR`. Start with **Retro Window →
 Windowed** (`rwindow = True`) so MAME leaves the pointer available for the
 return arrow. Keep a single PicoChess browser window and one MAME window

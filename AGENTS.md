@@ -40,11 +40,12 @@ Preserve the current X11 and Wayland split for retro/MAME artwork handling.
 
 - Keep X11 backward compatible. `xdotool` remains the X11 window-control path.
   Wayland work must not break the old X11 behavior.
-- The experimental NOEBOARD XWayland kiosk is an exception to the next two
-  rules. With artwork active, launch MAME with `-window` and let the overlay
-  helper apply `rwindow` through the desktop fullscreen state, both at startup
-  and on menu changes. Native MAME fullscreen captures the pointer and stops
-  the return arrow from receiving normal mouse and touchscreen events.
+- The NOEBOARD XWayland and native labwc overlays are exceptions to the next
+  two rules. With artwork active and a supported overlay, launch MAME with
+  `-window` and let the desktop manage fullscreen. On native labwc, entering
+  fullscreen uses `wlrctl`, and returning to windowed mode takes effect when
+  the MAME engine restarts. Native MAME fullscreen captures the pointer and
+  interferes with normal mouse and touchscreen events on the overlay.
 - Otherwise MAME startup window mode is controlled by `rwindow` passed as `-window` or
   `-nowindow`, on X11 and Wayland alike: `-nowindow` starts MAME fullscreen
   (confirmed on X11). Do not add a key-based fullscreen toggle after

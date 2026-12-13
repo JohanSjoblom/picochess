@@ -183,10 +183,11 @@ even when the artwork fills the screen. The native labwc path uses
 `wlrctl` and the GTK Layer Shell bindings (`gir1.2-gtklayershell-0.1`).
 `install-picochess.sh` attempts to install these tools and bindings when
 available. On Raspberry Pi with labwc, give the service the desktop
-session's `WAYLAND_DISPLAY` value (often
-`wayland-0`) and matching `XDG_RUNTIME_DIR`. Start with **Retro Window →
-Windowed** (`rwindow = True`) so MAME leaves the pointer available for the
-return arrow. Keep a single PicoChess browser window and one MAME window
+session's `WAYLAND_DISPLAY` value (often `wayland-0`) and matching
+`XDG_RUNTIME_DIR`. With **Retro Window → Fullscreen** (`rwindow = False`),
+PicoChess starts MAME windowed and asks labwc to fill the screen so touch still
+works on the overlay. After switching back to **Windowed**, restart the MAME
+engine to apply the setting. Keep a single PicoChess browser window and one MAME window
 open in the same desktop session. If the helper cannot identify both
 windows, the gesture does nothing. Setting `window-control-backend = none`
 disables window switching.

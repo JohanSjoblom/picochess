@@ -537,9 +537,8 @@ async def main() -> None:
         if backend == "x11":
             restored = await restore_xwayland_authority()
         if backend and await overlay_supported(backend):
-            my_main.artwork_overlay.desktop_managed = backend == "x11" and (
-                restored or bool(os.getenv("WAYLAND_DISPLAY"))
-            )
+            if backend == "wayland" or restored or os.getenv("WAYLAND_DISPLAY"):
+                my_main.artwork_overlay.desktop_backend = backend
             overlay_task = my_main.artwork_overlay.supervise(state, backend, my_main.next_artwork_view)
             non_main_tasks.add(main_loop.create_task(overlay_task))
 

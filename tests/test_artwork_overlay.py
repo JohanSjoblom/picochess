@@ -85,6 +85,25 @@ class TestArtworkWindows(unittest.TestCase):
         with patch("artwork_overlay.run", side_effect=[web, "\n".join([web, mame, mame])]):
             self.assertIsNone(windows.targets()[2])
 
+    def test_labwc_fullscreen_targets_the_artwork_and_reapplies_after_restart(self):
+        windows = artwork_overlay.WaylandWindows()
+        academy = ("mess", "Academy - MAME")
+        with patch("artwork_overlay.run") as run:
+            windows.apply_fullscreen(academy)
+            run.assert_not_called()
+            windows.fullscreen = True
+            windows.apply_fullscreen(academy)
+            windows.apply_fullscreen(academy)
+            run.assert_called_once_with("wlrctl", "toplevel", "fullscreen", "app_id:mess", "title:Academy - MAME")
+            windows.apply_fullscreen(None)
+            windows.apply_fullscreen(academy)
+            self.assertEqual(2, run.call_count)
+            windows.fullscreen = False
+            windows.apply_fullscreen(academy)
+            windows.apply_fullscreen(None)
+            windows.apply_fullscreen(academy)
+            self.assertEqual(2, run.call_count)
+
     def test_ignore_duplicate_or_unavailable_requests(self):
         overlay = artwork_overlay.ArtworkOverlay()
         self.assertFalse(overlay.show_artwork())
@@ -107,14 +126,20 @@ class TestShowArtwork(unittest.IsolatedAsyncioTestCase):
         controller.emulation_mode = Mock(return_value=True)
         overlay = controller.artwork_overlay = artwork_overlay.ArtworkOverlay()
         self.assertIn("-nowindow", controller.calc_engine_mame_par())
-        overlay.desktop_managed = True
+        overlay.desktop_backend = "x11"
         self.assertIn("-window", controller.calc_engine_mame_par())
         overlay.stdin = Mock()
         overlay.stdin.is_closing.return_value = False
         with patch("mainloop.get_window_command") as keys:
-            for windowed, command in [(True, b"W"), (False, b"F")]:
-                await controller.process_main_events(Event.SET_RETRO_WINDOW(windowed=windowed))
-                overlay.stdin.write.assert_called_with(command)
+            for backend in ("x11", "wayland"):
+                overlay.desktop_backend = backend
+                self.assertIn("-window", controller.calc_engine_mame_par())
+                for windowed, command in [(True, b"W"), (False, b"F")]:
+                    await controller.process_main_events(Event.SET_RETRO_WINDOW(windowed=windowed))
+                    overlay.stdin.write.assert_called_with(command)
+            overlay.stdin = None
+            await controller.process_main_events(Event.SET_RETRO_WINDOW(windowed=True))
+            await controller.process_main_events(Event.SET_RETRO_WINDOW(windowed=False))
             keys.assert_not_called()
         controller.state.artwork_in_use = False
         self.assertIn("-nowindow", controller.calc_engine_mame_par())
@@ -139,7 +164,7 @@ class TestShowArtwork(unittest.IsolatedAsyncioTestCase):
 
     async def test_helper_lifetime_and_focus_changes(self):
         overlay = artwork_overlay.ArtworkOverlay()
-        overlay.desktop_managed = True
+        overlay.desktop_backend = "x11"
         state = SimpleNamespace(artwork_in_use=True, dgtmenu=Mock())
         state.dgtmenu.get_engine_rwindow.return_value = False
         process = Mock(returncode=None, stdout=asyncio.StreamReader(), wait=AsyncMock())

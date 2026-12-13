@@ -7844,12 +7844,16 @@ class MainLoop:
         elif isinstance(event, Event.SET_RETRO_WINDOW):
             self.state.dgtmenu.set_retro_window(event.windowed)
             if self.emulation_mode() and self.state.dgtmenu.get_engine_rdisplay():
-                if (
-                    self.state.artwork_in_use
-                    and self.artwork_overlay.desktop_managed
-                    and self.artwork_overlay.set_windowed(event.windowed)
-                ):
-                    return
+                if self.state.artwork_in_use and self.artwork_overlay.desktop_managed:
+                    accepted = self.artwork_overlay.set_windowed(event.windowed)
+                    if self.artwork_overlay.desktop_backend == "wayland":
+                        if event.windowed:
+                            logger.info("Wayland artwork windowed setting applies on the next MAME start")
+                        elif not accepted:
+                            logger.warning("Wayland artwork overlay unavailable to apply fullscreen")
+                        return
+                    if accepted:
+                        return
                 cmd = get_window_command("switch_window_toggle_fullscreen")
                 if cmd:
                     process = await asyncio.create_subprocess_shell(

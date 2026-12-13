@@ -174,23 +174,32 @@ localhost and select a retro engine with artwork. Leave Explore off.
 - **System → Retro View** also advances the view, including from an
   authenticated remote web client.
 
-The Linux helper uses GTK 3 and PyGObject from the system Python. X11 needs
-`xdotool` and the Wnck 3 bindings (`gir1.2-wnck-3.0` on Debian). On GNOME
-Wayland, both MAME and Chromium must run through XWayland for this path.
-Chromium accepts `--ozone-platform=x11`. The XWayland kiosk uses desktop
-fullscreen to keep the arrow clickable. MAME itself runs with `-window`
-even when the artwork fills the screen. The native labwc path uses
-`wlrctl` and the GTK Layer Shell bindings (`gir1.2-gtklayershell-0.1`).
-`install-picochess.sh` attempts to install these tools and bindings when
-available. On Raspberry Pi with labwc, give the service the desktop
-session's `WAYLAND_DISPLAY` value (often `wayland-0`) and matching
-`XDG_RUNTIME_DIR`. With **Retro Window → Fullscreen** (`rwindow = False`),
-PicoChess starts MAME windowed and asks labwc to fill the screen so touch still
-works on the overlay. After switching back to **Windowed**, restart the MAME
-engine to apply the setting. Keep a single PicoChess browser window and one MAME window
-open in the same desktop session. If the helper cannot identify both
-windows, the gesture does nothing. Setting `window-control-backend = none`
-disables window switching.
+The Linux helper uses GTK 3 and PyGObject from the system Python. On
+Raspberry Pi with labwc, the native Wayland helper uses `wlrctl` and the GTK
+Layer Shell bindings (`gir1.2-gtklayershell-0.1`). `install-picochess.sh`
+attempts to install these dependencies when available. Give
+`picochess.service` the desktop session's `WAYLAND_DISPLAY` (often `wayland-0`)
+and matching `XDG_RUNTIME_DIR` (often `/run/user/1000`). Use
+`window-control-backend = auto` and select **Retro Window → Fullscreen**
+(`rwindow = False`). MAME runs with `-window` and labwc provides fullscreen,
+so the overlay can receive touch input. After switching back to **Windowed**,
+restart the MAME engine to apply the setting.
+
+The X11 helper uses `xdotool` and the Wnck 3 bindings (`gir1.2-wnck-3.0` on
+Debian). On GNOME Wayland, run both MAME and Chromium through XWayland for
+this helper. To use the XWayland helper on labwc, keep the desktop session
+variables above, set `window-control-backend = xdotool`, and restart PicoChess.
+For the default web port, start the XWayland kiosk from the desktop session
+with the following command.
+
+```sh
+chromium --ozone-platform=x11 --kiosk \
+  --user-data-dir="$HOME/.config/picochess-kiosk-chromium" http://127.0.0.1/
+```
+
+Keep a single PicoChess browser window and one MAME window open in the same
+desktop session so the helper can identify both. Setting
+`window-control-backend = none` disables window switching.
 
 How to analyse a PGN game using Picotutor?
 ------------------------------------------

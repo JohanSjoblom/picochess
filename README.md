@@ -177,9 +177,21 @@ localhost and select a retro engine with artwork. Leave Explore off.
 The Linux helper uses GTK 3 and PyGObject from the system Python. On
 Raspberry Pi with labwc, the native Wayland helper uses `wlrctl` and the GTK
 Layer Shell bindings (`gir1.2-gtklayershell-0.1`). `install-picochess.sh`
-attempts to install these dependencies when available. Give
-`picochess.service` the desktop session's `WAYLAND_DISPLAY` (often `wayland-0`)
-and matching `XDG_RUNTIME_DIR` (often `/run/user/1000`). Use
+attempts to install these dependencies when available.
+
+Run `printf '%s\n' "$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR"` in a terminal in the
+Pi desktop session to find the values for `picochess.service`. Run
+`sudo systemctl edit picochess.service` and add a persistent drop-in using
+those values. A typical setup for the `pi` user is shown below.
+
+```ini
+[Service]
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+```
+
+Save the drop-in and run `sudo systemctl restart picochess.service` to apply
+it. The drop-in is loaded on subsequent boots. Use
 `window-control-backend = auto` and select **Retro Window → Fullscreen**
 (`rwindow = False`). MAME runs with `-window` and labwc provides fullscreen,
 so the overlay can receive touch input. After switching back to **Windowed**,

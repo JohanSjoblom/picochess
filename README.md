@@ -169,8 +169,10 @@ localhost and select a retro engine with artwork. Leave Explore off.
 - Drag any piece, including either king, at least one square away and back to
   its starting square within three seconds. Release it there to show the
   current artwork.
-- Use **System → Retro View** to select the next view.
-- Tap the arrow at the top right of MAME to return to PicoChess.
+- In MAME, tap the return icon at the top right to go back to PicoChess.
+  Tap the right arrow below it to cycle to the next view while MAME stays open.
+- **System → Retro View** also advances the view, including from an
+  authenticated remote web client.
 
 The Linux helper uses GTK 3 and PyGObject from the system Python. X11 needs
 `xdotool` and the Wnck 3 bindings (`gir1.2-wnck-3.0` on Debian). On GNOME

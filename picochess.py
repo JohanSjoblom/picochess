@@ -540,7 +540,8 @@ async def main() -> None:
             my_main.artwork_overlay.desktop_managed = backend == "x11" and (
                 restored or bool(os.getenv("WAYLAND_DISPLAY"))
             )
-            non_main_tasks.add(main_loop.create_task(my_main.artwork_overlay.supervise(state, backend)))
+            overlay_task = my_main.artwork_overlay.supervise(state, backend, my_main.next_artwork_view)
+            non_main_tasks.add(main_loop.create_task(overlay_task))
 
     await my_main.initialise(time_text)
     main_task = main_loop.create_task(my_main.event_consumer())  # start main message loop

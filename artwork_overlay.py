@@ -1,4 +1,4 @@
-"""One-way return button for the local noeboard kiosk.
+"""Artwork controls for the local noeboard kiosk.
 
 GTK runs under the system Python, outside the PicoChess event loop. The
 private pipe also ties the overlay lifetime to that of its parent.
@@ -107,7 +107,7 @@ class ArtworkOverlay:
         self.ready_to_switch = False  # Ignore duplicate requests until the kiosk is active again.
         return True
 
-    async def supervise(self, state, backend):
+    async def supervise(self, state, backend, next_view):
         def enabled():
             return state.artwork_in_use and state.dgtmenu.get_engine_rdisplay()
 
@@ -134,7 +134,11 @@ class ArtworkOverlay:
                     if not status:
                         logger.warning("Artwork overlay unavailable until the next artwork session")
                         break
-                    self.ready_to_switch = status == b"ready\n"
+                    if status == b"next-view\n":
+                        if enabled():
+                            next_view()
+                    elif status in (b"ready\n", b"idle\n"):
+                        self.ready_to_switch = status == b"ready\n"
             finally:
                 self.ready_to_switch = False
                 self.stdin = None
@@ -278,11 +282,21 @@ def main(backend, probe=False):
     visual = window.get_screen().get_rgba_visual()
     if visual:
         window.set_visual(visual)
-    button = Gtk.Button()
-    button.set_size_request(BUTTON_SIZE, BUTTON_SIZE)
-    button.get_accessible().set_name("Return to PicoChess")
-    button.add(Gtk.Label(label="←"))
-    window.add(button)
+
+    def artwork_button(symbol, name):
+        button = Gtk.Button()
+        button.set_size_request(BUTTON_SIZE, BUTTON_SIZE)
+        button.set_tooltip_text(name)
+        button.get_accessible().set_name(name)
+        button.add(Gtk.Label(label=symbol))
+        return button
+
+    controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    return_button = artwork_button("↩", "Return to PicoChess")
+    next_button = artwork_button("→", "Next artwork view")
+    for button in (return_button, next_button):
+        controls.pack_start(button, False, False, 0)
+    window.add(controls)
     css = Gtk.CssProvider()
     css.load_from_data(b"""
         #return-window, button { background: transparent; padding: 0; border: 0; box-shadow: none; }
@@ -294,7 +308,7 @@ def main(backend, probe=False):
         button:hover label, button:active label { background: white; color: black; }
     """)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-    button.show_all()
+    controls.show_all()
 
     ready = False
     last_error = None
@@ -314,6 +328,8 @@ def main(backend, probe=False):
                 if action == "return":
                     windows.focus(web)
                 else:
+                    if action == "next-view":
+                        print("next-view", flush=True)
                     windows.position(window, mame)
                     window.show()
                     return True
@@ -355,7 +371,11 @@ def main(backend, probe=False):
                 if not widget.get_mapped():
                     return False
                 _, x, y, mask = widget.get_window().get_device_position(pointer)
-                inside = 0 <= x < widget.get_allocated_width() and 0 <= y < widget.get_allocated_height()
+                left, top = return_button.translate_coordinates(widget, 0, 0)
+                inside = (
+                    left <= x < left + return_button.get_allocated_width()
+                    and top <= y < top + return_button.get_allocated_height()
+                )
                 if click.sample(inside, bool(mask & Gdk.ModifierType.BUTTON1_MASK)):
                     update("return")
                     return False
@@ -365,7 +385,8 @@ def main(backend, probe=False):
 
         window.connect("map", watch_pointer)
 
-    button.connect("clicked", lambda _: update("return"))
+    return_button.connect("clicked", lambda _: update("return"))
+    next_button.connect("clicked", lambda _: update("next-view"))
     GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, receive)
     GLib.timeout_add(350, update)
     Gtk.main()

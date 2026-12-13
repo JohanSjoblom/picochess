@@ -53,7 +53,11 @@ async def restore_xwayland_authority() -> bool:
 
 
 def overlay_backend(preference):
-    if preference == "none":
+    # Backend selection runs in PicoChess. The standalone GTK helper uses
+    # system Python and does not need PicoChess's dependencies.
+    from utilities import window_control_is_disabled
+
+    if window_control_is_disabled(preference):
         return None
     if preference != "xdotool" and (os.getenv("WAYLAND_DISPLAY") or preference in ("ydotool", "swaymsg")):
         if shutil.which("wlrctl") and (preference != "auto" or "GNOME" not in os.getenv("XDG_CURRENT_DESKTOP", "")):
@@ -86,21 +90,21 @@ async def overlay_supported(backend):
 
 class ArtworkOverlay:
     def __init__(self):
-        self.pipe = None
+        self.stdin: asyncio.StreamWriter | None = None
+        self.ready_to_switch = False
         self.desktop_managed = False
-        self.control = None
 
     def set_windowed(self, windowed):
-        if self.control is not None and not self.control.is_closing():
-            self.control.write(b"W" if windowed else b"F")
+        if self.desktop_managed and self.stdin is not None and not self.stdin.is_closing():
+            self.stdin.write(b"W" if windowed else b"F")
             return True
         return False
 
     def show_artwork(self):
-        if self.pipe is None or self.pipe.is_closing():
+        if not self.ready_to_switch or self.stdin is None or self.stdin.is_closing():
             return False
-        self.pipe.write(b"S")
-        self.pipe = None  # Ignore duplicate requests until the kiosk is active again.
+        self.stdin.write(b"S")
+        self.ready_to_switch = False  # Ignore duplicate requests until the kiosk is active again.
         return True
 
     async def supervise(self, state, backend):
@@ -119,8 +123,8 @@ class ArtworkOverlay:
                 logger.exception("Could not start artwork overlay")
                 return
             try:
+                self.stdin = process.stdin
                 if self.desktop_managed:
-                    self.control = process.stdin
                     self.set_windowed(state.dgtmenu.get_engine_rwindow())
                 while enabled():
                     try:
@@ -130,10 +134,10 @@ class ArtworkOverlay:
                     if not status:
                         logger.warning("Artwork overlay unavailable until the next artwork session")
                         break
-                    self.pipe = process.stdin if status == b"ready\n" else None
+                    self.ready_to_switch = status == b"ready\n"
             finally:
-                self.pipe = None
-                self.control = None
+                self.ready_to_switch = False
+                self.stdin = None
                 process.stdin.close()
                 if process.returncode is None:
                     try:

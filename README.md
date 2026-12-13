@@ -163,6 +163,9 @@ Switching between the local web board and retro artwork (experimental)
 With `board-type = noeboard` and `rdisplay = True`, open the live board on
 localhost and select a retro engine with artwork. Leave Explore off.
 
+- In landscape, tap the right arrow at the far end of the clock row to show
+  the current artwork. The arrow appears when a MAME engine is selected and
+  Retro Display is enabled.
 - Drag a piece at least one square away and back to its starting square within
   three seconds. Release it there to show the current artwork.
 - Use either king for the same gesture to show the **next** view instead.
@@ -174,9 +177,12 @@ Wayland, both MAME and Chromium must run through XWayland for this path.
 Chromium accepts `--ozone-platform=x11`. The XWayland kiosk uses desktop
 fullscreen to keep the arrow clickable. MAME itself runs with `-window`
 even when the artwork fills the screen. The native labwc path uses
-`wlrctl` and GTK Layer Shell with its Python bindings. These are optional
-desktop dependencies. Keep a single PicoChess browser window and one MAME
-window open in the same desktop session. If the helper cannot identify both
+`wlrctl` and GTK Layer Shell with its Python bindings. On Raspberry Pi with
+labwc, give the service the desktop session's `WAYLAND_DISPLAY` value (often
+`wayland-0`) and matching `XDG_RUNTIME_DIR`. Start with **Retro Window →
+Windowed** (`rwindow = True`) so MAME leaves the pointer available for the
+return arrow. Keep a single PicoChess browser window and one MAME window
+open in the same desktop session. If the helper cannot identify both
 windows, the gesture does nothing. Setting `window-control-backend = none`
 disables window switching.
 

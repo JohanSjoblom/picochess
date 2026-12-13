@@ -66,6 +66,24 @@ def overlay_backend(preference):
     return None
 
 
+async def overlay_supported(backend):
+    """Check optional GTK dependencies and the display before changing MAME startup."""
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "/usr/bin/python3", str(Path(__file__).resolve()), backend, "--probe",
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        )
+    except OSError:
+        return False
+    try:
+        return await asyncio.wait_for(process.wait(), timeout=3) == 0
+    except asyncio.TimeoutError:
+        if process.returncode is None:
+            process.kill()
+        await process.wait()
+        return False
+
+
 class ArtworkOverlay:
     def __init__(self):
         self.pipe = None
@@ -75,6 +93,8 @@ class ArtworkOverlay:
     def set_windowed(self, windowed):
         if self.control is not None and not self.control.is_closing():
             self.control.write(b"W" if windowed else b"F")
+            return True
+        return False
 
     def show_artwork(self):
         if self.pipe is None or self.pipe.is_closing():
@@ -126,7 +146,7 @@ class ArtworkOverlay:
 
 
 def run(*args):
-    return subprocess.check_output(args, text=True, timeout=1).strip()
+    return subprocess.check_output(args, text=True, timeout=1, stderr=subprocess.PIPE).strip()
 
 
 def web_title(title):
@@ -220,7 +240,7 @@ class WaylandWindows:
         pass  # Anchored to the output by GTK Layer Shell.
 
 
-def main(backend):
+def main(backend, probe=False):
     os.environ["GDK_BACKEND"] = backend
     import gi  # type: ignore[import-not-found]
     gi.require_version("Gtk", "3.0")
@@ -235,6 +255,9 @@ def main(backend):
         if not Layer.is_supported():
             raise RuntimeError("Compositor lacks GTK Layer Shell support")
         windows = WaylandWindows()
+        if probe:
+            list(windows.windows())
+            return
         window = Gtk.Window()
         Layer.init_for_window(window)
         Layer.set_layer(window, Layer.Layer.OVERLAY)
@@ -243,6 +266,8 @@ def main(backend):
             Layer.set_margin(window, edge, margin)
     else:
         windows = X11Windows()
+        if probe:
+            return
         window = Gtk.Window(type=Gtk.WindowType.POPUP)
     window.set_accept_focus(False)
     window.set_name("return-window")
@@ -268,11 +293,13 @@ def main(backend):
     button.show_all()
 
     ready = False
+    last_error = None
 
     def update(action=None):
-        nonlocal ready
+        nonlocal ready, last_error
         try:
             active, web, mame = windows.targets()
+            last_error = None
             available = bool(web and mame and active == web and action != "show")
             if available != ready:
                 ready = available
@@ -290,7 +317,10 @@ def main(backend):
             if ready:
                 ready = False
                 print("idle", flush=True)
-            print(f"Artwork overlay: {exc}", file=sys.stderr)
+            error = (getattr(exc, "stderr", None) or str(exc)).strip()
+            if error != last_error:
+                print(f"Artwork overlay: {error}", file=sys.stderr)
+                last_error = error
         window.hide()
         return True
 
@@ -338,4 +368,4 @@ def main(backend):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], probe="--probe" in sys.argv[2:])

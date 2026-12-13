@@ -1354,6 +1354,23 @@ piece {
     transform: translateY(1px);
 }
 
+.pico-show-artwork-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    touch-action: manipulation;
+}
+
+.pico-show-artwork-btn[hidden] {
+    display: none;
+}
+
+@media (orientation: portrait) {
+    .pico-show-artwork-btn {
+        display: none;
+    }
+}
+
 .pico-clock-menu-back-btn {
     border-color: rgba(231, 164, 45, 0.7);
     background: rgba(231, 164, 45, 0.14);

@@ -39,7 +39,7 @@ from uci.engine_provider import EngineProvider
 
 from theme import ThemeResolver
 from utilities import update_pico_v4
-from artwork_overlay import overlay_backend, restore_xwayland_authority
+from artwork_overlay import overlay_backend, overlay_supported, restore_xwayland_authority
 from utilities import AsyncRepeatingTimer, DisplayMsg, version, set_window_control_backend_preference
 from pgn import Emailer, PgnDisplay, ModeInfo
 from server import WebDisplay, WebServer, WebVr, EventHandler
@@ -533,10 +533,13 @@ async def main() -> None:
 
     if sys.platform.startswith("linux") and board_type == dgt.util.EBoard.NOEBOARD:
         backend = overlay_backend(args.window_control_backend)
+        restored = False
         if backend == "x11":
             restored = await restore_xwayland_authority()
-            my_main.artwork_overlay.desktop_managed = restored or bool(os.getenv("WAYLAND_DISPLAY"))
-        if backend:
+        if backend and await overlay_supported(backend):
+            my_main.artwork_overlay.desktop_managed = backend == "x11" and (
+                restored or bool(os.getenv("WAYLAND_DISPLAY"))
+            )
             non_main_tasks.add(main_loop.create_task(my_main.artwork_overlay.supervise(state, backend)))
 
     await my_main.initialise(time_text)

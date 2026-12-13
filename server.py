@@ -3929,6 +3929,8 @@ class WebDisplay(DisplayMsg):
             # Let the web client know whether a physical board is connected so it
             # can make the diagram read-only when appropriate.
             self.shared["system_info"]["has_board"] = ModeInfo.get_eboard_type() != EBoardType.NOEBOARD
+            if "rdisplay" in message.info:
+                EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"rdisplay": message.info["rdisplay"]}})
             # store old/original values of everything from start
             if "engine_name" in message.info:
                 WebDisplay.engine_name = message.info["engine_name"]

@@ -14,6 +14,7 @@ from dgt.api import Event, EventApi
 from dgt.util import EBoard
 from mainloop import MainLoop
 from server import ChannelHandler
+from utilities import get_window_command
 
 
 class TestArtworkWindows(unittest.TestCase):
@@ -60,6 +61,18 @@ class TestArtworkWindows(unittest.TestCase):
             self.assertEqual("x11", artwork_overlay.overlay_backend("auto"))
             self.assertIsNone(artwork_overlay.overlay_backend("ydotool"))
 
+    @patch.dict(os.environ, {"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0"})
+    def test_disabled_backend_skips_both_window_paths(self):
+        for preference in ("none", "off", "disabled"):
+            with (
+                self.subTest(preference=preference),
+                patch("utilities._WINDOW_CONTROL_BACKEND_PREFERENCE", preference),
+                patch("artwork_overlay.shutil.which", return_value="/usr/bin/tool") as find_tool,
+            ):
+                self.assertIsNone(artwork_overlay.overlay_backend(preference))
+                self.assertIsNone(get_window_command("switch_window"))
+                find_tool.assert_not_called()
+
     def test_wayland_targets(self):
         windows = artwork_overlay.WaylandWindows()
         web = "chromium: Webserver Picochess 4 - Chromium"
@@ -75,8 +88,10 @@ class TestArtworkWindows(unittest.TestCase):
     def test_ignore_duplicate_or_unavailable_requests(self):
         overlay = artwork_overlay.ArtworkOverlay()
         self.assertFalse(overlay.show_artwork())
-        pipe = overlay.pipe = Mock()
+        pipe = overlay.stdin = Mock()
         pipe.is_closing.return_value = False
+        self.assertFalse(overlay.show_artwork())
+        overlay.ready_to_switch = True
         self.assertTrue(overlay.show_artwork())
         self.assertFalse(overlay.show_artwork())
         pipe.write.assert_called_once_with(b"S")
@@ -94,12 +109,12 @@ class TestShowArtwork(unittest.IsolatedAsyncioTestCase):
         self.assertIn("-nowindow", controller.calc_engine_mame_par())
         overlay.desktop_managed = True
         self.assertIn("-window", controller.calc_engine_mame_par())
-        overlay.control = Mock()
-        overlay.control.is_closing.return_value = False
+        overlay.stdin = Mock()
+        overlay.stdin.is_closing.return_value = False
         with patch("mainloop.get_window_command") as keys:
             for windowed, command in [(True, b"W"), (False, b"F")]:
                 await controller.process_main_events(Event.SET_RETRO_WINDOW(windowed=windowed))
-                overlay.control.write.assert_called_with(command)
+                overlay.stdin.write.assert_called_with(command)
             keys.assert_not_called()
         controller.state.artwork_in_use = False
         self.assertIn("-nowindow", controller.calc_engine_mame_par())
@@ -124,28 +139,36 @@ class TestShowArtwork(unittest.IsolatedAsyncioTestCase):
 
     async def test_helper_lifetime_and_focus_changes(self):
         overlay = artwork_overlay.ArtworkOverlay()
+        overlay.desktop_managed = True
         state = SimpleNamespace(artwork_in_use=True, dgtmenu=Mock())
+        state.dgtmenu.get_engine_rwindow.return_value = False
         process = Mock(returncode=None, stdout=asyncio.StreamReader(), wait=AsyncMock())
         process.stdin.is_closing.return_value = False
 
-        async def wait_for_pipe(expected):
+        async def wait_for_readiness(expected):
             async with asyncio.timeout(1):
-                while overlay.pipe is not expected:
+                while overlay.ready_to_switch != expected:
                     await asyncio.sleep(0.01)
 
         with patch("artwork_overlay.asyncio.create_subprocess_exec", return_value=process):
             task = asyncio.create_task(overlay.supervise(state, "x11"))
             try:
                 process.stdout.feed_data(b"ready\n")
-                await wait_for_pipe(process.stdin)
+                await wait_for_readiness(True)
                 process.stdout.feed_data(b"idle\n")
-                await wait_for_pipe(None)
+                await wait_for_readiness(False)
+                self.assertFalse(overlay.show_artwork())
+                self.assertIs(overlay.stdin, process.stdin)
+                self.assertTrue(overlay.set_windowed(True))
+                self.assertEqual([b"F", b"W"], [call.args[0] for call in process.stdin.write.call_args_list])
             finally:
                 task.cancel()
                 with self.assertRaises(asyncio.CancelledError):
                     await task
         process.terminate.assert_called_once()
         process.wait.assert_awaited_once()
+        self.assertIsNone(overlay.stdin)
+        self.assertFalse(overlay.ready_to_switch)
         self.assertFalse(overlay.show_artwork())
 
     async def test_local_only(self):

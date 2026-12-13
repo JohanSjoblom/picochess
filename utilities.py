@@ -636,6 +636,10 @@ def get_window_control_backend_preference() -> str:
     return _WINDOW_CONTROL_BACKEND_PREFERENCE
 
 
+def window_control_is_disabled(preference: str) -> bool:
+    return preference.strip().lower() in {"none", "off", "disabled"}
+
+
 def is_wayland_session() -> bool:
     preferred_backend = get_window_control_backend_preference()
     if preferred_backend in {"ydotool", "sway", "swaymsg"}:
@@ -726,7 +730,7 @@ def _choose_wayland_backend() -> Optional[str]:
     session_desktop = os.environ.get("XDG_SESSION_DESKTOP", "").lower()
     current_desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
 
-    if requested_backend in {"none", "off", "disabled"}:
+    if window_control_is_disabled(requested_backend):
         return None
 
     if requested_backend in {"sway", "swaymsg"}:
@@ -772,7 +776,7 @@ def _get_wayland_window_command(action: str) -> Optional[str]:
 
 def get_window_command(action: str) -> Optional[str]:
     preferred_backend = get_window_control_backend_preference()
-    if preferred_backend in {"none", "off", "disabled"}:
+    if window_control_is_disabled(preferred_backend):
         logger.info("Window control disabled; skipping action '%s'", action)
         return None
     if preferred_backend == "xdotool":

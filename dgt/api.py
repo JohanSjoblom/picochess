@@ -410,7 +410,7 @@ class Event:
     RSPEED = ClassFactory(EventApi.RSPEED, ["rspeed"])
     RETRO_RESTART = ClassFactory(EventApi.RETRO_RESTART, [])
     SET_RETRO_WINDOW = ClassFactory(EventApi.SET_RETRO_WINDOW, ["windowed"])
-    SHOW_ARTWORK = ClassFactory(EventApi.SHOW_ARTWORK, ["next_view"])
+    SHOW_ARTWORK = ClassFactory(EventApi.SHOW_ARTWORK, [])
     NEXT_RETRO_VIEW = ClassFactory(EventApi.NEXT_RETRO_VIEW, [])
     READ_GAME = ClassFactory(EventApi.READ_GAME, ["pgn_filename", "show_headers", "on_complete"])
     SAVE_GAME = ClassFactory(EventApi.SAVE_GAME, ["pgn_filename"])

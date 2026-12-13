@@ -2097,7 +2097,7 @@ class ChannelHandler(ServerRequestHandler):
             if not _is_local_request(self.request):
                 self.set_status(403)
                 return
-            await Observable.fire(Event.SHOW_ARTWORK(next_view=self.get_argument("next_view", "0") == "1"))
+            await Observable.fire(Event.SHOW_ARTWORK())
         elif action == "rview":
             await Observable.fire(Event.NEXT_RETRO_VIEW())
 

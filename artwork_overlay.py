@@ -92,7 +92,11 @@ class ArtworkOverlay:
     def __init__(self):
         self.stdin: asyncio.StreamWriter | None = None
         self.ready_to_switch = False
-        self.desktop_managed = False
+        self.desktop_backend: str | None = None
+
+    @property
+    def desktop_managed(self) -> bool:
+        return self.desktop_backend is not None
 
     def set_windowed(self, windowed):
         if self.desktop_managed and self.stdin is not None and not self.stdin.is_closing():
@@ -227,6 +231,10 @@ class X11Windows:
 
 
 class WaylandWindows:
+    def __init__(self):
+        self.fullscreen = False
+        self.fullscreen_target = None
+
     @staticmethod
     def windows(*filters):
         for line in run("wlrctl", "toplevel", "list", *filters).splitlines():
@@ -239,7 +247,22 @@ class WaylandWindows:
         windows = list(self.windows())
         browsers = [w for w in windows if web_title(w[1])]
         artworks = [w for w in windows if w[0].lower() == "mess" or w[1].startswith(("MAME ", "MESS "))]
-        return unique_targets(active, browsers, artworks)
+        active, web, mame = unique_targets(active, browsers, artworks)
+        self.apply_fullscreen(mame)
+        return active, web, mame
+
+    def apply_fullscreen(self, mame):
+        if not self.fullscreen or mame is None:
+            # wlrctl can enter fullscreen. Windowed takes effect on the next launch.
+            self.fullscreen_target = None
+        elif self.fullscreen_target != mame:
+            self.fullscreen_target = mame
+            try:
+                run("wlrctl", "toplevel", "fullscreen", "app_id:" + mame[0], "title:" + mame[1])
+            except (OSError, subprocess.SubprocessError) as exc:
+                # The overlay still works on a windowed MAME if fullscreen fails.
+                error = (getattr(exc, "stderr", None) or str(exc)).strip()
+                print(f"Artwork overlay could not enter Wayland fullscreen: {error}", file=sys.stderr)
 
     def focus(self, win):
         run("wlrctl", "toplevel", "focus", "app_id:" + win[0], "title:" + win[1])
@@ -350,7 +373,7 @@ def main(backend, probe=False):
         if not command:
             Gtk.main_quit()
             return False
-        if command in (b"W", b"F") and backend == "x11":
+        if command in (b"W", b"F"):
             windows.fullscreen = command == b"F"
             update()
         elif command == b"S":

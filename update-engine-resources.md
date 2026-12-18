@@ -190,7 +190,7 @@ The steps below apply when building. If the user keeps the packaged binaries, sk
 
 After the assistant reports success, the user starts PicoChess again (`sudo systemctl start picochess` for a Linux service) and confirms each engine can be selected and make a move.
 
-Do not run `build/engines.py` for an executable-only update: it regenerates menu files. A later `update-engines.py` package update can replace same-name local builds, so retain the source tag/commit and backup for rebuilding.
+A later `update-engines.py` package update can replace same-name local builds, so retain the source tag/commit and backup for rebuilding.
 
 ## Windows and macOS: refresh official Stockfish
 

@@ -7,10 +7,12 @@ or clone the repository when the selected installation directory is absent or
 empty.
 
 The supported Python range is CPython 3.11 through 3.14 for x64/AMD64. The
-currently validated baseline is CPython 3.14 on 64-bit Windows. Use a current
-patch release: earlier ones are affected by
-[CVE-2026-115557](https://nvd.nist.gov/vuln/detail/cve-2026-115557), fixed in
-3.11.18, 3.12.16, 3.13.18 and 3.14.10.
+currently validated baseline is CPython 3.14 on 64-bit Windows. A current patch
+release is recommended: 3.11.18, 3.12.16, 3.13.18 and 3.14.10 add the `ssl`
+denylist of known compromised certificates described in
+[CVE-2026-115557](https://nvd.nist.gov/vuln/detail/cve-2026-115557). Debian
+treats this as security feature work rather than a vulnerability, so Raspberry
+Pi and Debian Trixie installations keep running the system Python 3.13.5.
 
 ## Prerequisites
 

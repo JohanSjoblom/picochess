@@ -14,7 +14,8 @@ astral==3.2
 pygame==2.6.1; python_version < "3.14"
 pygame-ce==2.5.8; python_version >= "3.14"
 pam==0.2.0; platform_system == "Linux"
-numpy==2.3.5
+numpy==2.3.5; python_version < "3.15"
+numpy==2.5.5; python_version >= "3.15"
 sounddevice==0.5.3
 soundfile==0.13.1
 audiotsm==0.1.2

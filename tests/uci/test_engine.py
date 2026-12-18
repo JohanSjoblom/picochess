@@ -65,9 +65,9 @@ class MockEngine(object):
 
 @patch("chess.engine.UciProtocol", new=MockEngine)
 class TestEngine(unittest.IsolatedAsyncioTestCase):
-    def __init__(self, tests=()):
-        super().__init__(tests)
-        self.loop = asyncio.get_event_loop()
+    async def asyncSetUp(self):
+        # Python 3.14 has no implicit event loop outside a running one; use the test's loop.
+        self.loop = asyncio.get_running_loop()
 
     async def test_startup_blocks_analysis_until_set_mode_completes_setup(self):
         # Without set_mode() after startup the analyser never starts on the user's turn (#528).

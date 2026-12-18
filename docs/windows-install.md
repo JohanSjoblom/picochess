@@ -6,13 +6,16 @@ rules, or Linux host integrations. It can use an existing repository checkout
 or clone the repository when the selected installation directory is absent or
 empty.
 
-The supported Python range is CPython 3.11 through 3.13 for x64/AMD64. The
-currently validated baseline is CPython 3.13 on 64-bit Windows.
+The supported Python range is CPython 3.11 through 3.14 for x64/AMD64. The
+currently validated baseline is CPython 3.14 on 64-bit Windows. Use a current
+patch release: earlier ones are affected by
+[CVE-2026-115557](https://nvd.nist.gov/vuln/detail/cve-2026-115557), fixed in
+3.11.18, 3.12.16, 3.13.18 and 3.14.10.
 
 ## Prerequisites
 
 - 64-bit Windows 10 or Windows 11.
-- CPython 3.11, 3.12, or 3.13 from
+- CPython 3.11, 3.12, 3.13, or 3.14 from
   <https://www.python.org/downloads/windows/>. Select **Windows installer
   (64-bit)** for x64/AMD64, not **Windows installer (ARM64)**. Although both
   builds are 64-bit, the current Windows dependencies do not support ARM64.

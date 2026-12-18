@@ -11,7 +11,8 @@ tornado==6.5.3
 configobj==5.0.9
 geopy==2.4.1
 astral==3.2
-pygame==2.6.1
+pygame==2.6.1; python_version < "3.14"
+pygame-ce==2.5.8; python_version >= "3.14"
 pam==0.2.0; platform_system == "Linux"
 numpy==2.3.5
 sounddevice==0.5.3

@@ -49,9 +49,9 @@ internal sealed class InstallerService
 
             if (!pythonAvailable)
             {
-                _log("\r\nInstalling CPython 3.13 x64...");
+                _log("\r\nInstalling CPython 3.14 x64...");
                 await RunAsync("winget.exe",
-                    ["install", "--id", "Python.Python.3.13", "-e", "--source", "winget", "--silent",
+                    ["install", "--id", "Python.Python.3.14", "-e", "--source", "winget", "--silent",
                      "--architecture", "x64", "--accept-package-agreements", "--accept-source-agreements"],
                     cancellationToken);
                 RefreshPath();
@@ -66,7 +66,7 @@ internal sealed class InstallerService
         if (!await HasSupportedPythonAsync(cancellationToken))
         {
             throw new InvalidOperationException(
-                "CPython 3.13 x64 was installed but cannot yet be found. Sign out of Windows and try again.");
+                "CPython 3.14 x64 was installed but cannot yet be found. Sign out of Windows and try again.");
         }
 
         _log("\r\nPreparing the PicoChess repository...");
@@ -133,7 +133,7 @@ internal sealed class InstallerService
     private async Task<bool> HasSupportedPythonAsync(CancellationToken cancellationToken)
     {
         // Accept the same CPython 3.11-3.14 x64 range as install-picochess-windows.ps1,
-        // so an existing supported Python is reused instead of adding 3.13 beside it.
+        // so an existing supported Python is reused instead of adding 3.14 beside it.
         const string probe = "import platform,struct,sys;raise SystemExit(0 if (3,11)<=sys.version_info[:2]<=(3,14) and struct.calcsize('P')==8 and platform.machine()=='AMD64' else 1)";
         foreach (var version in SupportedPythonVersions)
         {

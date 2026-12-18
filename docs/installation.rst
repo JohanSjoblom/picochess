@@ -160,7 +160,6 @@ Manual installation
 
   Initialize the config files:
 
-  ``sudo python3 ./build/engines.py``
   ``sudo python3 ./build/books.py``
   ``sudo python3 ./build/voices.py``
 

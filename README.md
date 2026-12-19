@@ -356,6 +356,23 @@ Install the Fairy-Stockfish 14 engine along with fairy.uci and enable it in engi
 4. Racing Kings: the player whose king reaches the 8th rank first, wins. No checks allowed!
 5. Antichess: the player who loses all his pieces first or gets stalemated, wins.
 
+The PicoChess v4 Journey
+------------------------
+
+Each major step in the development of PicoChess v4 has a codename inspired by
+the world of Harry Potter, reflecting the evolution of the project.
+
+| Release | Codename | Theme |
+| --- | --- | --- |
+| [v4.1.9](https://github.com/JohanSjoblom/picochess/releases/tag/v4.1.9) | **Neville** | Clumsy at first, but with great potential. |
+| [v4.2.2](https://github.com/JohanSjoblom/picochess/releases/tag/v4.2.2) | **Weasley** | Inspired by Ron's passion for wizard chess and the introduction of chess variants. |
+| [v4.3.5](https://github.com/JohanSjoblom/picochess/releases/tag/v4.3.5) | **Marauder** | Inspired by the Marauder's Map and the introduction of modern touch-based menu navigation alongside the clock menu. |
+| [v4.4.1](https://github.com/JohanSjoblom/picochess/releases/tag/v4.4.1) | **Dobby** | Freedom to run PicoChess on Pi, Linux, Windows and Mac, with new MAME emulations on Linux and experimental native Windows and macOS support. |
+| v4.5.0 (upcoming) | **Protego** | A protective spell symbolizing the focus on cybersecurity, stability improvements and bug fixes. |
+
+From humble beginnings towards a secure, modern and platform-independent chess
+system.
+
 Screenshots
 -----------
 

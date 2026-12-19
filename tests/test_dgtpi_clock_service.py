@@ -134,6 +134,54 @@ class TestClientAndServer(unittest.TestCase):
         self.assertEqual(0, second.off(1))
         self.assertEqual(0, first.configure())
 
+    def test_hung_clock_call_does_not_queue_later_requests(self):
+        com = FakeCom()
+        entered = threading.Event()
+        release = threading.Event()
+
+        def blocked_init():
+            com.calls.append(("init", ()))
+            entered.set()
+            release.wait()
+            return 0
+
+        com.init = blocked_init
+        server = self.start_server(com)
+        self.addCleanup(release.set)
+        client = service.DgtPiComClient(self.path, timeout=0.2)
+        self.addCleanup(client.close_locked)
+        self.assertEqual(-1, client.init())
+        self.assertTrue(entered.is_set())
+
+        probe = service.DgtPiComClient(self.path)
+        self.addCleanup(probe.close_locked)
+        self.assertEqual({"res": -1, "error": "clock busy"}, probe._call("get_time"))
+
+        # Repeated reconnects while the library is stuck must fail promptly.
+        for _ in range(20):
+            self.assertEqual(-1, client.set_text("stale", 0, 0, 0))
+            client.close_locked()
+        self.assertEqual([("init", ())], com.calls)
+
+        release.set()
+        self.assertTrue(server.com_lock.acquire(timeout=1))
+        server.com_lock.release()
+        self.assertEqual(0, probe.configure())
+        self.assertEqual([("init", ()), ("configure", ())], com.calls)
+
+    def test_connection_limit_rejects_excess_clients(self):
+        com = FakeCom()
+        self.start_server(com)
+        for _ in range(service.MAX_CONNECTIONS):
+            client = service.DgtPiComClient(self.path)
+            self.addCleanup(client.close_locked)
+            self.assertEqual(0, client.init())
+
+        excess = service.DgtPiComClient(self.path)
+        self.addCleanup(excess.close_locked)
+        self.assertEqual(-1, excess.init())
+        self.assertEqual(service.MAX_CONNECTIONS, len(com.calls))
+
     def test_bad_arguments_return_an_error_and_keep_the_connection(self):
         self.start_server(FakeCom())
         client = service.DgtPiComClient(self.path)
@@ -142,7 +190,9 @@ class TestClientAndServer(unittest.TestCase):
         self.assertEqual(0, client.run(1, 0))
 
     def test_without_service_calls_fail_like_a_clock_error(self):
-        client = service.DgtPiComClient(self.path, timeout=0.5)
+        with mock.patch.object(service, "_shared_com", None):
+            with mock.patch.object(service.os, "geteuid", return_value=1000, create=True):
+                client = service.open_dgtpicom(socket_path=self.path)
         self.addCleanup(client.close_locked)
         self.assertEqual(-1, client.init())
         self.assertEqual((-1, 0, 0), client.get_button_message())
@@ -218,15 +268,31 @@ class TestOpenDgtpicom(unittest.TestCase):
 
     def test_uses_the_service_when_its_socket_exists(self):
         with tempfile.NamedTemporaryFile() as fake_socket:
-            com = service.open_dgtpicom(socket_path=fake_socket.name)
+            with self.assertLogs("dgt.pi_clock_service", "INFO") as logs:
+                com = service.open_dgtpicom(socket_path=fake_socket.name)
         self.assertIsInstance(com, service.DgtPiComClient)
+        self.assertIn("service socket", logs.output[0])
         self.assertIs(com, service.open_dgtpicom())
 
     def test_loads_the_library_directly_without_the_service(self):
-        with mock.patch.object(service, "DirectDgtPiCom") as direct:
-            com = service.open_dgtpicom("lib.so", socket_path="/nonexistent/picochess-dgtpi.sock")
+        with mock.patch.object(service.os, "geteuid", return_value=0, create=True):
+            with mock.patch.object(service, "DirectDgtPiCom") as direct:
+                with self.assertLogs("dgt.pi_clock_service", "INFO") as logs:
+                    com = service.open_dgtpicom("lib.so", socket_path="/nonexistent/picochess-dgtpi.sock")
         direct.assert_called_once_with("lib.so")
         self.assertIs(com, direct.return_value)
+        self.assertIn("direct library", logs.output[0])
+
+    def test_non_root_uses_service_even_if_socket_is_missing(self):
+        with mock.patch.object(service.os, "geteuid", return_value=1000, create=True):
+            with mock.patch.object(service, "DirectDgtPiCom") as direct:
+                with self.assertLogs("dgt.pi_clock_service", "INFO") as logs:
+                    com = service.open_dgtpicom(socket_path="/nonexistent/picochess-dgtpi.sock")
+        direct.assert_not_called()
+        self.assertIsInstance(com, service.DgtPiComClient)
+        self.assertIn("service socket", logs.output[0])
+        self.assertIn("missing", logs.output[1])
+        self.assertIs(com, service.open_dgtpicom())
 
 
 class TestServiceStart(unittest.TestCase):

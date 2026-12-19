@@ -18,7 +18,8 @@ class TestBootUpdateInstallUser(unittest.TestCase):
     def test_both_installer_passes_use_repository_owner(self):
         # Exercise the actual installer's user detection without running installation.
         installer = (REPO_ROOT / "install-picochess.sh").read_text(encoding="utf-8")
-        parser = installer.split("set_ini_setting()", 1)[0]
+        parser, marker, _ = installer.partition("\nset_ini_setting() {")
+        self.assertTrue(marker, "Installer parser boundary missing. Refusing to run the full installer.")
         for owner, pi_exists in (("installer-test", False), ("installer-test", True), ("pi", True)):
             with self.subTest(owner=owner, pi_exists=pi_exists), tempfile.TemporaryDirectory() as temp:
                 root = Path(temp)

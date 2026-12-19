@@ -1912,9 +1912,7 @@ class ChannelHandler(ServerRequestHandler):
             await asyncio.sleep(1)
             await Observable.fire(Event.REBOOT(dev="web"))
         elif action == "sys_update_engines":
-            await Observable.fire(Event.UPDATE_ENGINES())
-            await asyncio.sleep(1)
-            await Observable.fire(Event.REBOOT(dev="web"))
+            await Observable.fire(Event.UPDATE_ENGINES(dev="web"))
         elif action == "display":
             side = self.get_argument("side", "")
             notation = self.get_argument("notation", "")

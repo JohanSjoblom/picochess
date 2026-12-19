@@ -662,7 +662,7 @@ elif [ -f install-engines.sh ]; then
             if [ -f move-engines-to-backup.sh ]; then
                 chmod +x move-engines-to-backup.sh 2>/dev/null
                 echo "Backing up existing engines"
-                sudo -u "$INSTALL_USER" ./move-engines-to-backup.sh
+                sudo -u "$INSTALL_USER" ./move-engines-to-backup.sh || exit 1
             else
                 echo "move-engines-to-backup.sh missing — proceeding without backup." >&2
             fi

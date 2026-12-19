@@ -2,7 +2,7 @@
 ###############################################################################
 # move-engines-to-backup.sh
 # --------------------------
-# Moves current engine directories (engines/$ARCH and engines/lc0_weights)
+# Moves installed engine resources
 # from the Picochess repository to the backup folder.
 #
 # Used when preparing for a fresh engine installation.
@@ -60,83 +60,52 @@ echo " Source: $SRC_DIR"
 echo " Backup: $ENGINES_BACKUP_DIR"
 echo "---------------------------------------------"
 
-# Ensure destination exists
-mkdir -p "$ENGINES_BACKUP_DIR" || {
-    echo "Error: Failed to create backup directory $ENGINES_BACKUP_DIR" >&2
-    exit 1
+# Build a fresh snapshot so a small install cannot inherit optional resources
+# from a previous large backup. Publish it only after every move succeeds.
+mkdir -p "$BACKUP_DIR" || exit 1
+stage=$(mktemp -d "$BACKUP_DIR/engines_backup.XXXXXXXX") || exit 1
+resources="$ARCH mame_emulation rodent3 rodent4 lc0_weights script_engines pgn_engine/pgn_audio"
+previous=
+
+rollback() {
+    # Never overwrite a live directory or discard data if rollback itself fails.
+    for name in $resources; do
+        if [ -e "$stage/$name" ] || [ -L "$stage/$name" ]; then
+            if [ -e "$SRC_DIR/$name" ] || [ -L "$SRC_DIR/$name" ] ||
+                ! mv -T "$stage/$name" "$SRC_DIR/$name"; then
+                echo "Error: could not roll back $name. Check $stage/$name" >&2
+            fi
+        fi
+    done
+    if [ -n "$previous" ] && [ -d "$previous" ] && [ ! -e "$ENGINES_BACKUP_DIR" ]; then
+        mv -T "$previous" "$ENGINES_BACKUP_DIR" ||
+            echo "Error: previous backup remains at $previous" >&2
+    fi
+    rmdir "$stage/pgn_engine" "$stage" 2>/dev/null || true
 }
 
-# Move architecture-specific engines
-if [ -d "$SRC_DIR/$ARCH" ]; then
-    echo "Moving $SRC_DIR/$ARCH to $ENGINES_BACKUP_DIR/$ARCH ..."
-    rm -rf "$ENGINES_BACKUP_DIR/$ARCH"
-    mv "$SRC_DIR/$ARCH" "$ENGINES_BACKUP_DIR/$ARCH" || {
-        echo "Error: Failed to move $SRC_DIR/$ARCH" >&2
-        exit 1
-    }
-else
-    echo "No $ARCH engine directory found — skipping."
-fi
-
-# Move mame_emulation
-for extra_dir in mame_emulation rodent3 rodent4; do
-    if [ -d "$SRC_DIR/$extra_dir" ]; then
-        echo "Moving $SRC_DIR/$extra_dir to $ENGINES_BACKUP_DIR/$extra_dir ..."
-        rm -rf "$ENGINES_BACKUP_DIR/$extra_dir"
-        mv "$SRC_DIR/$extra_dir" "$ENGINES_BACKUP_DIR/$extra_dir" || {
-            echo "Error: Failed to move $SRC_DIR/$extra_dir" >&2
-            exit 1
-        }
-    else
-        echo "No $extra_dir directory found — skipping."
+trap rollback EXIT
+trap 'exit 1' HUP INT TERM
+moved=false
+for name in $resources; do
+    [ -d "$SRC_DIR/$name" ] || continue
+    if [ "$name" = pgn_engine/pgn_audio ]; then
+        mkdir "$stage/pgn_engine" || exit 1
     fi
+    echo "Moving $SRC_DIR/$name to backup ..."
+    mv -T "$SRC_DIR/$name" "$stage/$name" || exit 1
+    moved=true
 done
-
-# Move LC0 weights if present
-if [ -d "$SRC_DIR/lc0_weights" ]; then
-    echo "Moving $SRC_DIR/lc0_weights to $ENGINES_BACKUP_DIR/lc0_weights ..."
-    rm -rf "$ENGINES_BACKUP_DIR/lc0_weights"
-    mv "$SRC_DIR/lc0_weights" "$ENGINES_BACKUP_DIR/lc0_weights" || {
-        echo "Error: Failed to move lc0_weights" >&2
-        exit 1
-    }
-else
-    echo "No lc0_weights directory found — skipping."
+if [ "$moved" = false ]; then
+    echo "No engine resources to back up."
+    exit 0
 fi
 
-# Move script engines bundle if present
-if [ -d "$SRC_DIR/script_engines" ]; then
-    echo "Moving $SRC_DIR/script_engines to $ENGINES_BACKUP_DIR/script_engines ..."
-    rm -rf "$ENGINES_BACKUP_DIR/script_engines"
-    mv "$SRC_DIR/script_engines" "$ENGINES_BACKUP_DIR/script_engines" || {
-        echo "Error: Failed to move script_engines" >&2
-        exit 1
-    }
-else
-    echo "No script_engines directory found — skipping."
+if [ -d "$ENGINES_BACKUP_DIR" ]; then
+    previous="$stage.previous"
+    mv -T "$ENGINES_BACKUP_DIR" "$previous" || exit 1
+    echo "Previous backup retained at $previous"
 fi
-
-# Move pgn_audio files (downloaded under pgn_engine) if present
-if [ -d "$SRC_DIR/pgn_engine/pgn_audio" ]; then
-    echo "Moving $SRC_DIR/pgn_engine/pgn_audio to $ENGINES_BACKUP_DIR/pgn_engine/pgn_audio ..."
-    rm -rf "$ENGINES_BACKUP_DIR/pgn_engine/pgn_audio"
-    mkdir -p "$ENGINES_BACKUP_DIR/pgn_engine" || {
-        echo "Error: Failed to create backup directory for pgn_engine" >&2
-        exit 1
-    }
-    mv "$SRC_DIR/pgn_engine/pgn_audio" "$ENGINES_BACKUP_DIR/pgn_engine/pgn_audio" || {
-        echo "Error: Failed to move pgn_engine/pgn_audio" >&2
-        exit 1
-    }
-else
-    echo "No pgn_engine/pgn_audio directory found — skipping."
-fi
-
-# Final ownership fix (optional but consistent)
-chown -R "$INSTALL_USER:$INSTALL_USER" "$ENGINES_BACKUP_DIR"
-
-echo "---------------------------------------------"
-echo " Engine directories moved successfully."
-echo " They are now stored in: $ENGINES_BACKUP_DIR"
-echo "---------------------------------------------"
-exit 0
+mv -T "$stage" "$ENGINES_BACKUP_DIR" || exit 1
+trap - EXIT HUP INT TERM
+echo "Engine directories moved successfully to $ENGINES_BACKUP_DIR"

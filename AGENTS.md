@@ -881,6 +881,10 @@ is to retain the existing behavior and document it, with no code change.
   the main installer's broad backup and reinstall. `noengines` skips both.
 - `install-engines.sh` installs missing resource directories. A clean reinstall
   using `move-engines-to-backup.sh` requires manual restoration of user data.
+  Roll back partial backup moves before returning failure. Keep the previous
+  backup separate so optional resources cannot leak into a later small backup.
+  Restore-all requires the architecture directory and skips absent optional
+  resources. Explicit single-resource restores still require the requested backup.
 - `update-engines.py` is the preservation workflow for existing Linux engine
   installations. Stage downloads before replacing live directories; preserve
   ROMs and artwork absent from the package, software-list subfolders, MAME

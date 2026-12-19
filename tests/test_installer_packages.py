@@ -144,7 +144,8 @@ class TestInstallerPackages(unittest.TestCase):
                                     '[ "$PWD" = "$TEST_REPO_DIR" ] || exit 99\n'
                                     'case "$1" in\n'
                                     './install-engines.sh) printf "install %s\\n" "$2" >> "$CALL_LOG" ;;\n'
-                                    './move-engines-to-backup.sh) printf "backup\\n" >> "$CALL_LOG" ;;\n'
+                                    './move-engines-to-backup.sh) printf "backup\\n" >> "$CALL_LOG"\n'
+                                    'exit "${BACKUP_STATUS:-0}" ;;\n'
                                     '*) exit 99 ;; esac\n',
                         "install-engines.sh": 'printf "install %s\\n" "$1" >> "$CALL_LOG"\n',
                         "move-engines-to-backup.sh": 'printf "backup\\n" >> "$CALL_LOG"\n',
@@ -158,15 +159,19 @@ class TestInstallerPackages(unittest.TestCase):
                         for path in (sentinel, weights):
                             path.parent.mkdir(parents=True, exist_ok=True)
                             path.write_bytes(b"existing resource")
-                    result = subprocess.run(
-                        ["sh", "-c", parser + '\nREPO_DIR="$TEST_REPO_DIR"\n' + engine_step,
-                         "installer-test", *args],
-                        cwd=root, env={**self.env, "PATH": f"{fake_bin}:{self.env['PATH']}",
-                                       "TEST_REPO_DIR": str(root), "TEST_ARCH": arch, "CALL_LOG": str(calls)},
-                        capture_output=True, text=True, check=False,
-                    )
+                    command = ["sh", "-c", parser + '\nREPO_DIR="$TEST_REPO_DIR"\n' + engine_step,
+                               "installer-test", *args]
+                    env = {**self.env, "PATH": f"{fake_bin}:{self.env['PATH']}", "TEST_REPO_DIR": str(root),
+                           "TEST_ARCH": arch, "CALL_LOG": str(calls), "BACKUP_STATUS": "0"}
+                    result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
                     self.assertEqual(0, result.returncode, result.stderr)
                     self.assertEqual(expected, calls.read_text().splitlines() if calls.exists() else [])
+                    if "backup" in expected:
+                        calls.write_text("")
+                        env["BACKUP_STATUS"] = "1"
+                        result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertEqual(["backup"], calls.read_text().splitlines())
                     if existing and not expected:
                         self.assertEqual(b"existing resource", sentinel.read_bytes())
                         self.assertEqual(b"existing resource", weights.read_bytes())
@@ -482,6 +487,69 @@ class TestInstallerPackages(unittest.TestCase):
         backup = root / "pico_backups/current/engines_backup" / name
         backup.mkdir(parents=True)
         (backup / "marker").write_text("backup")
+
+    def run_resource_script(self, script, *args):
+        root = Path(self.env["HOME"])
+        return subprocess.run(
+            ["sh", str(REPO_ROOT / script), *args], cwd=root,
+            env={**self.env, "REPO_DIR": str(root)}, capture_output=True, text=True, timeout=10,
+        )
+
+    def test_small_backup_restores_without_optional_resources_from_previous_backup(self):
+        root = Path(self.env["HOME"])
+        self.add_backup(root, "mame_emulation")
+        resources = (os.uname().machine, "lc0_weights", "script_engines")
+        for name in resources:
+            folder = root / "engines" / name
+            folder.mkdir(parents=True)
+            (folder / "marker").write_text(name)
+        backup = self.run_resource_script("move-engines-to-backup.sh")
+        self.assertEqual(0, backup.returncode, backup.stderr)
+        self.assertFalse(any((root / "engines").iterdir()))
+        restore = self.run_resource_script("restore-engines-from-backup.sh")
+        self.assertEqual(0, restore.returncode, restore.stderr)
+        for name in resources:
+            self.assertEqual(name, (root / "engines" / name / "marker").read_text())
+        self.assertFalse((root / "engines/mame_emulation").exists())
+        self.assertNotEqual(0, self.run_resource_script("restore-engines-from-backup.sh", "mame").returncode)
+
+    def test_restore_all_reports_missing_arch_and_failed_optional_copy(self):
+        root = Path(self.env["HOME"])
+        self.add_backup(root, "rodent3")
+        self.assertNotEqual(0, self.run_resource_script("restore-engines-from-backup.sh").returncode)
+        self.add_backup(root, os.uname().machine)
+        stub = root / "bin/cp"
+        stub.write_text('#!/bin/sh\ncase "$2" in */rodent3) exit 1 ;; esac\nexec /bin/cp "$@"\n')
+        stub.chmod(0o755)
+        self.assertNotEqual(0, self.run_resource_script("restore-engines-from-backup.sh").returncode)
+
+    def test_failed_backup_rolls_back_live_resources_and_keeps_previous_backup(self):
+        root = Path(self.env["HOME"])
+        arch = os.uname().machine
+        self.add_backup(root, arch)
+        for name in (arch, "mame_emulation", "pgn_engine/pgn_audio"):
+            folder = root / "engines" / name
+            folder.mkdir(parents=True)
+            (folder / "marker").write_text(name)
+        stub = root / "bin/mv"
+        stub.write_text(
+            '#!/bin/sh\ncase "$2" in "$REPO_DIR/engines/pgn_engine/pgn_audio") '
+            '[ "$FAIL_PUBLISH" = no ] && exit 1 ;; esac\n'
+            'case "$3" in "$HOME/pico_backups/current/engines_backup") '
+            '[ "$FAIL_PUBLISH" = yes ] && [ -d "$2/pgn_engine" ] && exit 1 ;; esac\n'
+            'exec /bin/mv "$@"\n'
+        )
+        stub.chmod(0o755)
+        for publish in ("no", "yes"):
+            with self.subTest(publish=publish):
+                self.env["FAIL_PUBLISH"] = publish
+                result = self.run_resource_script("move-engines-to-backup.sh")
+                self.assertNotEqual(0, result.returncode)
+                for name in (arch, "mame_emulation", "pgn_engine/pgn_audio"):
+                    self.assertEqual(name, (root / "engines" / name / "marker").read_text())
+                current = root / "pico_backups/current"
+                self.assertEqual([current / "engines_backup"], list(current.iterdir()))
+                self.assertEqual("backup", (current / "engines_backup" / arch / "marker").read_text())
 
     def test_backup_does_not_replace_a_target_the_installer_left_untouched(self):
         wrong = '#!/bin/sh\nprintf "%064d  %s\\n" 0 "$1"\n'

@@ -224,6 +224,11 @@ sudo systemctl start picochess
 Run the backup and engine installer as your normal user. Other existing engine
 resource directories are skipped. The older `move-engines-to-backup.sh` workflow
 also moves the whole weights folder, together with the other engine resources.
+It moves resources back if the backup fails. A successful backup goes to
+`~/pico_backups/current/engines_backup`. Earlier backups remain alongside it
+as `engines_backup.*.previous` and can take up considerable disk space.
+`./restore-engines-from-backup.sh all` requires the architecture directory
+and restores the optional resources present in that backup.
 
 ## Updating an existing aarch64 large installation to 4.4.0
 

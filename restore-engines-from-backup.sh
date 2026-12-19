@@ -163,12 +163,19 @@ case $ACTION in
         ARCH_VALUE=$1
         STATUS=0
         restore_arch "$ARCH_VALUE" || STATUS=1
-        restore_lc0 || STATUS=1
-        restore_mame || STATUS=1
-        restore_rodent3 || STATUS=1
-        restore_rodent4 || STATUS=1
-        restore_script_engines || STATUS=1
-        restore_pgn_audio || STATUS=1
+        # Older backups have no manifest. Only the architecture is mandatory.
+        # Explicit single-resource restores still fail for missing backups.
+        for name in lc0_weights mame_emulation rodent3 rodent4 script_engines pgn_engine/pgn_audio; do
+            [ -e "$BACKUP_ROOT/$name" ] || [ -L "$BACKUP_ROOT/$name" ] || continue
+            case "$name" in
+                lc0_weights) restore_lc0 ;;
+                mame_emulation) restore_mame ;;
+                rodent3) restore_rodent3 ;;
+                rodent4) restore_rodent4 ;;
+                script_engines) restore_script_engines ;;
+                pgn_engine/pgn_audio) restore_pgn_audio ;;
+            esac || STATUS=1
+        done
         exit $STATUS
         ;;
     *)

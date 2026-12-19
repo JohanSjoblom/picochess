@@ -14,6 +14,49 @@ def write_executable(path, contents):
     path.chmod(0o755)
 
 
+class TestBootUpdateInstallUser(unittest.TestCase):
+    def test_both_installer_passes_use_repository_owner(self):
+        # Exercise the actual installer's user detection without running installation.
+        installer = (REPO_ROOT / "install-picochess.sh").read_text(encoding="utf-8")
+        parser = installer.split("set_ini_setting()", 1)[0]
+        for owner, pi_exists in (("installer-test", False), ("installer-test", True), ("pi", True)):
+            with self.subTest(owner=owner, pi_exists=pi_exists), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                bin_dir = root / "bin"
+                bin_dir.mkdir()
+                repo = root / "repo"
+                repo.mkdir()
+                home = root / "home"
+                home.mkdir()
+                flag = home / "run_picochess_update.flag"
+                flag.write_text("pico\n")
+                calls = root / "calls"
+
+                write_executable(bin_dir / "stat", f"#!/bin/sh\necho {owner}\n")
+                write_executable(bin_dir / "logname", "#!/bin/sh\nexit 1\n")
+                accounts = {owner}
+                if pi_exists:
+                    accounts.add("pi")
+                entries = "\n".join(
+                    f'{user}) echo "{user}:x:1000:1000::{home}:/bin/sh" ;;' for user in sorted(accounts)
+                )
+                write_executable(bin_dir / "getent", f'#!/bin/sh\ncase "$2" in\n{entries}\n*) exit 2 ;;\nesac\n')
+                write_executable(repo / "install-picochess.sh", parser.replace("/opt/picochess", str(repo))
+                                 + f'\nprintf "%s %s %s\\n" "$INSTALL_USER" "$SKIP_UPDATE" "$SKIP_ENGINES" >> "{calls}"\n')
+                script = FLAGGED_SCRIPT.read_text(encoding="utf-8")
+                script = script.replace("/opt/picochess", str(repo)).replace("/var/log/", f"{root}/")
+                env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+                for name in ("USER", "SUDO_USER", "INSTALL_USER"):
+                    env.pop(name, None)
+                result = subprocess.run(["sh", "-c", script], capture_output=True, text=True, env=env)
+
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(calls.read_text().splitlines(), [f"{owner} true true"] * 2)
+                self.assertFalse(flag.exists())
+                self.assertTrue((root / "picochess-last-update").exists())
+                self.assertFalse((root / "picochess-last-update-fail").exists())
+
+
 class TestPort80Capability(unittest.TestCase):
     def test_picochess_service_grants_port_80(self):
         unit = (REPO_ROOT / "etc" / "picochess.service").read_text(encoding="utf-8")

@@ -314,7 +314,7 @@ def main(backend, probe=False):
         button.add(Gtk.Label(label=symbol))
         return button
 
-    controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    controls = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
     return_button = artwork_button("↩", "Return to PicoChess")
     next_button = artwork_button("→", "Next artwork view")
     for button in (return_button, next_button):

@@ -3471,7 +3471,10 @@
                 // Hide cat grid, show sub-panel
                 var catGrid = document.getElementById('ovl-sys-cat-grid');
                 if (catGrid) catGrid.style.display = 'none';
-                col.style.display = '';
+                var isVoicePicker = cat === 'comp-voice' || cat === 'user-voice';
+                col.style.display = isVoicePicker ? 'flex' : '';
+                col.style.minHeight = isVoicePicker ? '0' : '';
+                listEl.classList.toggle('pico-subpanel-list', isVoicePicker);
                 // Info category: display read-only info
                 if (cat === 'info') {
                     lbl.textContent = 'System Info';
@@ -3498,7 +3501,7 @@
                     return;
                 }
                 // Voice (comp / user): fetch speakers for current language, show list
-                if (cat === 'comp-voice' || cat === 'user-voice') {
+                if (isVoicePicker) {
                     var vtype = (cat === 'user-voice') ? 'user' : 'comp';
                     lbl.textContent = (cat === 'user-voice') ? 'User Speaker' : 'Comp Speaker';
                     listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Loading…</div>';

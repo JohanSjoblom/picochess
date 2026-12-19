@@ -48,6 +48,7 @@ CLOCK_STOPPED = threading.Event()
 SETUP_RETRY = 0.5  # seconds between set-up attempts of a clock that does not answer
 MAX_REQUEST = 1024
 MAX_TEXT = 32  # the clock shows 11 characters; longer text is a caller error
+MAX_CONNECTIONS = 4  # allow the clock driver and shutdown connections
 
 
 def _byte(value):
@@ -276,16 +277,22 @@ _shared_lock = threading.Lock()
 def open_dgtpicom(library_path="etc/dgtpicom.so", socket_path=SOCKET_PATH):
     """Return the process-wide clock access: the clock service when it is installed.
 
-    Without the service (a manual run as root, or an older install) PicoChess
-    loads dgtpicom.so itself, as it did before.
+    A non-root Linux process needs the service even if its socket is missing
+    at startup. The client reconnects on subsequent calls. A manual root run
+    without the socket can still load dgtpicom.so directly.
     """
     global _shared_com
     with _shared_lock:
         if _shared_com is None:
-            if os.path.exists(socket_path):
+            socket_exists = os.path.exists(socket_path)
+            if socket_exists or getattr(os, "geteuid", lambda: 0)() != 0:
                 _shared_com = DgtPiComClient(socket_path)
+                logger.info("DGTPi clock transport: service socket %s", socket_path)
+                if not socket_exists:
+                    logger.warning("DGTPi clock service socket %s is missing; will retry on clock calls", socket_path)
             else:
                 _shared_com = DirectDgtPiCom(library_path)
+                logger.info("DGTPi clock transport: direct library %s", library_path)
         return _shared_com
 
 
@@ -300,10 +307,19 @@ class _Handler(socketserver.StreamRequestHandler):
                 while line and not line.endswith(b"\n"):
                     line = self.rfile.readline(MAX_REQUEST + 1)
                 reply = {"res": -1, "error": "request too long"}
-            else:
-                with self.server.com_lock:
+            elif self.server.com_lock.acquire(blocking=False):
+                try:
                     reply = handle_request(self.server.com, line, self.server.state)
-            self.wfile.write(json.dumps(reply).encode() + b"\n")
+                finally:
+                    self.server.com_lock.release()
+            else:
+                # The driver serializes its calls. Never queue another clock
+                # operation behind a library call that may be stuck.
+                reply = {"res": -1, "error": "clock busy"}
+            try:
+                self.wfile.write(json.dumps(reply).encode() + b"\n")
+            except (BrokenPipeError, ConnectionResetError):
+                return
 
 
 # PicoChess imports this module on every platform; Python builds without
@@ -319,7 +335,24 @@ if hasattr(socketserver, "UnixStreamServer"):
             self.socket = listen_socket
             self.com = com
             self.com_lock = threading.Lock()
+            self.connection_slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
             self.state = new_state()
+
+        def process_request(self, request, client_address):
+            if not self.connection_slots.acquire(blocking=False):
+                self.shutdown_request(request)
+                return
+            try:
+                super().process_request(request, client_address)
+            except BaseException:
+                self.connection_slots.release()
+                raise
+
+        def process_request_thread(self, request, client_address):
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                self.connection_slots.release()
 
 
 def main(argv):

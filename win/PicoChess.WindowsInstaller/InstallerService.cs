@@ -3,7 +3,7 @@ namespace PicoChess.WindowsInstaller;
 
 internal sealed class InstallerService
 {
-    private static readonly string[] SupportedPythonVersions = ["3.13", "3.12", "3.11"];
+    private static readonly string[] SupportedPythonVersions = ["3.15", "3.14", "3.13", "3.12", "3.11"];
     private const string RepositoryUrl = "https://github.com/JohanSjoblom/picochess.git";
     private const string RepositoryBranch = "master";
     private readonly Action<string> _log;
@@ -25,8 +25,8 @@ internal sealed class InstallerService
         var pythonAvailable = await HasSupportedPythonAsync(cancellationToken);
         _log(gitAvailable ? "Git is already installed." : "Git was not found.");
         _log(pythonAvailable
-            ? "A supported CPython 3.11-3.13 x64 is already installed."
-            : "No supported CPython 3.11-3.13 x64 was found.");
+            ? "A supported CPython 3.11-3.15 x64 is already installed."
+            : "No supported CPython 3.11-3.15 x64 was found.");
 
         if (!gitAvailable || !pythonAvailable)
         {
@@ -49,9 +49,9 @@ internal sealed class InstallerService
 
             if (!pythonAvailable)
             {
-                _log("\r\nInstalling CPython 3.13 x64...");
+                _log("\r\nInstalling CPython 3.15 x64...");
                 await RunAsync("winget.exe",
-                    ["install", "--id", "Python.Python.3.13", "-e", "--source", "winget", "--silent",
+                    ["install", "--id", "Python.Python.3.15", "-e", "--source", "winget", "--silent",
                      "--architecture", "x64", "--accept-package-agreements", "--accept-source-agreements"],
                     cancellationToken);
                 RefreshPath();
@@ -66,7 +66,7 @@ internal sealed class InstallerService
         if (!await HasSupportedPythonAsync(cancellationToken))
         {
             throw new InvalidOperationException(
-                "CPython 3.13 x64 was installed but cannot yet be found. Sign out of Windows and try again.");
+                "CPython 3.15 x64 was installed but cannot yet be found. Sign out of Windows and try again.");
         }
 
         _log("\r\nPreparing the PicoChess repository...");
@@ -132,9 +132,9 @@ internal sealed class InstallerService
 
     private async Task<bool> HasSupportedPythonAsync(CancellationToken cancellationToken)
     {
-        // Accept the same CPython 3.11-3.13 x64 range as install-picochess-windows.ps1,
-        // so an existing supported Python is reused instead of adding 3.13 beside it.
-        const string probe = "import platform,struct,sys;raise SystemExit(0 if (3,11)<=sys.version_info[:2]<=(3,13) and struct.calcsize('P')==8 and platform.machine()=='AMD64' else 1)";
+        // Accept the same CPython 3.11-3.15 x64 range as install-picochess-windows.ps1,
+        // so an existing supported Python is reused instead of adding 3.15 beside it.
+        const string probe = "import platform,struct,sys;raise SystemExit(0 if (3,11)<=sys.version_info[:2]<=(3,15) and struct.calcsize('P')==8 and platform.machine()=='AMD64' else 1)";
         foreach (var version in SupportedPythonVersions)
         {
             if (await CommandSucceedsAsync("py.exe", [$"-{version}", "-c", probe], cancellationToken))

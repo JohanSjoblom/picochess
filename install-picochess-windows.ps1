@@ -4,7 +4,7 @@ Installs the Windows PicoChess Python environment and portable data resources.
 
 .DESCRIPTION
 The installer can use the checkout containing this script or clone PicoChess
-into a user-selected directory. It creates a Python 3.11-3.13 AMD64 virtual environment,
+into a user-selected directory. It creates a Python 3.11-3.15 AMD64 virtual environment,
 installs requirements.txt, initializes writable runtime files, and optionally
 downloads official Stockfish and Lc0 with PicoChess engine metadata, the
 shared Lc0 weights, books, opening data, and games database data.
@@ -229,7 +229,7 @@ function Get-SupportedPython {
     }
     $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue
     if ($launcher) {
-        foreach ($version in @("3.13", "3.12", "3.11")) {
+        foreach ($version in @("3.15", "3.14", "3.13", "3.12", "3.11")) {
             $candidates += ,@{ File = $launcher.Source; Prefix = @("-$version"); ExistingVenv = $false }
         }
     }
@@ -260,11 +260,11 @@ function Get-SupportedPython {
         }
         if ($exitCode -ne 0 -and $candidate.ExistingVenv) {
             Write-Warning "The existing PicoChess virtual environment could not run its Python interpreter."
-            throw "Rerun this installer with -RecreateVenv after installing CPython 3.11-3.13 x64 (AMD64)."
+            throw "Rerun this installer with -RecreateVenv after installing CPython 3.11-3.15 x64 (AMD64)."
         }
         if ($exitCode -eq 0 -and $result.Count -gt 0) {
             $details = [string]$result[-1]
-            if ($details -match '^3\.(11|12|13)\|64\|AMD64$') {
+            if ($details -match '^3\.(11|12|13|14|15)\|64\|AMD64$') {
                 return @{
                     File = [string]$candidate.File
                     Prefix = @($candidate.Prefix)
@@ -273,7 +273,7 @@ function Get-SupportedPython {
             }
             $detectedPythons += $details
             if ($candidate.ExistingVenv) {
-                Write-Warning "The existing PicoChess virtual environment uses unsupported Python '$details'. PicoChess on Windows requires CPython 3.11-3.13 x64 (AMD64), not ARM64 or 32-bit Python."
+                Write-Warning "The existing PicoChess virtual environment uses unsupported Python '$details'. PicoChess on Windows requires CPython 3.11-3.15 x64 (AMD64), not ARM64 or 32-bit Python."
                 throw "Rerun this installer with -RecreateVenv after installing a supported x64 (AMD64) Python."
             }
         }
@@ -283,7 +283,7 @@ function Get-SupportedPython {
     if ($detectedSummary) {
         Write-Warning "Unsupported Python detected: $detectedSummary. ARM64 and 32-bit Python builds are not supported by the current Windows dependencies."
     }
-    throw "CPython 3.11-3.13 x64 (AMD64) was not found. Install the Windows '64-bit' build from python.org (not the 'ARM64' build), enable the Python launcher or PATH option, and rerun this installer."
+    throw "CPython 3.11-3.15 x64 (AMD64) was not found. Install the Windows '64-bit' build from python.org (not the 'ARM64' build), enable the Python launcher or PATH option, and rerun this installer."
 }
 
 function Ensure-Repository {

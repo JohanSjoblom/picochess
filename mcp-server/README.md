@@ -56,7 +56,7 @@ Run the MCP regression tests from this folder with
 - To play moves through the MCP, `board-type = noeboard` in `picochess.ini`. With an e-board
   connected, moves are made on the board, as with the web client: `make_move` refuses, and the
   other tools work as a remote front end for information and game actions.
-- A 64-bit CPython 3.10 or newer. PicoChess uses 3.13.
+- A 64-bit CPython 3.10 or newer. PicoChess on Windows supports 3.11 through 3.15.
 - Codex, [Claude Code](https://code.claude.com/), or another MCP client that can start a local
   stdio server.
 

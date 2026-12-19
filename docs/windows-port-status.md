@@ -9,15 +9,17 @@ port. It records what is implemented, what has been validated, what is only
 supported by code inspection, and which Linux assumptions remain.
 
 The current target is 64-bit Windows on `AMD64`, using CPython 3.11 through
-3.13, a native Windows UCI engine, and either the web interface or a DGT
-e-Board exposed by Windows as a virtual COM port. CPython 3.13 is the currently
-validated baseline.
+3.15, a native Windows UCI engine, and either the web interface or a DGT
+e-Board exposed by Windows as a virtual COM port. CPython 3.15.3 is the
+currently validated baseline. On 3.14 and later, `pygame-ce` replaces
+`pygame`, which has no 3.14 wheel; only the legacy PGN Replay engine uses it.
+On 3.15 and later, `numpy` 2.5 replaces 2.3, which has no 3.15 wheel.
 
 ## Status Summary
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Python imports and CLI startup | Validated | CPython 3.13.15 x64 |
+| Python imports and CLI startup | Validated | CPython 3.15.3 x64 (also 3.14.11) |
 | PowerShell environment installer | Implemented, validation path tested | Reuses/clones repo, creates `venv`, installs dependencies and portable resources; downloads not exercised locally, no engines or services |
 | Windows control panel | Validated on a target machine | WinForms app in `win\PicoChess.ControlPanel`: start, open browser, stop (Ctrl+C then forced), upgrade; bundled in the installer exe, which creates Start menu/desktop shortcuts; install into an existing checkout, then start, open browser, and stop verified with a native engine; Upgrade and shortcut launches not yet exercised |
 | Windows games helper launcher | Implemented, unvalidated with Scid | Detects a user-installed `tcscid.exe`; failure is isolated to the Games tab |
@@ -38,7 +40,7 @@ validated baseline.
 The Windows work so far used:
 
 - Windows 11 x64 (`platform.machine()` reports `AMD64`)
-- CPython 3.13.15 x64
+- CPython 3.15.3 x64 (earlier work used 3.14.11 and 3.13.15)
 - pip 26.2.1
 - the repository virtual environment at `venv\Scripts\python.exe`
 

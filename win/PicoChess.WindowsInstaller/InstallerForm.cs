@@ -39,7 +39,7 @@ internal sealed class InstallerForm : Form
         };
         var subtitle = new Label
         {
-            Text = "This assistant installs Git and Python 3.13 when needed, clones PicoChess, and prepares its Python environment.",
+            Text = "This assistant installs Git and Python 3.15 when needed, clones PicoChess, and prepares its Python environment.",
             AutoSize = true,
             ForeColor = Color.DimGray,
             MaximumSize = new Size(760, 0),

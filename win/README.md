@@ -3,8 +3,8 @@
 This folder contains an MVP graphical installer built with C# and Windows Forms on .NET 10.
 It performs the following steps:
 
-1. Checks for Git and 64-bit (x64) CPython 3.11-3.13. An existing supported installation is
-   reused; CPython 3.13 is installed only when none is found.
+1. Checks for Git and 64-bit (x64) CPython 3.11-3.15. An existing supported installation is
+   reused; CPython 3.15 is installed only when none is found.
 2. Installs missing prerequisites with Windows Package Manager (`winget`).
 3. Clones `https://github.com/JohanSjoblom/picochess.git`, or reuses an existing checkout.
 4. Runs `install-picochess-windows.ps1` and displays its live output.
@@ -71,8 +71,8 @@ Desktop Runtime on the destination PC.
 
 - `winget` (App Installer) must already be available on the PC to install missing prerequisites.
 - The repository URL is currently fixed to the official PicoChess repository.
-- The installer targets x64 Windows and accepts CPython 3.11-3.13, matching the supported
-  versions in the PowerShell installer. New Python installations use 3.13.
+- The installer targets x64 Windows and accepts CPython 3.11-3.15, matching the supported
+  versions in the PowerShell installer. New Python installations use 3.15.
 - Code signing and an MSI/MSIX packaging layer are not included yet.
 - There is no uninstaller. Remove `%LOCALAPPDATA%\Programs\PicoChess`, the `PicoChess` shortcuts in
   the Start menu and on the desktop, and the PicoChess folder manually.

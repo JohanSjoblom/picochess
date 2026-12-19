@@ -60,10 +60,10 @@ function Test-SupportedPython {
 }
 
 function Get-BasePython {
-    # PicoChess runs on 3.13, so prefer it; the MCP SDK needs 3.10 or newer.
+    # Prefer the versions PicoChess supports, newest first; the MCP SDK needs 3.10 or newer.
     $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue
     if ($launcher) {
-        foreach ($version in @("3.13", "3.12", "3.11", "3.10")) {
+        foreach ($version in @("3.15", "3.14", "3.13", "3.12", "3.11", "3.10")) {
             if (Test-SupportedPython -File $launcher.Source -Prefix @("-$version")) {
                 return @{ File = $launcher.Source; Prefix = @("-$version") }
             }
@@ -73,7 +73,7 @@ function Get-BasePython {
     if ($python -and (Test-SupportedPython -File $python.Source)) {
         return @{ File = $python.Source; Prefix = @() }
     }
-    throw "No 64-bit CPython 3.10 or newer was found. Install CPython 3.13 (the version PicoChess uses) and run this script again."
+    throw "No 64-bit CPython 3.10 or newer was found. Install CPython 3.15 or 3.14 (versions PicoChess supports) and run this script again."
 }
 
 try {

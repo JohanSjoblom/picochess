@@ -64,7 +64,8 @@ Bookworm provides. Use a 64-bit Trixie system for these MAME builds. See the
 for details.
 
 Alternatively, use 64-bit Windows 10/11 (x64/AMD64) or macOS on Apple silicon
-or 64-bit Intel, with native CPython 3.11-3.13. Follow the
+or 64-bit Intel, with native CPython (3.11-3.15 on Windows, 3.11-3.13 on
+macOS). Follow the
 [Windows installation](#windows-installation) or
 [macOS installation](#macos-installation) section below.
 
@@ -295,7 +296,7 @@ To add a custom book, place the `.bin` file in `books/` and add a matching entry
 
 Windows installation
 --------------------
-The experimental native Windows port has a non-administrative PowerShell installer. It creates or reuses a Python 3.11-3.13 x64/AMD64 virtual environment and installs official Stockfish and Lc0 with PicoChess engine metadata and the shared Lc0 weights, books, opening data, and games database data by default. It does not install Windows services:
+The experimental native Windows port has a non-administrative PowerShell installer. It creates or reuses a Python 3.11-3.15 x64/AMD64 virtual environment and installs official Stockfish and Lc0 with PicoChess engine metadata and the shared Lc0 weights, books, opening data, and games database data by default. It does not install Windows services:
 
 ```powershell
 .\install-picochess-windows.ps1

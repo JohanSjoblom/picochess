@@ -1,13 +1,15 @@
 General
 =======
-This folder is for the UCI-Engines. Place the engines in your corresponding plattform folder ("armv6l", armv7l" or "x86_64")
+Place the UCI engine in the [folder for your platform](../add-own-engine.md#where-engines-go).
+Add a section to `engines.ini` in the same folder. Use the executable's file
+name as the section name, including `.exe` on Windows.
 
-The engines must be named after "1char-restname" for example "x-stockfish". The first char decides the order
-shown in the dgt display (the first 8 engines can also be activated with the queen).
+Each entry requires `name` (engine name), `elo` (estimated full-strength rating)
+and three clock display names. Use up to 6 characters for `small` (DGT XL),
+8 for `medium` (DGT3000) and 11 for `large` (DGT Pi).
 
-If you update the engines list, also update the engine catalog file (engines.ini) by hand.
-Each entry has 3 names (small, medium, large) for the three types of clocks (XL, DGT3000, DGTPi), which have different maxlength they can show.
-Please keep in mind the max display width of the three DGT-Clocks XL; 3000; PI (6,8,11 chars).
+See [Adding your own UCI engine](../add-own-engine.md#step-2-add-a-catalog-entry)
+for a complete example.
 
 Personalities / Levels
 ======================

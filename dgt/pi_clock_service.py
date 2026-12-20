@@ -48,7 +48,7 @@ CLOCK_STOPPED = threading.Event()
 SETUP_RETRY = 0.5  # seconds between set-up attempts of a clock that does not answer
 MAX_REQUEST = 1024
 MAX_TEXT = 32  # the clock shows 11 characters; longer text is a caller error
-MAX_CONNECTIONS = 4  # allow the clock driver and shutdown connections
+MAX_CONNECTIONS = 4  # PicoChess shares one connection, with room for reconnects during a stuck call
 
 
 def _byte(value):
@@ -274,18 +274,34 @@ _shared_com = None
 _shared_lock = threading.Lock()
 
 
-def open_dgtpicom(library_path="etc/dgtpicom.so", socket_path=SOCKET_PATH):
-    """Return the process-wide clock access: the clock service when it is installed.
+def _has_clock_rights():
+    """Check whether this process has the rights for direct /dev/mem access."""
+    if getattr(os, "geteuid", lambda: 0)() == 0:
+        return True
+    # A failed clock service install keeps the older Python file capabilities.
+    needed = (1 << 17) | (1 << 1)  # CAP_SYS_RAWIO and CAP_DAC_OVERRIDE
+    try:
+        with open("/proc/self/status", encoding="ascii", errors="replace") as status:
+            for line in status:
+                if line.startswith("CapEff:"):
+                    return int(line.partition(":")[2], 16) & needed == needed
+    except (OSError, ValueError):
+        pass
+    return False
 
-    A non-root Linux process needs the service even if its socket is missing
-    at startup. The client reconnects on subsequent calls. A manual root run
-    without the socket can still load dgtpicom.so directly.
+
+def open_dgtpicom(library_path="etc/dgtpicom.so", socket_path=SOCKET_PATH):
+    """Share one clock transport between the driver and shutdown path.
+
+    Prefer the service when its socket exists. If it is missing, use the
+    library directly only with clock rights. Otherwise retry the socket on
+    subsequent calls.
     """
     global _shared_com
     with _shared_lock:
         if _shared_com is None:
             socket_exists = os.path.exists(socket_path)
-            if socket_exists or getattr(os, "geteuid", lambda: 0)() != 0:
+            if socket_exists or not _has_clock_rights():
                 _shared_com = DgtPiComClient(socket_path)
                 logger.info("DGTPi clock transport: service socket %s", socket_path)
                 if not socket_exists:
@@ -297,7 +313,15 @@ def open_dgtpicom(library_path="etc/dgtpicom.so", socket_path=SOCKET_PATH):
 
 
 class _Handler(socketserver.StreamRequestHandler):
+    timeout = 30  # seconds of inactivity before releasing the connection slot
+
     def handle(self):
+        try:
+            self._serve_requests()
+        except (socket.timeout, BrokenPipeError, ConnectionResetError):
+            return
+
+    def _serve_requests(self):
         while True:
             line = self.rfile.readline(MAX_REQUEST + 1)
             if not line:
@@ -316,10 +340,7 @@ class _Handler(socketserver.StreamRequestHandler):
                 # The driver serializes its calls. Never queue another clock
                 # operation behind a library call that may be stuck.
                 reply = {"res": -1, "error": "clock busy"}
-            try:
-                self.wfile.write(json.dumps(reply).encode() + b"\n")
-            except (BrokenPipeError, ConnectionResetError):
-                return
+            self.wfile.write(json.dumps(reply).encode() + b"\n")
 
 
 # PicoChess imports this module on every platform; Python builds without

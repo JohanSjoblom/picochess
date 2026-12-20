@@ -341,13 +341,6 @@ function dgtBatteryPresentation(rawBattery, connected) {
     };
 }
 
-function updateEboardName(info) {
-    var dgtEl = document.getElementById('picoFooterDgt');
-    if (dgtEl && typeof info.eboard_name === 'string') {
-        dgtEl.textContent = info.eboard_name;
-    }
-}
-
 function updateDgtBatteryStatus() {
     var batteryEl = document.getElementById('picoFooterBattery');
     if (!batteryEl) { return; }
@@ -365,6 +358,13 @@ function updateDgtBatteryStatus() {
     batteryEl.title = presentation.title;
     if (presentation.className) {
         batteryEl.classList.add(presentation.className);
+    }
+}
+
+function updateEboardName(info) {
+    var dgtEl = document.getElementById('picoFooterDgt');
+    if (dgtEl && typeof info.eboard_name === 'string') {
+        dgtEl.textContent = info.eboard_name;
     }
 }
 var webAnalysisStopReasserted = false;
@@ -4254,8 +4254,8 @@ $(function () {
                         // Live update of interaction_mode / play_mode so the
                         // diagram immediately locks/unlocks when mode changes.
                         var _analysisClockModeChanged = updateAnalysisClockSystemInfo(data.msg);
-                        updateEboardName(data.msg);
                         updateDgtBatteryStatus();
+                        updateEboardName(data.msg);
                         updateShowArtworkButton();
                         applyInitialWebExploreBoardPolicy();
                         // Refresh the clock on entry and exit, preserving a finished

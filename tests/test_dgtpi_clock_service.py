@@ -125,7 +125,7 @@ class TestClientAndServer(unittest.TestCase):
         )
 
     def test_two_clients_are_served_at_once(self):
-        # The clock driver and the shutdown path may each hold a connection.
+        # A reconnect can arrive while an earlier connection is still open.
         self.start_server(FakeCom())
         first, second = service.DgtPiComClient(self.path), service.DgtPiComClient(self.path)
         self.addCleanup(first.close_locked)
@@ -182,6 +182,22 @@ class TestClientAndServer(unittest.TestCase):
         self.assertEqual(-1, excess.init())
         self.assertEqual(service.MAX_CONNECTIONS, len(com.calls))
 
+    def test_idle_connection_releases_its_slot(self):
+        with mock.patch.object(service, "MAX_CONNECTIONS", 1):
+            server = self.start_server(FakeCom())
+        idle = service.DgtPiComClient(self.path)
+        self.addCleanup(idle.close_locked)
+        with mock.patch.object(service._Handler, "timeout", 0.1):
+            self.assertEqual(0, idle.init())
+            self.assertEqual(b"", idle.sock.recv(1))
+
+        # The peer sees EOF just before the handler releases the slot.
+        self.assertTrue(server.connection_slots.acquire(timeout=1))
+        server.connection_slots.release()
+        replacement = service.DgtPiComClient(self.path)
+        self.addCleanup(replacement.close_locked)
+        self.assertEqual(0, replacement.configure())
+
     def test_bad_arguments_return_an_error_and_keep_the_connection(self):
         self.start_server(FakeCom())
         client = service.DgtPiComClient(self.path)
@@ -191,7 +207,7 @@ class TestClientAndServer(unittest.TestCase):
 
     def test_without_service_calls_fail_like_a_clock_error(self):
         with mock.patch.object(service, "_shared_com", None):
-            with mock.patch.object(service.os, "geteuid", return_value=1000, create=True):
+            with mock.patch.object(service, "_has_clock_rights", return_value=False):
                 client = service.open_dgtpicom(socket_path=self.path)
         self.addCleanup(client.close_locked)
         self.assertEqual(-1, client.init())
@@ -275,7 +291,7 @@ class TestOpenDgtpicom(unittest.TestCase):
         self.assertIs(com, service.open_dgtpicom())
 
     def test_loads_the_library_directly_without_the_service(self):
-        with mock.patch.object(service.os, "geteuid", return_value=0, create=True):
+        with mock.patch.object(service, "_has_clock_rights", return_value=True):
             with mock.patch.object(service, "DirectDgtPiCom") as direct:
                 with self.assertLogs("dgt.pi_clock_service", "INFO") as logs:
                     com = service.open_dgtpicom("lib.so", socket_path="/nonexistent/picochess-dgtpi.sock")
@@ -283,8 +299,8 @@ class TestOpenDgtpicom(unittest.TestCase):
         self.assertIs(com, direct.return_value)
         self.assertIn("direct library", logs.output[0])
 
-    def test_non_root_uses_service_even_if_socket_is_missing(self):
-        with mock.patch.object(service.os, "geteuid", return_value=1000, create=True):
+    def test_without_clock_rights_uses_service_even_if_socket_is_missing(self):
+        with mock.patch.object(service, "_has_clock_rights", return_value=False):
             with mock.patch.object(service, "DirectDgtPiCom") as direct:
                 with self.assertLogs("dgt.pi_clock_service", "INFO") as logs:
                     com = service.open_dgtpicom(socket_path="/nonexistent/picochess-dgtpi.sock")
@@ -293,6 +309,25 @@ class TestOpenDgtpicom(unittest.TestCase):
         self.assertIn("service socket", logs.output[0])
         self.assertIn("missing", logs.output[1])
         self.assertIs(com, service.open_dgtpicom())
+
+    def test_clock_rights_require_root_or_both_effective_capabilities(self):
+        with mock.patch.object(service.os, "geteuid", return_value=0, create=True):
+            self.assertTrue(service._has_clock_rights())
+
+        with mock.patch.object(service.os, "geteuid", return_value=1000, create=True):
+            for caps, expected in [
+                ("0000000000020002", True),
+                ("0000000000020402", True),  # also CAP_NET_BIND_SERVICE
+                ("0000000000020000", False),
+                ("0000000000000002", False),
+                ("0000000000000000", False),
+                ("invalid", False),
+            ]:
+                status = mock.mock_open(read_data=f"CapPrm:\t0000000000020002\nCapEff:\t{caps}\n")
+                with self.subTest(caps=caps), mock.patch("builtins.open", status):
+                    self.assertEqual(expected, service._has_clock_rights())
+            with mock.patch("builtins.open", side_effect=OSError):
+                self.assertFalse(service._has_clock_rights())
 
 
 class TestServiceStart(unittest.TestCase):

@@ -341,6 +341,13 @@ function dgtBatteryPresentation(rawBattery, connected) {
     };
 }
 
+function updateEboardName(info) {
+    var dgtEl = document.getElementById('picoFooterDgt');
+    if (dgtEl && typeof info.eboard_name === 'string') {
+        dgtEl.textContent = info.eboard_name;
+    }
+}
+
 function updateDgtBatteryStatus() {
     var batteryEl = document.getElementById('picoFooterBattery');
     if (!batteryEl) { return; }
@@ -3774,6 +3781,7 @@ function getAllInfo() {
         // when a physical board is the source of truth for piece positions.
         window._picoSystemInfo = window._picoSystemInfo || {};
         Object.assign(window._picoSystemInfo, data);
+        updateEboardName(data);
         updateShowArtworkButton();
         updateDgtBatteryStatus();
         applyInitialWebExploreBoardPolicy();
@@ -4246,6 +4254,7 @@ $(function () {
                         // Live update of interaction_mode / play_mode so the
                         // diagram immediately locks/unlocks when mode changes.
                         var _analysisClockModeChanged = updateAnalysisClockSystemInfo(data.msg);
+                        updateEboardName(data.msg);
                         updateDgtBatteryStatus();
                         updateShowArtworkButton();
                         applyInitialWebExploreBoardPolicy();

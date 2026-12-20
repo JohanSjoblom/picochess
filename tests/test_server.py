@@ -930,6 +930,7 @@ class TestServerWebDisplayStartup(unittest.IsolatedAsyncioTestCase):
                     }))
 
                 self.assertEqual(board_type != EBoardType.NOEBOARD, client_info["has_board"])
+                self.assertEqual("No e-board" if board_type == EBoardType.NOEBOARD else "DGT", client_info["eboard_name"])
                 self.assertEqual(mode.name.lower(), client_info["interaction_mode"])
                 self.assertEqual(play_mode.name.lower(), client_info["play_mode"])
                 self.assertEqual("Mephisto MM V", client_info["engine_name"])
@@ -975,6 +976,26 @@ class TestServerWebDisplayConsumer(unittest.IsolatedAsyncioTestCase):
 
 
 class TestServerWebDisplayTutorCoach(unittest.IsolatedAsyncioTestCase):
+    async def test_reconnect_receives_active_eboard_name(self):
+        for board_type, label in (
+            (EBoardType.CHESSNUT, "Chessnut"),
+            (EBoardType.NOEBOARD, "No e-board"),
+        ):
+            with self.subTest(board_type=board_type):
+                shared = {}
+                display = WebDisplay(shared, asyncio.get_running_loop())
+                client = TestServerEventHandler.Client(shared)
+                with (
+                    patch("server.ModeInfo.get_eboard_type", return_value=board_type),
+                    patch.object(EventHandler, "clients", set()),
+                    patch("server.client_ips", []),
+                ):
+                    display._create_system_info()
+                    EventHandler.open(client)
+
+                info = next(msg["msg"] for msg in client.messages if msg["event"] == "SystemInfo")
+                self.assertEqual(label, info["eboard_name"])
+
     async def test_system_info_includes_picochess_version(self):
         shared = {}
         display = WebDisplay(shared, asyncio.get_running_loop())

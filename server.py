@@ -936,6 +936,21 @@ def _clock_event(shared: dict, text, running: bool = False, game_result: bool = 
     }
 
 
+def _active_eboard_name() -> str:
+    """Display name of the board interface selected at startup."""
+    labels = {
+        EBoardType.DGT: "DGT",
+        EBoardType.CERTABO: "Certabo",
+        EBoardType.CHESSLINK: "ChessLink",
+        EBoardType.CHESSNUT: "Chessnut",
+        EBoardType.ICHESSONE: "iChessOne",
+        EBoardType.CITRINE: "Novag Citrine",
+        EBoardType.OSA: "Saitek OSA",
+        EBoardType.NOEBOARD: "No e-board",
+    }
+    return labels.get(ModeInfo.get_eboard_type(), "DGT")
+
+
 def _eboard_status_event(shared: dict, eboard: str, msg: str | None = None):
     """Cache the physical-board status so reconnecting clients can recover it."""
     payload = {"event": "Status", "eboard": eboard}
@@ -2626,20 +2641,7 @@ class ChessBoardHandler(ServerRequestHandler):
         theme_setting = self.shared.get("theme", self.theme) if self.shared else self.theme
         theme = await _resolve_web_theme(theme_setting, self.theme, self.theme_resolver)
         theme_menu_setting = theme_setting if theme_setting in ("auto", "dark", "light", "time") else theme
-        from pgn import ModeInfo
-        import dgt.util as _dgt_util
-
-        _eboard_labels = {
-            _dgt_util.EBoard.DGT: "DGT",
-            _dgt_util.EBoard.CERTABO: "Certabo",
-            _dgt_util.EBoard.CHESSLINK: "ChessLink",
-            _dgt_util.EBoard.CHESSNUT: "Chessnut",
-            _dgt_util.EBoard.ICHESSONE: "iChessOne",
-            _dgt_util.EBoard.CITRINE: "Novag Citrine",
-            _dgt_util.EBoard.OSA: "Saitek OSA",
-            _dgt_util.EBoard.NOEBOARD: "No e-board",
-        }
-        eboard_name = _eboard_labels.get(ModeInfo.get_eboard_type(), "DGT")
+        eboard_name = _active_eboard_name()
         variant = self.shared.get("variant", "chess") if self.shared else "chess"
         self.render(
             "web/picoweb/templates/clock.html",
@@ -3505,6 +3507,7 @@ class WebDisplay(DisplayMsg):
         if "system_info" not in self.shared:
             self.shared["system_info"] = {}
         self.shared["system_info"]["version"] = pico_version
+        self.shared["system_info"]["eboard_name"] = _active_eboard_name()
         self.shared["system_info"].setdefault("engine_ready_revision", 0)
         self.shared["system_info"].setdefault("position_checkpoint_available", False)
         self.shared["system_info"].setdefault("position_checkpoint_return_mode", None)

@@ -1,0 +1,1718 @@
+{
+  "summary": {
+    "archives": 158,
+    "archives_with_layout": 155,
+    "layouts": 155,
+    "variants": 155,
+    "shared": 155,
+    "missing": 0,
+    "autozug": 60
+  },
+  "artwork": {
+    "arb.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "arbv2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "atm18mcc.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "avcc.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "avrmax.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "berl16.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "berlinp.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "boris.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "borisa.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "borisdpl.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cc1.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cc10.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cc10a.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cc10c.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cc2150.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "cc2schach.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cc3.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cc7.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cc7a.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "ccdelta1.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "ccmk1.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "ccmk2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "ccmk2a.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "ccmk5.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "ccmk6.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "centurion.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "cexpert.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "cfortea.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "chessac.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "chesstrv.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "chesstrvi.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "chmate.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cmpchess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cmpchess2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "cncchess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "compan.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "compan2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "compan3.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "conquist.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "const.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "cougar.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "cp2000.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "diablo68.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "diamond.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "diamond2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "electrio.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "emerclp.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "enterp.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "excal.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "exechess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "expchess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "feag.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "feagpriv.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "feas.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "feasx.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "fpres.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "ggm.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "gk2000.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "gk2100.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "igor.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "im01.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "im01t.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "im05.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "intchess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "kchal.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "mchess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "mentor16.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "mephisto.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "mephisto1x.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "mephisto2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "mephisto2a.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "mephisto2b.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "mephisto3.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "mephisto3a.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "mephisto3b.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "mephisto3c.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "mephisto3d.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "mephistoa.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "mephistoe2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "mephistoj.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "milano.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "milanoa.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "modena.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "montreux.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "nprimo.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "nsvip.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "nsvipa.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "nsvipb.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "nsvipc.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "nvip.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "obsidian.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "pchess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "pmicrodx.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "premiere.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "prisma.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "prodigy.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "prschess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "risc2500.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "robotadv.zip": [
+      {
+        "layout": "robotadv.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sapphire.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "sapphire2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "savant.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "savant2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "sc2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "sc2a.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "schachak.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "schess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "scorpio68.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sdiamond.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sdtor.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sdtora.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "senterp.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "senterpc.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sexperta.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sexperta1.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sexpertb.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sexpertc.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sexpertc1.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sexpertc2.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sfortea.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sforteb.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sfortec.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sfortec1.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sgalaxy.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sgalaxya.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sgalaxyb.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "simultano.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "simultanoa.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sjunior.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "slc1.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "slegend.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "smchess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "sroyal.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "ssensor4.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "sstar28k.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "ssystem3.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "ssystem4.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "supercon.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "supremo.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "t1850.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "tascr30.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "tascr30g.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "tatrain.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "tchess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "tking.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "tmate.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "triomphe.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "tschess.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "tstar432.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "turbo16k.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "turbos24k.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "vcc.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "vcca.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": true
+      }
+    ],
+    "y416xl.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ],
+    "y532xl.zip": [
+      {
+        "layout": "default.lay",
+        "shared": [
+          "brettfarben",
+          "chess"
+        ],
+        "missing": [],
+        "autozug": false
+      }
+    ]
+  }
+}

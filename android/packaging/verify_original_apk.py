@@ -1,0 +1,84 @@
+"""Reject an incomplete APK, including AGP's silent .gz asset-name rewriting."""
+from io import BytesIO
+from pathlib import Path
+import json
+import hashlib
+import re
+import sys
+import tarfile
+from zipfile import ZipFile
+apk=Path(sys.argv[1])
+with ZipFile(apk) as z:
+    names=set(z.namelist())
+    for name in ("lib/arm64-v8a/libpico_stockfish.so","lib/arm64-v8a/libpico_stockfish_classic.so","lib/arm64-v8a/libpico_scid.so","lib/arm64-v8a/libpython3.11.so",
+                 "assets/chaquopy/app.imy","assets/picochess-core.payload", "assets/stockfish16-classical-source.payload",
+                 "lib/arm64-v8a/libMAME4droid.so","lib/arm64-v8a/libmame4droid-jni.so",
+                 "assets/retro/mame-support.zip","assets/retro/picochessbridge/artwork_board.lua"):
+        if name not in names:raise SystemExit("Fehlt in der APK: "+name)
+    def private_retro_path(name):
+        return bool({"roms", "artwork", "artworks"} & set(name.lower().split("/")))
+    if any(private_retro_path(n) for n in names):
+        raise SystemExit("ROM- oder Artwork-Verzeichnis darf nicht in der APK liegen.")
+    with ZipFile(BytesIO(z.read("assets/retro/mame-support.zip"))) as support:
+        if any(private_retro_path(n) for n in support.namelist()):
+            raise SystemExit("ROMs oder Artworks im eingebetteten MAME-Paket.")
+    with ZipFile(BytesIO(z.read("assets/chaquopy/app.imy"))) as code:
+        for module in ("android_certabo_board", "android_millennium_board", "android_narrator"):
+            if not any(n in code.namelist() for n in (module+".py", module+".pyc")):
+                raise SystemExit("Android-Brettadapter fehlt in der APK: "+module)
+    if z.testzip():raise SystemExit("APK/ZIP CRC stimmt nicht.")
+    with z.open("assets/picochess-core.payload") as f, tarfile.open(fileobj=f,mode="r|gz") as t:
+        wanted={"picochess.py","server.py","web/picoweb/templates/clock.html",
+                "web/picoweb/static/js/app.js","talker/voices/voices.ini",
+                "books/h-varied.bin","obooksrv/opening.data","GAMES-SOURCE.txt",
+                "piconarrator.py","narrator_opening.py","narrator_board_motifs.py",
+                "gamesdb/get_games.tcl","gamesdb/pico_android_games.tcl","gamesdb/tcl8.6/init.tcl",
+                "gamesdb/games.sg4","gamesdb/games.si4","gamesdb/games.sn4"}
+        commit=None
+        book_sizes={}
+        catalog=None
+        source=None
+        narrator_files={}
+        narrator_banks={}
+        for m in t:
+            if m.name.startswith("narrator-assets/"):
+                parts=m.name.split("/")
+                if (len(parts)!=3 or parts[1] not in ("nicole-clips","clips") or
+                    m.name in narrator_files or not m.isfile() or not 1<=m.size<=1_000_000):
+                    raise SystemExit("Ungültiger Narrator-Archiveintrag: "+m.name)
+                body=t.extractfile(m).read()
+                if parts[-1]=="manifest.json":
+                    if parts[1] in narrator_banks:
+                        raise SystemExit("Doppelter Narrator-Index: "+parts[1])
+                    narrator_banks[parts[1]]=json.loads(body)
+                elif parts[-1].endswith(".ogg") and body.startswith(b"OggS"):
+                    narrator_files[m.name]=hashlib.sha256(body).hexdigest()
+                else:
+                    raise SystemExit("Nur fertige OGGs und der Index gehören in den Narrator-Payload.")
+            if private_retro_path(m.name):
+                raise SystemExit("ROM- oder Artwork-Verzeichnis im PicoChess-Kernpaket: "+m.name)
+            wanted.discard(m.name)
+            if m.name=="UPSTREAM-COMMIT.txt":commit=t.extractfile(m).read().decode().strip()
+            if m.name=="BOOKS-SOURCE.txt":source=t.extractfile(m).read().decode().strip()
+            if m.name=="books/books.ini":catalog=t.extractfile(m).read().decode("utf-8-sig")
+            if m.name.startswith("books/") and m.name.endswith(".bin"):
+                name=m.name.removeprefix("books/")
+                if name in book_sizes or not m.isfile():
+                    raise SystemExit("Ungültiger oder doppelter Bucheintrag: "+name)
+                book_sizes[name]=m.size
+        if set(narrator_banks)!={"nicole-clips","clips"}:
+            raise SystemExit("Narrator-Indizes fehlen.")
+        if set(narrator_banks["nicole-clips"])!=set(narrator_banks["clips"]):
+            raise SystemExit("Narrator-Motivlisten stimmen nicht überein.")
+        narrator_expected={f"narrator-assets/{voice}/{row['file']}"
+                           for voice,bank in narrator_banks.items()
+                           for rows in bank.values() for row in rows}
+        if narrator_expected!=narrator_files.keys() or len(narrator_expected)<400:
+            raise SystemExit("Narrator-Clips stimmen nicht mit den Indizes überein.")
+        if wanted or not commit:raise SystemExit("Ungültiges Originalarchiv: "+str(wanted))
+        names=set(re.findall(r"^\[([^\[\]\n]+)\]\s*$", catalog or "", re.M))
+        if (not source or len(book_sizes)<2 or names!=book_sizes.keys()
+                or book_sizes.get("a-nobook.bin")!=0
+                or any(not size or size%16 for name,size in book_sizes.items() if name!="a-nobook.bin")):
+            raise SystemExit("Offizielles Eröffnungsbücher-Paket fehlt oder ist unvollständig.")
+    print("Original-PicoChess",commit,"| ARM64 CPython + Stockfish |",len(book_sizes)-1,"opening books |",apk.name)

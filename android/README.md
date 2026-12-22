@@ -1,0 +1,135 @@
+# PicoChess for Android (experimental port)
+
+Dirk Mollmann's Android developer snapshot, version 0.1.132 (versionCode
+133), imported for development on branch `666-android`. Its pinned PicoChess
+4.4.1 core is commit `22952c90f9c893bbf44c055992be5ee399e2a23b`, which
+was also the branch HEAD at import time.
+
+## Architecture
+
+The Android app embeds CPython 3.11 using Chaquopy. A private Android service
+runs the original PicoChess backend and Tornado server on an authenticated
+loopback connection. A WebView presents the existing PicoChess web client.
+The phone or tablet runs the game and engines itself, including when a
+physical board is connected.
+
+| Directory | Purpose |
+| --- | --- |
+| `app/src/main/java`, `aidl` and `res` | Android app, services, WebView, board transports, native engines and artwork |
+| `app/src/main/python` | Adapters for the PicoChess runtime, engine transport, board events, clock, audio, games and app lifecycle |
+| `backend/` | Stage a pinned upstream Git commit and official resources, plus native engine preparation |
+| `packaging/`, `advanced-profiles/` | Android-specific patches, engine options, Narrator and APK verification |
+| `retro-bridge/` | MAME profile catalog and Lua bridge staging |
+| `Tests/` | Python fixtures, Java probes, browser and device tests |
+| `handoff/` | Original developer guide, upstream diff, source references and optional OEX experiments |
+
+The packaged core was checked against the pinned Git commit. Of the 694
+packaged files tracked in PicoChess, 686 are byte-identical and eight have
+Android adaptations. The eight are `dgt/display.py`, `mainloop.py`,
+`picotalker.py`, `picotutor.py`, `server.py`, `web/picoweb/static/js/app.js`,
+`web/picoweb/templates/clock.html` and `web/picoweb/templates/settings.html`.
+The payload also includes resources and three new Narrator modules.
+See [Dirk's upstream diff](handoff/UPSTREAM-CHANGES.diff) for the actual
+changes. `backend/stage_core.py` is the canonical way to generate the
+Android runtime from the shared repository.
+
+## Supported scope of the snapshot
+
+- ARM64 Android, minimum API 24, target API 35.
+- Stockfish 18 and Stockfish 16 Classical, with Android OEX engine discovery.
+- Embedded MAME4droid Current 1.41.2 and the PicoChess Lua/UCI bridge.
+- Chessnut Go BLE, native Chessnut Evo AIDL, DGT Bluetooth Classic,
+  Millennium ChessLink BLE, Certabo USB and software board mode.
+- Local PGN, opening books, Games/Scid, Tutor and WebAudio.
+- App background/foreground handling, including pausing clocks and searches.
+
+These are implemented paths in the source. Dirk reports device testing on
+Chessnut Evo and BOOX tablets, as detailed in his
+[technical notes](Android%20%E2%80%93%20%C3%84nderungen%20und%20Wartung.md).
+Millennium and Certabo have protocol tests and still require physical-board
+validation. SSH engines, desktop system integration and external browser
+access are outside this early Android profile.
+
+## Build the imported snapshot
+
+The developer ZIP supplies the prepared ARM64 libraries, the staged core and
+MAME support, local Python wheels and private Narrator voice clips. These are
+available locally in the imported directory. Large build inputs and private
+media are excluded by `android/.gitignore`; a new checkout needs the
+matching prepared inputs or a separately reproduced build. The optional OEX
+experiments are independent packages kept locally under `handoff/`.
+
+Install JDK 17 or newer, Android SDK platform 35 and build-tools 35.0.0,
+Gradle 8.13, and Python 3.11. Configure `ANDROID_HOME` and `JAVA_HOME`, and
+make `python3.11` available on PATH.
+
+From the repository root:
+
+```sh
+cd android
+gradle --no-daemon :app:assembleDebug --console=plain
+python3.11 packaging/verify_original_apk.py app/build/outputs/apk/debug/app-debug.apk
+```
+
+The debug APK is written to `app/build/outputs/apk/debug/`. Use a separate
+signing key for independent testing. The original Mac `.command` scripts
+contain Dirk's machine-specific paths. See the [developer handoff](handoff/START%20HERE%20-%20AI%20developer%20guide.md)
+for resource preparation, signing and the candidate update process.
+
+The host regression suite can be run with the Python test dependencies and
+Java installed:
+
+```sh
+python3.11 Tests/android_regression.py --host
+```
+
+Use `--apk` with a built APK to include the APK verification. Physical board,
+clock, MAME and lifecycle checks are described in the
+[test suite guide](Tests/Android-Pr%C3%BCfsuite.md).
+
+## Initial integration review
+
+This is a strong candidate for the initial native Android platform port.
+The architecture shares the same Python backend and browser client as Linux,
+Windows and macOS. The Android layer is already substantial, including
+native hardware and engine support, and has an explicit upstream update
+process. The initial import preserves the upstream application files and
+Dirk's implementation in this platform directory.
+
+Before an official Android release:
+
+1. Reproduce the baseline APK with a documented, portable toolchain and
+   reproducible instructions for all native build inputs. The developer ZIP
+   currently provides several prebuilt third-party binaries.
+2. Review and gradually replace fragile runtime monkey-patching and textual
+   staging patches with stable shared interfaces where appropriate. Preserve
+   the common asyncio loop, engine search ownership, board event timing and
+   Tutor/analysis policy. Candidate updates currently validate text anchors,
+   which is a reasonable starting approach but requires maintenance as the
+   shared core evolves.
+3. Run the existing Android fixtures, the upstream unit suite, APK checks and
+   device tests, especially board reconnection, real clock/search pause and
+   resume, MAME lifecycle, audio ordering and stale search results.
+4. Review the licensing and corresponding-source availability for the
+   bundled native libraries, Lua bridge, third-party resources and optional
+   Narrator assets with Dirk. The supplied package is a private developer
+   handoff. Preserve attribution and agree on publication before distribution.
+
+### Local verification on the branch
+
+- All 1,052 archive entries were extracted with their paths checked and
+  verified by ZIP CRC during reading. The prepared runtime was independently
+  compared against the exact upstream Git snapshot.
+- The 48 supplied Python fixtures were exercised against the staged Python
+  core. Running modules individually, 46 passed, one native Stockfish
+  fixture was skipped because its Mac-specific executable was absent, and
+  the startup audio assertion passed but Python hung in asyncio runner
+  teardown. The combined regression invocation timed out after 75 seconds.
+  A standalone `asyncio.run(asyncio.to_thread(...))` also timed out in this
+  host test environment, without importing PicoChess or the Android code.
+- Java probes and an APK build require the Android SDK, Gradle and a JDK, which
+  are absent on this Raspberry Pi. No Android device was used for this review.
+
+The source was imported from `PicoChess Android - Randy Developer Package.zip`
+(SHA-256 `7a76ac531cd937541479064f6a10ec9ed5f5baffca2a915fbc82a3dc5b526ff6`).
+The complete original ZIP remains the baseline for reproducing the import.

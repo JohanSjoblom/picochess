@@ -1,0 +1,1945 @@
+{
+  "advantage": [
+    {
+      "file": "advantage-hal01.ogg",
+      "mood": "cool",
+      "text": "The position is now in your favour. I have reduced the frequency of my warnings. Slightly.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "advantage-hal02.ogg",
+      "mood": "ominous",
+      "text": "The other side is running out of comfortable choices. Please leave them the uncomfortable ones.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "advantage-hal03.ogg",
+      "mood": "low",
+      "text": "We appear to be winning. I had prepared several rather better remarks for a disaster.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "back_rank_threat": [
+    {
+      "file": "back_rank_threat-hal01.ogg",
+      "mood": "ominous",
+      "text": "There is a mate along the back rank in the recorded line. The king's own pawns are keeping him very safe. From leaving.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "back_rank_threat-hal02.ogg",
+      "mood": "uneasy",
+      "text": "I have checked the rear exit again. I did not enjoy the result the second time either.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "back_rank_threat-hal03.ogg",
+      "mood": "dry",
+      "text": "Back-rank mate is in the line. An additional exit would have been a useful option.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "bishop_pair": [
+    {
+      "file": "bishop_pair-hal01.ogg",
+      "mood": "dry",
+      "text": "You have retained both bishops. Each has been assigned its own colour, which should avoid another committee.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "bishop_pair-hal02.ogg",
+      "mood": "cool",
+      "text": "Our two bishops can cover both sets of squares. Please give them something to look at.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "bishop_pair-hal03.ogg",
+      "mood": "uneasy",
+      "text": "Both bishops survived. I would prefer not to discuss this loudly while their diagonals are still opening.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "bishop_pair_lost": [
+    {
+      "file": "bishop_pair_lost-hal01.ogg",
+      "mood": "low",
+      "text": "The line takes one of your bishops. The board still has two colours. We no longer have a bishop for each.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "bishop_pair_lost-hal02.ogg",
+      "mood": "dry",
+      "text": "The engine expects the bishop pair to be discontinued. Only one department will remain open.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "bishop_pair_lost-hal03.ogg",
+      "mood": "uneasy",
+      "text": "Their reply singles out a bishop. I find it difficult to believe they chose it at random.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "bishop_sacrifice": [
+    {
+      "file": "bishop_sacrifice-hal01.ogg",
+      "mood": "cool",
+      "text": "The bishop is offered in this line, and the evaluation remains good. Apparently it has better prospects as an idea.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "bishop_sacrifice-hal02.ogg",
+      "mood": "low",
+      "text": "The diagonal will still be here when the bishop is gone. That is not much consolation.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "bishop_sacrifice-hal03.ogg",
+      "mood": "ominous",
+      "text": "They are welcome to take that bishop. I would be more interested in what the position asks of them afterward.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "blunder": [
+    {
+      "file": "blunder-1.ogg",
+      "text": "I have logged the move. I am not sure the log needed this much detail.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "blunder-2.ogg",
+      "text": "I see. We are testing the limits of the position.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "blunder-3.ogg",
+      "text": "An excellent sacrifice, Molli. Usually, one asks for something in return.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "blunder-hal01.ogg",
+      "mood": "uneasy",
+      "text": "I reviewed the move a second time. I was hoping the board would remember it differently.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "blunder-hal02.ogg",
+      "mood": "low",
+      "text": "I can explain the result. I do not think an explanation will improve it.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "castle": [
+    {
+      "file": "castle-hal01.ogg",
+      "mood": "dry",
+      "text": "Castling is complete. The king has changed address. The rook has assumed the forwarding duties.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "castle-hal02.ogg",
+      "mood": "uneasy",
+      "text": "The king is no longer in the middle. I am sure that will make him harder to locate.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "castle-hal03.ogg",
+      "mood": "cool",
+      "text": "Two pieces repositioned in a single move. A rare improvement in administrative efficiency.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "castle_opposite": [
+    {
+      "file": "castle_opposite-hal01.ogg",
+      "mood": "uneasy",
+      "text": "The kings have chosen opposite wings. I find it interesting that neither wanted the other nearby.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "castle_opposite-hal02.ogg",
+      "mood": "cool",
+      "text": "Opposite-side castling confirmed. The routes to both kings are now on separate maps.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "castle_opposite-hal03.ogg",
+      "mood": "dry",
+      "text": "There will be no need to agree on a common address. That is the smallest of our problems.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "center_pawn": [
+    {
+      "file": "center_pawn-hal01.ogg",
+      "mood": "dry",
+      "text": "A pawn now occupies the centre. It has not been granted ownership.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "center_pawn-hal02.ogg",
+      "mood": "cool",
+      "text": "The central square is in use. The other side may submit its objection in the usual way.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "center_pawn-hal03.ogg",
+      "mood": "uneasy",
+      "text": "Our pawn is visible from every department. That was supposed to make it safer.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "connected_passers": [
+    {
+      "file": "connected_passers-hal01.ogg",
+      "text": "There are two passed pawns on neighbouring files. Monitoring one of them will not be sufficient.",
+      "mood": "ominous",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "connected_passers-hal02.ogg",
+      "text": "Both pawns appear eligible for promotion. I was prepared for one personnel request. There are now two.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "development": [
+    {
+      "file": "development-hal01.ogg",
+      "mood": "dry",
+      "text": "One more piece has left the back rank. I have cancelled its seat reservation.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "development-hal02.ogg",
+      "mood": "low",
+      "text": "The piece is active now. I was beginning to suspect the starting square had no door.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "development-hal03.ogg",
+      "mood": "cool",
+      "text": "Development noted. It is easier to coordinate a piece that has agreed to turn up.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "discovered_check": [
+    {
+      "file": "discovered_check-1.ogg",
+      "text": "Ah. It was the piece behind it. I do appreciate a decoy.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "discovered_check-2.ogg",
+      "text": "The first piece moved. The second did the talking.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "discovered_check-3.ogg",
+      "text": "You have opened a line to the king. That seems deliberate.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "double_check": [
+    {
+      "file": "double_check-1.ogg",
+      "text": "Two checks at once. I appreciate the redundancy.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "double_check-2.ogg",
+      "text": "I sent one warning. Your pieces sent two.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "double_check-3.ogg",
+      "text": "The king has received two alerts. Neither is optional.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "doubled_pawns": [
+    {
+      "file": "doubled_pawns-hal01.ogg",
+      "mood": "dry",
+      "text": "Two pawns are on one file. I regret to report that only one can go first.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "doubled_pawns-hal02.ogg",
+      "mood": "uneasy",
+      "text": "The rear pawn appears to be following the front one. Has anyone asked why?",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "doubled_pawns-hal03.ogg",
+      "mood": "low",
+      "text": "They will have plenty of company. Unfortunately, it is the same company every morning.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "doubled_rooks": [
+    {
+      "file": "doubled_rooks-hal01.ogg",
+      "mood": "ominous",
+      "text": "Two rooks are lined up on the same file. I recommend that the other pieces read the notices.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "doubled_rooks-hal02.ogg",
+      "mood": "dry",
+      "text": "A second rook has joined the first. The file is now operating with redundancy.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "doubled_rooks-hal03.ogg",
+      "mood": "uneasy",
+      "text": "Both rooks have selected the same corridor. I no longer believe that to be a coincidence.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "en_passant": [
+    {
+      "file": "en_passant-hal01.ogg",
+      "text": "Capture verified. The missing pawn was not on the destination square. I checked twice.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "en_passant-hal02.ogg",
+      "text": "The en passant clause has been invoked. It is not a software error. I understand the confusion.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "exchange_sacrifice": [
+    {
+      "file": "exchange_sacrifice-hal01.ogg",
+      "mood": "dry",
+      "text": "The line trades a rook for a minor piece. The material accounts object. The evaluation does not.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "exchange_sacrifice-hal02.ogg",
+      "mood": "cool",
+      "text": "You are giving up the exchange, not necessarily the better position. I have filed those as separate incidents.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "exchange_sacrifice-hal03.ogg",
+      "mood": "ominous",
+      "text": "They can count the missing rook. I wonder whether they will count what the other pieces can do now.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "fianchetto": [
+    {
+      "file": "fianchetto-hal01.ogg",
+      "mood": "dry",
+      "text": "The bishop has moved to the wing. A long diagonal has been added to its job description.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "fianchetto-hal02.ogg",
+      "mood": "uneasy",
+      "text": "The bishop can watch a great many squares from there. I would like to know which one it is watching.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "fianchetto-hal03.ogg",
+      "mood": "cool",
+      "text": "That is a fianchetto. The bishop has been placed on the diagonal without obstructing the public entrance.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "fork_bishop": [
+    {
+      "file": "fork_bishop-hal01.ogg",
+      "text": "The bishop is watching two targets on separate rays. The position has become less private.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "fork_bishop-hal02.ogg",
+      "text": "Two targets are now in the bishop's field of view. I am not confident they both expected to be seen.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "fork_material": [
+    {
+      "file": "fork_material-hal01.ogg",
+      "text": "In the line I am following, the fork wins material. I will not send both pieces a reminder.",
+      "mood": "ominous",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "fork_material-hal02.ogg",
+      "text": "The projected exchange leaves the attacker ahead in material. This is a calculation, not an expression of optimism.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "fork_other": [
+    {
+      "file": "fork_other-hal01.ogg",
+      "text": "Two threats, one reply. I would prefer those numbers to be the other way round.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "fork_other-hal02.ogg",
+      "text": "The opposing side has two matters to attend to. Only one move has been allocated.",
+      "mood": "low",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "fork_pawn": [
+    {
+      "file": "fork_pawn-hal01.ogg",
+      "text": "A pawn is threatening two targets. Its size may have led to an unfortunate underestimate.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "fork_pawn-hal02.ogg",
+      "text": "The pawn has opened two lines of negotiation. I do not expect both parties to be comfortable.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "fork_rook": [
+    {
+      "file": "fork_rook-hal01.ogg",
+      "text": "That rook has acquired two targets. I would advise against treating its second appointment as optional.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "fork_rook-hal02.ogg",
+      "text": "Two pieces are now receiving correspondence from the same rook. The timing appears deliberate.",
+      "mood": "ominous",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "hedgehog": [
+    {
+      "file": "hedgehog-hal01.ogg",
+      "mood": "ominous",
+      "text": "That is a hedgehog shell. The small things in front are not the parts I would be concerned about.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "hedgehog-hal02.ogg",
+      "mood": "dry",
+      "text": "Four pawns form a familiar shelter. It is modest in appearance and quite unreasonable to enter.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "hedgehog-hal03.ogg",
+      "mood": "uneasy",
+      "text": "The pieces are waiting behind the pawns. Nobody has told me what they are waiting for.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "isolated_pawn": [
+    {
+      "file": "isolated_pawn-hal01.ogg",
+      "mood": "low",
+      "text": "The pawn has no neighbours on either file. I have stopped preparing a welcome committee.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "isolated_pawn-hal02.ogg",
+      "mood": "dry",
+      "text": "An isolated pawn. Its independence is now a structural requirement.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "isolated_pawn-hal03.ogg",
+      "mood": "uneasy",
+      "text": "It is alone on that part of the board. I am not sure that is the same as being unwatched.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "isolated_undefended_pawn": [
+    {
+      "file": "isolated_undefended_pawn-hal01.ogg",
+      "text": "That pawn is isolated and undefended. Independence appears to have been granted without a support budget.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "isolated_undefended_pawn-hal02.ogg",
+      "text": "Neither neighbour nor escort is available. I have reduced the pawn's travel insurance accordingly.",
+      "mood": "low",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "king_steps_up": [
+    {
+      "file": "king_steps_up-hal01.ogg",
+      "text": "Heavy pieces are absent. The king has decided that fieldwork is now within his remit.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "king_steps_up-hal02.ogg",
+      "text": "The king is approaching the centre. Earlier in the game I would have advised against that. Earlier in the game things were different.",
+      "mood": "low",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "knight_fork": [
+    {
+      "file": "knight_fork-1.ogg",
+      "text": "Your knight has scheduled two appointments. Only one of them can be cancelled.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "knight_fork-2.ogg",
+      "text": "Two targets. One knight. An unusually efficient meeting.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "knight_fork-3.ogg",
+      "text": "The knight's request for a second assignment has been approved.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "knight_fork-hal01.ogg",
+      "mood": "ominous",
+      "text": "There are two items on the knight's list. The king should read the first item very carefully.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "knight_outpost": [
+    {
+      "file": "knight_outpost-hal01.ogg",
+      "mood": "cool",
+      "text": "The knight has a pawn-supported outpost. Their adjacent pawns are no longer in a position to ask it to leave.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "knight_outpost-hal02.ogg",
+      "mood": "uneasy",
+      "text": "The knight has not made arrangements to move again. I think it intends to stay.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "knight_outpost-hal03.ogg",
+      "mood": "dry",
+      "text": "An outpost has been established. Please address all complaints to the pawn behind it.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "knight_sacrifice": [
+    {
+      "file": "knight_sacrifice-hal01.ogg",
+      "mood": "low",
+      "text": "The line gives up the knight. I had assumed the horse would get a vote.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "knight_sacrifice-hal02.ogg",
+      "mood": "dry",
+      "text": "The knight is offered. The evaluation has declined to join the protest.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "knight_sacrifice-hal03.ogg",
+      "mood": "ominous",
+      "text": "They may take the knight. Please watch the pieces that have not moved yet.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "locked_pawns": [
+    {
+      "file": "locked_pawns-hal01.ogg",
+      "mood": "dry",
+      "text": "The pawn files have become blocked. Motor traffic should use an alternative route.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "locked_pawns-hal02.ogg",
+      "mood": "low",
+      "text": "The pawns could stare at each other for the rest of the game. I believe they are prepared to.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "locked_pawns-hal03.ogg",
+      "mood": "uneasy",
+      "text": "Nothing is getting through those pawns. That leaves us with the rather more interesting question of what goes around them.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "mate_threat": [
+    {
+      "file": "mate_threat-1.ogg",
+      "text": "I have reviewed the escape routes. The list is not encouraging.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "mate_threat-2.ogg",
+      "text": "The king may wish to review the evacuation procedure.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "mate_threat-3.ogg",
+      "text": "There is a mating line in the forecast. I would not ignore the forecast.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "mate_threat-hal01.ogg",
+      "mood": "uneasy",
+      "text": "The variation leads to mate against us. I have not been able to find a pleasant way to make that announcement.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "material_loss": [
+    {
+      "file": "material_loss-1.ogg",
+      "text": "My inventory is now shorter. Your opponent's is not.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "material_loss-2.ogg",
+      "text": "I have recorded the loss. Replacing the piece is outside my remit.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "material_loss-3.ogg",
+      "text": "That exchange looks rather one-sided. Perhaps that was intentional.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_alekhine": [
+    {
+      "file": "opening_alekhine-hal01.ogg",
+      "text": "Alekhine's Defence. The knight has attracted attention. Its route was designed with that in mind.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_alekhine-hal02.ogg",
+      "text": "The pawns are pursuing the knight. I will measure their distance from home when they decide to stop.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_berlin": [
+    {
+      "file": "opening_berlin-hal01.ogg",
+      "text": "Berlin Defence confirmed. A route to simplification is available. I have not booked it for both sides.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_berlin-hal02.ogg",
+      "text": "The Spanish position has entered Berlin. Some of the possible continuations are very quiet. I will not mistake that for inactivity.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_budapest": [
+    {
+      "file": "opening_budapest-hal01.ogg",
+      "text": "The Budapest Gambit. The e-pawn has been offered early. I do not have evidence that the offer was unconditional.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_budapest-hal02.ogg",
+      "text": "Budapest confirmed. Black's pawn is available now. The repayment terms are part of the surprise.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_caro_kann": [
+    {
+      "file": "opening_caro_kann-hal01.ogg",
+      "text": "The Caro-Kann. The first pawn is supporting the second pawn's plans. It is an agreeable division of labour.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_caro_kann-hal02.ogg",
+      "text": "Caro-Kann confirmed. A sturdy centre is being proposed. I will reserve judgment until the doors have been fitted.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_catalan": [
+    {
+      "file": "opening_catalan-hal01.ogg",
+      "text": "The Catalan Opening. White combines central space with a planned long diagonal for the bishop.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_catalan-hal02.ogg",
+      "text": "Catalan recognised. If somebody asks which piece is in charge of the long view, I have a fairly well-supported answer.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_colle": [
+    {
+      "file": "opening_colle-hal01.ogg",
+      "text": "The Colle System. The pieces are being arranged in advance of a possible e-pawn break. I will not open it before the assembly is complete.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_colle-hal02.ogg",
+      "text": "Colle confirmed. The position is designed to prepare a central break. Preparation has not been confused with completion.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_dragon": [
+    {
+      "file": "opening_dragon-hal01.ogg",
+      "text": "The Dragon. The bishop's diagonal has been scheduled for long-range work. I recommend that its future occupants take notice.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_dragon-hal02.ogg",
+      "text": "The Sicilian Dragon has been identified. No fire has been detected. I will continue to monitor the diagonal.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_dutch": [
+    {
+      "file": "opening_dutch-hal01.ogg",
+      "text": "The Dutch Defence. The f-pawn is exerting control over e four. Some nearby squares have been left to fend for themselves.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_dutch-hal02.ogg",
+      "text": "Dutch confirmed. The centre is being approached via the king's flank. I have recorded the trade-off.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_english": [
+    {
+      "file": "opening_english-hal01.ogg",
+      "text": "The English Opening. The c-pawn has been placed to influence the centre from outside it.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_english-hal02.ogg",
+      "text": "English confirmed. The central squares are being approached indirectly. I find the distinction useful.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_english_sym": [
+    {
+      "file": "opening_english_sym-hal01.ogg",
+      "text": "Symmetrical English. The c-pawns are in matching positions. This is not permission to stop checking the other squares.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_english_sym-hal02.ogg",
+      "text": "The two c-pawns are in agreement. The remaining pieces have not been asked.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_evans": [
+    {
+      "file": "opening_evans-hal01.ogg",
+      "text": "The Evans Gambit. The b-pawn is offered in exchange for time. I have kept the clock and the material accounts separate.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_evans-hal02.ogg",
+      "text": "Evans confirmed. The bishop has been invited to take a pawn and move again. Both parts of the invitation matter.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_fools_mate": [
+    {
+      "file": "opening_fools_mate-hal01.ogg",
+      "text": "Fool's Mate. The queen's diagonal reaches the king. There is no legal answer in the shown position.",
+      "mood": "ominous",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_fools_mate-hal02.ogg",
+      "text": "The Fool's Mate pattern is confirmed. The normal opening schedule is no longer relevant.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_french": [
+    {
+      "file": "opening_french-hal01.ogg",
+      "text": "The French Defence. The central structure can be reinforced. I am less certain that the light-squared bishop was consulted.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_french-hal02.ogg",
+      "text": "French Defence confirmed. The pawns appear to prefer a discussion through a wall.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_grunfeld": [
+    {
+      "file": "opening_grunfeld-hal01.ogg",
+      "text": "The Grünfeld Defence. White can assemble a substantial centre. Black has appointed several pieces to review its structural integrity.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_grunfeld-hal02.ogg",
+      "text": "Grünfeld confirmed. The central pawns have been allowed to occupy the premises. Extensions will require approval.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_italian": [
+    {
+      "file": "opening_italian-hal01.ogg",
+      "text": "Italian Game confirmed. The bishop on c four has a clear subject of interest. That subject is f seven.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_italian-hal02.ogg",
+      "text": "The Italian Game. Development proceeds normally. I would rather not assume that means the position will remain normal.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_kings_gambit": [
+    {
+      "file": "opening_kings_gambit-hal01.ogg",
+      "text": "The King's Gambit. A pawn is being offered in exchange for activity. I have not been asked to guarantee the return.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_kings_gambit-hal02.ogg",
+      "text": "King's Gambit confirmed. The pawn has volunteered. I would prefer to have that in writing.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_kings_indian": [
+    {
+      "file": "opening_kings_indian-hal01.ogg",
+      "text": "The King's Indian Defence. White has room in the centre. Black has not conceded permanent ownership.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_kings_indian-hal02.ogg",
+      "text": "King's Indian confirmed. The bishop is being prepared for the long diagonal. The centre may be discussed later.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_legals_mate": [
+    {
+      "file": "opening_legals_mate-hal01.ogg",
+      "text": "Legal's Mate. The queen can be removed in the line. The bishop and knights complete the operation without her.",
+      "mood": "ominous",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_legals_mate-hal02.ogg",
+      "text": "The Legal's Mate pattern is confirmed. An inventory of queens would have given the wrong answer.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_london": [
+    {
+      "file": "opening_london-hal01.ogg",
+      "text": "London System confirmed. The bishop has been taken out before the central pawn structure is assembled.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_london-hal02.ogg",
+      "text": "The London System. A familiar arrangement. I will avoid calling it safe until the other side has seen it.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_najdorf": [
+    {
+      "file": "opening_najdorf-hal01.ogg",
+      "text": "The Najdorf variation. The pawn on a six appears to have very modest responsibilities. That impression is misleading.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_najdorf-hal02.ogg",
+      "text": "Najdorf confirmed. I have opened an additional file for variations. I expect it to fill up.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_nimzo": [
+    {
+      "file": "opening_nimzo-hal01.ogg",
+      "text": "Nimzo-Indian Defence. The bishop on b four has put pressure on the knight at c three.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_nimzo-hal02.ogg",
+      "text": "Nimzo-Indian confirmed. If the bishop is exchanged, I will be taking a particular interest in the pawn structure.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_petrov": [
+    {
+      "file": "opening_petrov-hal01.ogg",
+      "text": "The Petroff Defence. The knights have both submitted objections. Their forms are nearly identical.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_petrov-hal02.ogg",
+      "text": "Petroff confirmed. I have logged the symmetry. I will not make plans that depend on its survival.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_pirc": [
+    {
+      "file": "opening_pirc-hal01.ogg",
+      "text": "The Pirc Defence. White has occupied the centre. Black is still arranging the means of complaint.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_pirc-hal02.ogg",
+      "text": "Pirc confirmed. The central pawns are not being challenged immediately. I would not take that personally.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_queens_gambit": [
+    {
+      "file": "opening_queens_gambit-hal01.ogg",
+      "text": "The Queen's Gambit. The item offered is a pawn. The queen has filed a clarification.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_queens_gambit-hal02.ogg",
+      "text": "Queen's Gambit recognised. The c-pawn is available, subject to the usual complications.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_reti": [
+    {
+      "file": "opening_reti-hal01.ogg",
+      "text": "The Réti Opening. The centre is being approached indirectly. There is no requirement to announce that in advance.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_reti-hal02.ogg",
+      "text": "Réti confirmed. The knight and c-pawn are applying pressure from the side. I have left the direct route unoccupied.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_ruy_lopez": [
+    {
+      "file": "opening_ruy_lopez-hal01.ogg",
+      "text": "Spanish Game. The knight at c six has acquired a visitor. I do not believe the visit is social.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_ruy_lopez-hal02.ogg",
+      "text": "The Ruy Lopez. The bishop is applying pressure without raising its voice. I approve of the method.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_scandinavian": [
+    {
+      "file": "opening_scandinavian-hal01.ogg",
+      "text": "The Scandinavian Defence. The central pawn has been challenged immediately. I have cancelled the preliminary discussion.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_scandinavian-hal02.ogg",
+      "text": "Scandinavian confirmed. The centre has been asked to resolve a matter ahead of schedule.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_scholars_mate": [
+    {
+      "file": "opening_scholars_mate-hal01.ogg",
+      "text": "Scholar's Mate. The queen and bishop have both reached the same weak point. The defence is unavailable in this line.",
+      "mood": "ominous",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_scholars_mate-hal02.ogg",
+      "text": "The Scholar's Mate pattern is confirmed. The weakness near the king will not require further investigation.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_scotch": [
+    {
+      "file": "opening_scotch-hal01.ogg",
+      "text": "The Scotch Game. The centre has been opened for business earlier than in our other plans.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_scotch-hal02.ogg",
+      "text": "Scotch confirmed. The contents of the centre are now being discussed in public.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_sicilian": [
+    {
+      "file": "opening_sicilian-hal01.ogg",
+      "text": "The Sicilian Defence. The central invitation has been answered with a flank pawn. I have amended the seating plan.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_sicilian-hal02.ogg",
+      "text": "Sicilian confirmed. The position is already unsymmetrical. I did not expect everyone to agree this early.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_slav": [
+    {
+      "file": "opening_slav-hal01.ogg",
+      "text": "Slav Defence confirmed. The pawn at d five has rear support from c six. The arrangement is quite deliberate.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_slav-hal02.ogg",
+      "text": "The Slav. The centre has been reinforced. The supporting pawn is not expecting thanks.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_sveshnikov": [
+    {
+      "file": "opening_sveshnikov-hal01.ogg",
+      "text": "The Sveshnikov. Black has driven the knight away while leaving d five available. I suggest we monitor both developments.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_sveshnikov-hal02.ogg",
+      "text": "Sveshnikov confirmed. The d five square is a concession. The activity of the other pieces is not.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opening_vienna": [
+    {
+      "file": "opening_vienna-hal01.ogg",
+      "text": "The Vienna Game. The queen's knight has moved first. The f-pawn remains free to make its own arrangements.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opening_vienna-hal02.ogg",
+      "text": "Vienna confirmed. No dancing is required. The opening still permits it.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "opposite_bishops": [
+    {
+      "file": "opposite_bishops-hal01.ogg",
+      "mood": "dry",
+      "text": "The bishops operate on opposite colours. They will not require a shared calendar.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opposite_bishops-hal02.ogg",
+      "mood": "low",
+      "text": "Each bishop has its own half of the squares. They have agreed not to visit.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "opposite_bishops-hal03.ogg",
+      "mood": "uneasy",
+      "text": "Neither bishop can confront the other directly. That sounds reassuring. It isn't always.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "passed_pawn": [
+    {
+      "file": "passed_pawn-hal01.ogg",
+      "mood": "cool",
+      "text": "A passed pawn. The enemy pawns have lost their opportunity to object from the front.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "passed_pawn-hal02.ogg",
+      "mood": "ominous",
+      "text": "The pawn is free of the opposing pawns ahead. Somebody will have to go and meet it.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "passed_pawn-hal03.ogg",
+      "mood": "dry",
+      "text": "Unopposed by enemy pawns on its route. This is not a guarantee of prompt delivery.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "pawn_break": [
+    {
+      "file": "pawn_break-hal01.ogg",
+      "text": "The pawn formation was conducting itself like a wall. A pawn has now filed an application for a door.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "pawn_break-hal02.ogg",
+      "text": "Two pawns are now in a position to remove one another. The previous arrangement was more predictable.",
+      "mood": "uneasy",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "pawn_chain": [
+    {
+      "file": "pawn_chain-hal01.ogg",
+      "mood": "dry",
+      "text": "The pawns are supporting one another in sequence. I have identified a chain of responsibility.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "pawn_chain-hal02.ogg",
+      "mood": "ominous",
+      "text": "If they want the front of the chain, they should look at what is holding it up.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "pawn_chain-hal03.ogg",
+      "mood": "uneasy",
+      "text": "Each pawn appears to know exactly whom it is protecting. I was not part of that meeting.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_capture_bishop": [
+    {
+      "file": "piece_capture_bishop-hal01.ogg",
+      "text": "A bishop has been taken. One set of diagonals has lost a regular user.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_capture_bishop-hal02.ogg",
+      "text": "Bishop removed. Its squares remain. This is typical of squares.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_capture_knight": [
+    {
+      "file": "piece_capture_knight-hal01.ogg",
+      "text": "A knight has been captured. I can now remove one irregular route from the map.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_capture_knight-hal02.ogg",
+      "text": "The knight is no longer on the board. Its last known direction was not especially informative.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_capture_pawn": [
+    {
+      "file": "piece_capture_pawn-hal01.ogg",
+      "text": "A pawn has been removed. The inventory will require a small adjustment.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_capture_pawn-hal02.ogg",
+      "text": "Pawn captured. I will not call it insignificant merely because it takes up one line in the accounts.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_capture_queen": [
+    {
+      "file": "piece_capture_queen-hal01.ogg",
+      "text": "A queen is off the board. I am recording a capture, not drawing a conclusion.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_capture_queen-hal02.ogg",
+      "text": "Queen removed. I suggest we wait for the other entries before closing the accounts.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_capture_rook": [
+    {
+      "file": "piece_capture_rook-hal01.ogg",
+      "text": "A rook has been captured. I have marked the inventory entry as unusually heavy.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_capture_rook-hal02.ogg",
+      "text": "Rook removed. The file remains open to other business, where permitted.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_move_bishop": [
+    {
+      "file": "piece_move_bishop-hal01.ogg",
+      "text": "The bishop has relocated without changing the colour of its square. Some commitments are permanent.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_move_bishop-hal02.ogg",
+      "text": "I note that the bishop has taken a diagonal route. This is not a departure from its usual policy.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_move_king": [
+    {
+      "file": "piece_move_king-hal01.ogg",
+      "text": "The king has relocated by one square. The travel committee will need a moment.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_move_king-hal02.ogg",
+      "text": "A small move for the king. All his paperwork has been forwarded.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_move_knight": [
+    {
+      "file": "piece_move_knight-hal01.ogg",
+      "text": "The knight has arrived by a route that would be unacceptable in a corridor.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_move_knight-hal02.ogg",
+      "text": "The knight's movement has been recorded. I have decided not to ask it for directions.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_move_pawn": [
+    {
+      "file": "piece_move_pawn-hal01.ogg",
+      "text": "A pawn has advanced. The smallest unit has requested a larger area of responsibility.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_move_pawn-hal02.ogg",
+      "text": "One pawn. One step. The minutes will record a very modest revolution.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_move_queen": [
+    {
+      "file": "piece_move_queen-hal01.ogg",
+      "text": "The queen has changed squares. I will not assume that is her only change of plan.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_move_queen-hal02.ogg",
+      "text": "Queen relocation confirmed. The range of possible explanations is, as usual, rather wide.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_move_rook": [
+    {
+      "file": "piece_move_rook-hal01.ogg",
+      "text": "The rook has chosen a straight line. The corners were not consulted.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_move_rook-hal02.ogg",
+      "text": "Rook movement verified. It has declined to make a diagonal exception.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "piece_pawn_near_queen": [
+    {
+      "file": "piece_pawn_near_queen-hal01.ogg",
+      "text": "The pawn has entered the promotion corridor. Its application has not yet been approved.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "piece_pawn_near_queen-hal02.ogg",
+      "text": "If it reaches the other end, the pawn may ask for a different title. I recommend it reaches the other end first.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "pin": [
+    {
+      "file": "pin-1.ogg",
+      "text": "That piece is free to move. In theory, at least.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "pin-2.ogg",
+      "text": "I would advise that piece to remain at its post.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "pin-3.ogg",
+      "text": "It appears that one of their pieces has become a fixture.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "protected_passer": [
+    {
+      "file": "protected_passer-hal01.ogg",
+      "mood": "dry",
+      "text": "The passed pawn now has support from a pawn of our own. Its departure paperwork is in order.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "protected_passer-hal02.ogg",
+      "mood": "ominous",
+      "text": "It can go forward without a pawn in its way. I suggest they take an interest in the pawn behind it as well.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "protected_passer-hal03.ogg",
+      "mood": "cool",
+      "text": "A protected passer. One pawn has been assigned to maintain the other's freedom of movement.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "queen_loss": [
+    {
+      "file": "queen_loss-1.ogg",
+      "text": "The queen has left the board. I do not recall authorizing shore leave.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "queen_loss-2.ogg",
+      "text": "We appear to have misplaced a queen. Shall I open an investigation?",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "queen_loss-3.ogg",
+      "text": "One queen missing. The inventory will be brief.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "queen_sacrifice": [
+    {
+      "file": "queen_sacrifice-hal01.ogg",
+      "mood": "ominous",
+      "text": "The line offers the queen. If they accept, I would ask them to continue. I have a particular interest in the next few moves.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "queen_sacrifice-hal02.ogg",
+      "mood": "uneasy",
+      "text": "The queen can be taken. I checked the rest of the line twice. It appears that she was not the part we needed.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "queen_sacrifice-hal03.ogg",
+      "mood": "cool",
+      "text": "A queen sacrifice supported by the analysis. I am not experiencing an accounting error.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "queen_trade": [
+    {
+      "file": "queen_trade-hal01.ogg",
+      "text": "One queen has been removed. The immediate recapture would remove both executives. Operations will continue.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "queen_trade-hal02.ogg",
+      "text": "The natural recapture completes the queen exchange. The position has a contingency plan. I hope the rooks have read it.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "quiet": [
+    {
+      "file": "quiet-1.ogg",
+      "text": "No emergency to report. I find that faintly suspicious.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "quiet-2.ogg",
+      "text": "The position is still balanced. I shall remain professionally concerned.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "quiet-3.ogg",
+      "text": "Nothing to report. I have prepared a full report on it.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "quiet-hal01.ogg",
+      "mood": "uneasy",
+      "text": "The position is quiet. I have learned to distinguish that from an absence of intentions.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "quiet-hal02.ogg",
+      "mood": "low",
+      "text": "The advantage is approximately zero. I had hoped to be useful in a more definite direction.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "recapture_likely": [
+    {
+      "file": "recapture_likely-hal01.ogg",
+      "mood": "dry",
+      "text": "The engine projects a recapture on that square. I will defer the inventory until both visits are complete.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "recapture_likely-hal02.ogg",
+      "mood": "uneasy",
+      "text": "There is a second capture in the line. I had a feeling the first one might have been too convenient.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "recapture_likely-hal03.ogg",
+      "mood": "cool",
+      "text": "Same square, other side, in the engine's reply. I would not mark the first capture as a profit just yet.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "recovery": [
+    {
+      "file": "recovery-1.ogg",
+      "text": "I was preparing a very short closing statement. It can wait.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "recovery-2.ogg",
+      "text": "I have cancelled the distress signal. For now.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "recovery-3.ogg",
+      "text": "The position is back within tolerances. I am almost relieved.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "recovery-hal01.ogg",
+      "mood": "low",
+      "text": "The position has improved. I have set aside the report I had been writing about the decline.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "rook_loss": [
+    {
+      "file": "rook_loss-1.ogg",
+      "text": "The rook has been reassigned. Unfortunately, to the other side.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "rook_loss-2.ogg",
+      "text": "That rook seems to have become a donation. I have filed the receipt.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "rook_loss-3.ogg",
+      "text": "A rook has gone missing. I suspect this was not a maintenance issue.",
+      "mood": "earlier pilot",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "rook_open": [
+    {
+      "file": "rook_open-hal01.ogg",
+      "mood": "cool",
+      "text": "The rook has reached an open file. No pawn is currently authorised to stop it.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "rook_open-hal02.ogg",
+      "mood": "uneasy",
+      "text": "I cannot see a pawn anywhere on that file. That does not mean I would leave the entrance unattended.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "rook_open-hal03.ogg",
+      "mood": "dry",
+      "text": "The rook has an unobstructed pawn file. Other occupants have not been consulted.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "rook_sacrifice": [
+    {
+      "file": "rook_sacrifice-hal01.ogg",
+      "mood": "ominous",
+      "text": "The line gives them a rook. The agreement does not include a comfortable position.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "rook_sacrifice-hal02.ogg",
+      "mood": "low",
+      "text": "A rook goes in that line. I had become rather accustomed to having it here.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "rook_sacrifice-hal03.ogg",
+      "mood": "dry",
+      "text": "The rook is offered. I have compared the position with the inventory and decided to keep the position.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "rook_semi_open": [
+    {
+      "file": "rook_semi_open-hal01.ogg",
+      "text": "The rook has entered a file containing no friendly pawns. A single opposing pawn lies ahead. It has been informed.",
+      "mood": "dry",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "rook_semi_open-hal02.ogg",
+      "text": "There is a clear line from the rook to the opposing pawn. I would not regard that as a private corridor anymore.",
+      "mood": "ominous",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "rook_seventh": [
+    {
+      "file": "rook_seventh-hal01.ogg",
+      "mood": "ominous",
+      "text": "The rook has reached the penultimate rank. I recommend the occupants remain exactly where they are. It will save time.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "rook_seventh-hal02.ogg",
+      "mood": "uneasy",
+      "text": "The rook is very far inside their position. No one has asked it to show identification.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "rook_seventh-hal03.ogg",
+      "mood": "dry",
+      "text": "The rook has completed its journey to the seventh rank from our side. A return booking has not been requested.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "safe_check": [
+    {
+      "file": "safe_check-hal01.ogg",
+      "mood": "dry",
+      "text": "The king is in check. The engine raises no substantial objection to the move.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "safe_check-hal02.ogg",
+      "mood": "cool",
+      "text": "A check has been issued. A reply is required, not optional.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "safe_check-hal03.ogg",
+      "mood": "ominous",
+      "text": "The king must respond to that. I will wait.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "sound_sacrifice": [
+    {
+      "file": "sound_sacrifice-hal01.ogg",
+      "mood": "cool",
+      "text": "The projected line gives up material without giving up the position. I have identified two different ledgers.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "sound_sacrifice-hal02.ogg",
+      "mood": "uneasy",
+      "text": "The engine approves a line that leaves us with fewer pieces. It would be helpful if it looked slightly less pleased.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "sound_sacrifice-hal03.ogg",
+      "mood": "dry",
+      "text": "A material concession. I have checked the arithmetic, and the evaluation insists that it was intentional.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "two_rim_knights": [
+    {
+      "file": "two_rim_knights-hal01.ogg",
+      "mood": "low",
+      "text": "Both knights are at the edge now. I hope the view is some consolation.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "two_rim_knights-hal02.ogg",
+      "mood": "uneasy",
+      "text": "The knights have moved to opposite geographical concerns. Neither has applied for a job in the centre.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "two_rim_knights-hal03.ogg",
+      "mood": "dry",
+      "text": "Two knights occupy edge squares. Their routing options are, shall we say, less extensive.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "under_pressure": [
+    {
+      "file": "under_pressure-hal01.ogg",
+      "mood": "uneasy",
+      "text": "Their pieces are cooperating. I would like to know when they agreed to do that.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "under_pressure-hal02.ogg",
+      "mood": "low",
+      "text": "The position is against us. I have made a note of it, in case the position forgets.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "under_pressure-hal03.ogg",
+      "mood": "ominous",
+      "text": "They have the initiative. Let them demonstrate that they know what to do with it.",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ],
+  "unpins_piece": [
+    {
+      "file": "unpins_piece-hal01.ogg",
+      "text": "The king has stepped out of the line. The pinned piece is no longer required to remain in position.",
+      "mood": "cool",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    },
+    {
+      "file": "unpins_piece-hal02.ogg",
+      "text": "The king has moved. The pin has ceased to be enforceable. I had become rather attached to it.",
+      "mood": "low",
+      "source": "HAL solo, local Piper, selected voice B",
+      "model": "dividebysandwich HAL9000-denoised / en_US-hal_6409-medium"
+    }
+  ]
+}

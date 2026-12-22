@@ -1,0 +1,15 @@
+Pinned baseline: 22952c90f9c893bbf44c055992be5ee399e2a23b
+Modified tracked text files:
+dgt/display.py
+mainloop.py
+picotalker.py
+picotutor.py
+server.py
+web/picoweb/static/js/app.js
+web/picoweb/templates/clock.html
+web/picoweb/templates/settings.html
+
+Additional runtime code files:
+narrator_board_motifs.py
+narrator_opening.py
+piconarrator.py

@@ -1,0 +1,13 @@
+PICOCHESS BORIS ORDNER-TEST 0.4 – separate Test-App, nicht die normale PicoChess-App.
+
+1. In der Test-App ROM folder wählen. Auf Mollis BOOX: Internal storage → Android → roms.
+   Es wird der Ordner freigegeben, nicht die Datei. Die App sucht darin selbst nach boris.zip.
+2. Artwork folder wählen. Auf Mollis BOOX: Internal storage → Android → media →
+   com.seleuco.mame4d2024 → files → artwork.
+   Die App sucht in diesem Ordner selbst nach boris.zip oder einem Ordner boris.
+3. Start Boris. Falls MAME einmal den Hinweis zur fehlenden Sound-Hardware zeigt, OK drücken.
+4. Demo spielt einen kurzen Test. Switch view zeigt bzw. verdeckt die Boris-Ansicht.
+   Die normale PicoChess-App wird nicht ersetzt.
+
+Im APK sind keine ROMs oder Artworks. Beide Originalordner werden über Android nur lesend
+freigegeben. Benötigte Dateien werden für MAME in einen privaten Testcache kopiert.

@@ -1,0 +1,797 @@
+{
+  "academy": [
+    "academy",
+    "hd44780"
+  ],
+  "accord": [
+    "accord"
+  ],
+  "alm16": [
+    "alm16",
+    "alm32",
+    "hd44780"
+  ],
+  "alm16a": [
+    "alm16a",
+    "alm32",
+    "hd44780"
+  ],
+  "alm32": [
+    "alm32",
+    "hd44780"
+  ],
+  "amsterd": [
+    "amsterd"
+  ],
+  "amsterdg": [
+    "amsterd",
+    "amsterdg"
+  ],
+  "arbv2": [
+    "arbv2"
+  ],
+  "atm18mcc": [
+    "atm18mcc",
+    "hd44780u"
+  ],
+  "avrmax": [
+    "avrmax"
+  ],
+  "beluga": [
+    "beluga"
+  ],
+  "berl16": [
+    "berl16",
+    "hd44780"
+  ],
+  "berl32t8p": [
+    "berl32t8p",
+    "hd44780",
+    "van32"
+  ],
+  "berlinp": [
+    "berlinp",
+    "hd44780"
+  ],
+  "boris": [
+    "boris"
+  ],
+  "borisdpl": [
+    "borisdpl"
+  ],
+  "bup": [
+    "bup"
+  ],
+  "cc1": [
+    "cc1"
+  ],
+  "cc10": [
+    "cc10"
+  ],
+  "cc10c": [
+    "cc10c"
+  ],
+  "cc3": [
+    "cc3"
+  ],
+  "cc7": [
+    "cc7"
+  ],
+  "ccdelta1": [
+    "ccdelta1"
+  ],
+  "ccmk1": [
+    "ccmk1",
+    "cmpchess"
+  ],
+  "ccmk2": [
+    "ccmk2",
+    "chmate"
+  ],
+  "ccmk2a": [
+    "ccmk2a",
+    "chmate"
+  ],
+  "ccmk5": [
+    "ccmk5"
+  ],
+  "ccmk6": [
+    "ccmk5",
+    "ccmk6"
+  ],
+  "centurion": [
+    "centurion"
+  ],
+  "cexpert": [
+    "cexpert"
+  ],
+  "cfortea": [
+    "cfortea"
+  ],
+  "ch2001": [
+    "ch2001"
+  ],
+  "chessac": [
+    "chessac"
+  ],
+  "chessmst": [
+    "chessmst"
+  ],
+  "chessmsta": [
+    "chessmst",
+    "chessmsta"
+  ],
+  "chesster": [
+    "chesster"
+  ],
+  "chesstrv": [
+    "chesstrv"
+  ],
+  "chesstrvi": [
+    "chesstrvi"
+  ],
+  "chmate": [
+    "chmate"
+  ],
+  "classic": [
+    "classic"
+  ],
+  "cmpchess": [
+    "cmpchess"
+  ],
+  "cmpchess2": [
+    "cmpchess2"
+  ],
+  "cncchess": [
+    "cncchess"
+  ],
+  "cncchess2": [
+    "cncchess2"
+  ],
+  "compan": [
+    "compan"
+  ],
+  "compan2": [
+    "compan2"
+  ],
+  "compan3": [
+    "compan3",
+    "turbo16k"
+  ],
+  "conquist": [
+    "conquist"
+  ],
+  "const": [
+    "const"
+  ],
+  "constjr": [
+    "constjr"
+  ],
+  "cougar": [
+    "centurion",
+    "cougar"
+  ],
+  "cp2000": [
+    "cp2000"
+  ],
+  "cpchess2": [
+    "cpchess2"
+  ],
+  "cphantom": [
+    "cphantom"
+  ],
+  "csc": [
+    "csc"
+  ],
+  "csce": [
+    "csce"
+  ],
+  "cscet": [
+    "csce",
+    "cscet"
+  ],
+  "dallas16": [
+    "dallas16",
+    "dallas32"
+  ],
+  "dallas16g": [
+    "dallas16g",
+    "dallas32"
+  ],
+  "dallas32": [
+    "dallas32"
+  ],
+  "debutm": [
+    "debutm"
+  ],
+  "diablo68": [
+    "diablo68",
+    "hd44780"
+  ],
+  "diamond": [
+    "diamond"
+  ],
+  "diamond2": [
+    "diamond2"
+  ],
+  "electrio": [
+    "electrio"
+  ],
+  "emerclp": [
+    "emerclp"
+  ],
+  "emirage": [
+    "emirage"
+  ],
+  "enterp": [
+    "enterp"
+  ],
+  "europa": [
+    "europa"
+  ],
+  "excal": [
+    "excal"
+  ],
+  "exechess": [
+    "exechess"
+  ],
+  "expchess": [
+    "compan2",
+    "expchess"
+  ],
+  "fdes2100d": [
+    "fdes2100d"
+  ],
+  "fdes2265": [
+    "fdes2265"
+  ],
+  "feldo": [
+    "feldo"
+  ],
+  "fex68k": [
+    "fex68k"
+  ],
+  "fex68km4": [
+    "fex68k",
+    "fex68km4"
+  ],
+  "fex68km4a": [
+    "fex68k",
+    "fex68km4a"
+  ],
+  "fexcel": [
+    "fexcel"
+  ],
+  "fexcel12": [
+    "fexcel",
+    "fexcel12"
+  ],
+  "fexcela": [
+    "fexcel",
+    "fexcela"
+  ],
+  "fexcelp": [
+    "fexcelp"
+  ],
+  "fphantom": [
+    "fphantom"
+  ],
+  "fscc8": [
+    "fscc8"
+  ],
+  "gambitv": [
+    "gambitv"
+  ],
+  "gen32": [
+    "gen32",
+    "hd44780"
+  ],
+  "gk2000": [
+    "gk2000"
+  ],
+  "gk2000a": [
+    "gk2000",
+    "gk2000a"
+  ],
+  "gk2100": [
+    "gk2100"
+  ],
+  "glasgow": [
+    "glasgow"
+  ],
+  "granits": [
+    "fscc12",
+    "granits"
+  ],
+  "igor": [
+    "igor"
+  ],
+  "im01": [
+    "im01"
+  ],
+  "im01t": [
+    "im01",
+    "im01t"
+  ],
+  "im05": [
+    "im05"
+  ],
+  "intchess": [
+    "intchess"
+  ],
+  "ivant": [
+    "ivant"
+  ],
+  "ivanto": [
+    "ivant",
+    "ivanto"
+  ],
+  "kblitz": [
+    "kblitz"
+  ],
+  "kblitza": [
+    "kblitz",
+    "kblitza"
+  ],
+  "kchal": [
+    "kchal"
+  ],
+  "kishon": [
+    "chesster",
+    "kishon"
+  ],
+  "kishona": [
+    "chesster",
+    "kishona"
+  ],
+  "kpchess": [
+    "electrio",
+    "kpchess"
+  ],
+  "kpplus": [
+    "kpplus",
+    "mk12"
+  ],
+  "lc80e": [
+    "lc80",
+    "lc80e"
+  ],
+  "leonardo": [
+    "leonardo"
+  ],
+  "lond16": [
+    "hd44780",
+    "lond16",
+    "lond32"
+  ],
+  "lond32": [
+    "hd44780",
+    "lond32"
+  ],
+  "lond32t": [
+    "hd44780",
+    "lond32",
+    "lond32t"
+  ],
+  "lond32t8": [
+    "hd44780",
+    "lond32",
+    "lond32t8"
+  ],
+  "lyon16": [
+    "hd44780",
+    "lyon16",
+    "lyon32"
+  ],
+  "lyon16a": [
+    "hd44780",
+    "lyon16a",
+    "lyon32"
+  ],
+  "lyon32": [
+    "hd44780",
+    "lyon32"
+  ],
+  "lyon32t": [
+    "hd44780",
+    "lyon32",
+    "lyon32t"
+  ],
+  "lyon32t8": [
+    "hd44780",
+    "lyon32",
+    "lyon32t8"
+  ],
+  "master": [
+    "master"
+  ],
+  "mchess": [
+    "mchess"
+  ],
+  "mega4": [
+    "mega4"
+  ],
+  "mega4a": [
+    "mega4",
+    "mega4a"
+  ],
+  "mentor16": [
+    "mentor16"
+  ],
+  "mephisto": [
+    "mephisto"
+  ],
+  "mephisto1x": [
+    "mephisto1x"
+  ],
+  "mephisto2": [
+    "mephisto2"
+  ],
+  "mephisto3": [
+    "mephisto3"
+  ],
+  "mephistoe2": [
+    "mephistoe2"
+  ],
+  "mephistoj": [
+    "mephistoj"
+  ],
+  "milano": [
+    "hd44780",
+    "milano"
+  ],
+  "mk12": [
+    "mk12"
+  ],
+  "mm2nona": [
+    "mm2nona"
+  ],
+  "mm4rebel": [
+    "mm4rebel"
+  ],
+  "mmirage": [
+    "mmirage"
+  ],
+  "modena": [
+    "modena"
+  ],
+  "mondial": [
+    "mondial"
+  ],
+  "mondial2": [
+    "mondial2"
+  ],
+  "mondl68k": [
+    "mondl68k"
+  ],
+  "montec": [
+    "montec"
+  ],
+  "montec4": [
+    "montec4"
+  ],
+  "montreal": [
+    "montreal"
+  ],
+  "montreux": [
+    "montreux"
+  ],
+  "mrisc": [
+    "chessmachine",
+    "hd44780",
+    "mrisc"
+  ],
+  "mrisc2": [
+    "chessmachine",
+    "hd44780",
+    "mrisc2"
+  ],
+  "nmicro": [
+    "nmicro"
+  ],
+  "nmicro2": [
+    "nmicro2"
+  ],
+  "nprimo": [
+    "nprimo"
+  ],
+  "nshort": [
+    "hd44780",
+    "nshort"
+  ],
+  "nsnova": [
+    "nsnova"
+  ],
+  "nsvip": [
+    "nsvip"
+  ],
+  "nvip": [
+    "nvip"
+  ],
+  "pchess": [
+    "pchess"
+  ],
+  "pmicrodx": [
+    "pmicrodx"
+  ],
+  "polgar": [
+    "hd44780",
+    "polgar"
+  ],
+  "poly880s": [
+    "poly880",
+    "poly880s"
+  ],
+  "port16": [
+    "hd44780",
+    "port16",
+    "port32"
+  ],
+  "port32": [
+    "hd44780",
+    "port32"
+  ],
+  "port32b": [
+    "hd44780",
+    "port32",
+    "port32b"
+  ],
+  "port32t": [
+    "hd44780",
+    "port32",
+    "port32t"
+  ],
+  "premiere": [
+    "premiere"
+  ],
+  "prisma": [
+    "prisma"
+  ],
+  "prodigy": [
+    "prodigy"
+  ],
+  "prschess": [
+    "prschess"
+  ],
+  "rebel5": [
+    "rebel5"
+  ],
+  "regence": [
+    "regence"
+  ],
+  "renaissa": [
+    "renaissa"
+  ],
+  "risc2500": [
+    "risc2500"
+  ],
+  "robotadv": [
+    "robotadv"
+  ],
+  "roma16g": [
+    "roma16g",
+    "roma32"
+  ],
+  "roma2": [
+    "roma2"
+  ],
+  "roma32": [
+    "roma32"
+  ],
+  "sapphire": [
+    "sapphire"
+  ],
+  "sapphire2": [
+    "sapphire2"
+  ],
+  "savant": [
+    "savant"
+  ],
+  "sc2": [
+    "sc2"
+  ],
+  "schachak": [
+    "chessac",
+    "schachak"
+  ],
+  "scmder": [
+    "scmder"
+  ],
+  "scorpio68": [
+    "hd44780",
+    "scorpio68"
+  ],
+  "scpchess": [
+    "scpchess"
+  ],
+  "scpchessa": [
+    "scpchess",
+    "scpchessa"
+  ],
+  "scprof": [
+    "scprof"
+  ],
+  "sdiamond": [
+    "sdiamond"
+  ],
+  "sdtor": [
+    "sdtor"
+  ],
+  "senterp": [
+    "senterp"
+  ],
+  "senterpc": [
+    "senterp",
+    "senterpc"
+  ],
+  "sexperta": [
+    "hd44780",
+    "sexperta"
+  ],
+  "sexperta1": [
+    "hd44780",
+    "sexperta",
+    "sexperta1"
+  ],
+  "sexperta2": [
+    "hd44780",
+    "sexperta",
+    "sexperta2"
+  ],
+  "sexpertb": [
+    "hd44780",
+    "sexperta",
+    "sexpertb"
+  ],
+  "sexpertc": [
+    "hd44780",
+    "sexperta",
+    "sexpertc"
+  ],
+  "sexpertc1": [
+    "hd44780",
+    "sexperta",
+    "sexpertc1"
+  ],
+  "sexpertc2": [
+    "hd44780",
+    "sexperta",
+    "sexpertc2"
+  ],
+  "sfortea": [
+    "hd44780",
+    "sfortea"
+  ],
+  "sforteb": [
+    "hd44780",
+    "sfortea",
+    "sforteb"
+  ],
+  "sfortec": [
+    "hd44780",
+    "sfortea",
+    "sfortec"
+  ],
+  "sfortec1": [
+    "hd44780",
+    "sfortea",
+    "sfortec1"
+  ],
+  "sgalaxy": [
+    "sgalaxy"
+  ],
+  "sgalaxyb": [
+    "sgalaxy",
+    "sgalaxyb"
+  ],
+  "sjunior": [
+    "sjunior"
+  ],
+  "slc1": [
+    "slc1"
+  ],
+  "slegend": [
+    "slegend"
+  ],
+  "smchess": [
+    "smchess"
+  ],
+  "smondial": [
+    "smondial"
+  ],
+  "sphinx40": [
+    "sphinx40"
+  ],
+  "sroyal": [
+    "sroyal"
+  ],
+  "sstar28k": [
+    "sstar28k"
+  ],
+  "ssystem3": [
+    "ssystem3"
+  ],
+  "ssystem4": [
+    "ssystem4"
+  ],
+  "super9cc": [
+    "super9cc"
+  ],
+  "supercon": [
+    "supercon"
+  ],
+  "supremo": [
+    "supremo"
+  ],
+  "t1850": [
+    "t1850"
+  ],
+  "tascr30": [
+    "lm24014h",
+    "tascr30"
+  ],
+  "tascr30g": [
+    "lm24014h",
+    "tascr30",
+    "tascr30g"
+  ],
+  "tatrain": [
+    "tatrain"
+  ],
+  "tchess": [
+    "tchess"
+  ],
+  "tmate": [
+    "conquist",
+    "tmate"
+  ],
+  "triomphe": [
+    "triomphe"
+  ],
+  "tschess": [
+    "tschess"
+  ],
+  "turbo16k": [
+    "turbo16k"
+  ],
+  "turbos24k": [
+    "turbos24k"
+  ],
+  "van16": [
+    "hd44780",
+    "van16",
+    "van32"
+  ],
+  "van32": [
+    "hd44780",
+    "van32"
+  ],
+  "van32t": [
+    "hd44780",
+    "van32",
+    "van32t"
+  ],
+  "van32t8": [
+    "hd44780",
+    "van32",
+    "van32t8"
+  ],
+  "vcc": [
+    "vcc"
+  ],
+  "vsc": [
+    "vsc"
+  ],
+  "y301xl": [
+    "y301xl"
+  ],
+  "y416xl": [
+    "y416xl"
+  ],
+  "y532xl": [
+    "y532xl"
+  ],
+  "zircon2": [
+    "zircon2"
+  ]
+}

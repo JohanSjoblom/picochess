@@ -1,0 +1,1487 @@
+{
+  "queen_loss": [
+    {
+      "file": "queen_loss-01.ogg",
+      "text": "Oh dear. That was a queen, not a complimentary appetizer. And I don't think there's a second helping.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "queen_loss-02.ogg",
+      "text": "The queen is about to leave without saying goodbye. The opponent, on the other hand, will be delighted to see her.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "queen_loss-03.ogg",
+      "text": "There's a very good reason we count our queens before we put the pieces away.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "rook_loss": [
+    {
+      "file": "rook_loss-01.ogg",
+      "text": "That rook has a lovely view. Unfortunately, it also has an excellent chance of being taken home by somebody else.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "rook_loss-02.ogg",
+      "text": "The rook is on the menu. I'd check the bill before we order anything else.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "material_loss": [
+    {
+      "file": "material_loss-01.ogg",
+      "text": "There is a reply that makes this trade rather expensive. Quietly put the wallet back in your pocket.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "material_loss-02.ogg",
+      "text": "The first capture looks fine. It's the bit after that where the accounting gets interesting.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "mate_threat": [
+    {
+      "file": "mate_threat-01.ogg",
+      "text": "There's a mating line in the forecast. This might be a good time to ask the king if he packed light.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "mate_threat-02.ogg",
+      "text": "That reply turns the king's little walk into a rather urgent search for an exit.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "knight_fork": [
+    {
+      "file": "knight_fork-01.ogg",
+      "text": "Oh, a fork. The king gets the first appointment, and the other piece will just have to wait.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "knight_fork-02.ogg",
+      "text": "One knight, two appointments. Somebody has been very ambitious with the calendar.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "knight_fork-v01.ogg",
+      "text": "The knight has put two names on one invitation. Nobody asked whether either of them wanted to come.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "knight_fork-v02.ogg",
+      "text": "One of those pieces is going to miss the bus. The king, naturally, gets first refusal.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "pin": [
+    {
+      "file": "pin-01.ogg",
+      "text": "A piece has been asked to stay exactly where it is. The bishop was terribly polite about it.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "pin-02.ogg",
+      "text": "That piece can admire the rest of the board from where it is. Moving would be rather less convenient.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "pin-03.ogg",
+      "text": "That piece looks almost nailed down.",
+      "source": "Wrapper Nicole solo track: dialogues/en/pin_01_announcer.wav"
+    },
+    {
+      "file": "pin-04.ogg",
+      "text": "I take it that piece can't just leave.",
+      "source": "Wrapper Nicole solo track: dialogues/en/pin_02_announcer.wav"
+    }
+  ],
+  "double_check": [
+    {
+      "file": "double_check-01.ogg",
+      "text": "Two checks at once. If the king was hoping to delegate this one, I have some unfortunate news.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "double_check-02.ogg",
+      "text": "Well, that certainly got the king's attention. Twice, in fact.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "discovered_check": [
+    {
+      "file": "discovered_check-01.ogg",
+      "text": "The piece moves out of the way, and there it is. A little surprise from the back row.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "discovered_check-02.ogg",
+      "text": "That check came from behind the curtain. I do enjoy a bit of stagecraft.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "discovered_check-03.ogg",
+      "text": "Oh! The piece that moved isn't the one calling the shots.",
+      "source": "Wrapper Nicole solo track: dialogues/en/discovered_01_announcer.wav"
+    },
+    {
+      "file": "discovered_check-04.ogg",
+      "text": "The piece steps aside, and out comes the check.",
+      "source": "Wrapper Nicole solo track: dialogues/en/discovered_02_announcer.wav"
+    },
+    {
+      "file": "discovered_check-05.ogg",
+      "text": "There was somebody behind the curtain after all.",
+      "source": "Wrapper Nicole solo track: dialogues/en/discovered_03_announcer.wav"
+    }
+  ],
+  "recovery": [
+    {
+      "file": "recovery-01.ogg",
+      "text": "That looks a lot healthier. I was about to give the position a very tasteful little eulogy.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "recovery-02.ogg",
+      "text": "A little while ago that looked like trouble. Now the opponent has rather more to think about.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "quiet": [
+    {
+      "file": "quiet-01.ogg",
+      "text": "Nobody's giving much away yet. I think we may actually be playing chess.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "quiet-02.ogg",
+      "text": "It's still quite even. Both sides are being suspiciously reasonable about this.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "quiet-03.ogg",
+      "text": "Nothing has caught fire. I realise that sounds like a low bar, but I'll take it.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "quiet-v01.ogg",
+      "text": "The evaluation is flat, the pieces are polite, and somewhere a tactics puzzle is having a very disappointing afternoon.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "quiet-v02.ogg",
+      "text": "It's still even. This is the bit where both players pretend the quiet was entirely their idea.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "blunder": [
+    {
+      "file": "blunder-01.ogg",
+      "text": "Oh. I see what you were trying to do. I think the opponent sees something else.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "blunder-02.ogg",
+      "text": "That's the sort of move that looks much better just before you play it.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "blunder-03.ogg",
+      "text": "I'd love to call it an experiment. I'm not sure the results are going to help our funding.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "blunder-04.ogg",
+      "text": "Oh! That surely wasn't the plan.",
+      "source": "Wrapper Nicole solo track: dialogues/en/blunder_01_announcer.wav"
+    },
+    {
+      "file": "blunder-05.ogg",
+      "text": "The board just quietly objected.",
+      "source": "Wrapper Nicole solo track: dialogues/en/blunder_02_announcer.wav"
+    },
+    {
+      "file": "blunder-06.ogg",
+      "text": "Ouch. Let's leave that move alone for a moment.",
+      "source": "Wrapper Nicole solo track: dialogues/en/blunder_03_announcer.wav"
+    }
+  ],
+  "development": [
+    {
+      "file": "development-01.ogg",
+      "text": "A new piece joins the conversation. Much nicer than leaving half the team to watch from the sofa.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "development-02.ogg",
+      "text": "Another piece off the back rank. The spectators are slowly turning into participants.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "development-03.ogg",
+      "text": "It's good to get a piece invited to the party before all the interesting things have happened.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "development-v01.ogg",
+      "text": "One less piece sitting in the garage. At this rate we may even get the bishop out before the kettle boils.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "development-v02.ogg",
+      "text": "That piece has finally left home. I give it three moves before it asks to borrow the rook.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "center_pawn": [
+    {
+      "file": "center_pawn-01.ogg",
+      "text": "A pawn puts its name on the centre of the board. The neighbours are free to object.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "center_pawn-02.ogg",
+      "text": "A little real estate in the middle. It doesn't come with a guarantee, but the location is excellent.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "center_pawn-03.ogg",
+      "text": "That pawn has gone straight to the centre. Very forward of it.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "center_pawn-v01.ogg",
+      "text": "That pawn has taken the middle seat and put both elbows on the armrests.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "center_pawn-v02.ogg",
+      "text": "The centre has a new tenant. The lease appears to be written in extremely small chess notation.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "castle": [
+    {
+      "file": "castle-01.ogg",
+      "text": "The king moves house, and the rook comes along to help. Remarkably civilised for a game about taking things.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "castle-02.ogg",
+      "text": "A quick change of address for the king. The rook appears to have signed the paperwork.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "castle-03.ogg",
+      "text": "The king gets out of the middle. He's still on the board, but at least he's not answering the front door.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "castle_opposite": [
+    {
+      "file": "castle_opposite-01.ogg",
+      "text": "The kings have moved to opposite sides. Apparently neither one wanted the same postcode.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "castle_opposite-02.ogg",
+      "text": "Opposite-side castling. The kings have finally found a polite way to disagree about where to live.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "rook_open": [
+    {
+      "file": "rook_open-01.ogg",
+      "text": "An open file for the rook. A long, straight road and not a pawn to ask for directions.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "rook_open-02.ogg",
+      "text": "The rook found a corridor without any pawns in it. That is a rather nice piece of real estate.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "rook_open-03.ogg",
+      "text": "The rook has a clear view.",
+      "source": "Wrapper Nicole solo track: dialogues/en/open_rook_01_announcer.wav"
+    },
+    {
+      "file": "rook_open-04.ogg",
+      "text": "The rook has a long corridor now.",
+      "source": "Wrapper Nicole solo track: dialogues/en/open_rook_03_announcer.wav"
+    },
+    {
+      "file": "rook_open-v01.ogg",
+      "text": "The rook has a file without pawns in it. The estate agent would call that excellent transport links.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "rook_open-v02.ogg",
+      "text": "That's a clear lane for the rook. Let's see how long the neighbours are willing to leave it that way.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "rook_seventh": [
+    {
+      "file": "rook_seventh-01.ogg",
+      "text": "The rook has reached the penultimate rank. That is getting a little close to the opponent's kitchen.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "rook_seventh-02.ogg",
+      "text": "That rook has gone a long way into the other camp. I wouldn't assume it rang the doorbell.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "rook_seventh-03.ogg",
+      "text": "That rook got rather far in.",
+      "source": "Wrapper Nicole solo track: dialogues/en/rook_seventh_01_announcer.wav"
+    },
+    {
+      "file": "rook_seventh-04.ogg",
+      "text": "The rook is practically in the opponent's living room now.",
+      "source": "Wrapper Nicole solo track: dialogues/en/rook_seventh_02_announcer.wav"
+    }
+  ],
+  "doubled_rooks": [
+    {
+      "file": "doubled_rooks-01.ogg",
+      "text": "Two rooks on the same file. Whatever they're discussing, it probably isn't the weather.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "doubled_rooks-02.ogg",
+      "text": "That file has acquired a second rook. Somebody clearly liked the first one's idea.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "doubled_pawns": [
+    {
+      "file": "doubled_pawns-01.ogg",
+      "text": "Two friendly pawns on the same file. They can keep each other company, but not protect each other.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "doubled_pawns-02.ogg",
+      "text": "The pawns have formed a queue. That's tidy, at least. Whether it's useful is another question.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "passed_pawn": [
+    {
+      "file": "passed_pawn-01.ogg",
+      "text": "No enemy pawn can stop that one from the front or the neighbouring files. The pieces may have to deal with it.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "passed_pawn-02.ogg",
+      "text": "That pawn's road is clear of enemy pawns. A promotion is still a long way to walk, of course.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "passed_pawn-03.ogg",
+      "text": "A passed pawn. It doesn't have to run just yet. It just has to keep the opponent thinking about it.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "passed_pawn-v01.ogg",
+      "text": "That pawn has cleared its appointments with the other pawns. Now it only has to get past everyone else in the building.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "passed_pawn-v02.ogg",
+      "text": "A passed pawn with an open calendar. I'd inform the rook before it books a promotion.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "isolated_pawn": [
+    {
+      "file": "isolated_pawn-01.ogg",
+      "text": "No friendly pawns on either side of that one. If it needs help, somebody more senior will have to come.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "isolated_pawn-02.ogg",
+      "text": "That pawn has lost its neighbours. It may have room to move, but company would have been nice.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "recapture_likely": [
+    {
+      "file": "recapture_likely-01.ogg",
+      "text": "The engine expects a recapture on that same square. It's less a free piece than the start of an exchange.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "recapture_likely-02.ogg",
+      "text": "That square may see another visitor any moment. According to the engine, the first capture isn't the whole story.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "recapture_likely-03.ogg",
+      "text": "A capture, and the reply the engine sees is straight back on the same square. Let's count the pieces after that.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "recapture_likely-v01.ogg",
+      "text": "The engine expects a recapture on the same square. Apparently we're running a very small exchange bureau.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "recapture_likely-v02.ogg",
+      "text": "That capture has a return address. The engine thinks the package comes right back.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "advantage": [
+    {
+      "file": "advantage-01.ogg",
+      "text": "The engine likes your position. I wouldn't start composing the victory speech, but you can open a draft.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "advantage-02.ogg",
+      "text": "You've got the better position on the numbers. Now comes the slightly awkward business of proving it.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "under_pressure": [
+    {
+      "file": "under_pressure-01.ogg",
+      "text": "The numbers still lean the wrong way. Fortunately, the other side has to find the moves, not just admire the evaluation.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "under_pressure-02.ogg",
+      "text": "The engine doesn't like this much. I'd make the other side work for every bit of that advantage.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "safe_check": [
+    {
+      "file": "safe_check-01.ogg",
+      "text": "Check. It doesn't make a move good by itself, but in this case the engine doesn't mind.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "safe_check-02.ogg",
+      "text": "The king has been asked a direct question. For once the computer thinks that's a reasonable way to start a conversation.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "pawn_chain": [
+    {
+      "file": "pawn_chain-01.ogg",
+      "text": "Three pawns protecting one another in a line. I had no idea they were allowed to form a union.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "pawn_chain-02.ogg",
+      "text": "A whole pawn chain. Apparently the front one drew the short straw.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "pawn_chain-03.ogg",
+      "text": "Look at that pawn chain. This is what happens when the little pieces start organising.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "pawn_chain-v01.ogg",
+      "text": "Those pawns have formed a conga line. For once the person at the back is doing the important work.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "pawn_chain-v02.ogg",
+      "text": "Three pawns in a diagonal, all very supportive. The one out front would prefer it if we didn't test that.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "hedgehog": [
+    {
+      "file": "hedgehog-01.ogg",
+      "text": "That is a very respectable hedgehog shape. It doesn't look like much until you put your hand on it.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "hedgehog-02.ogg",
+      "text": "A little wall of pawns, with most of the sharp things behind it. I believe we've found the hedgehog.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "hedgehog-03.ogg",
+      "text": "Four pawns along the third rank from home. Cute from a distance. That's the distance I'd recommend.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "hedgehog-v01.ogg",
+      "text": "The Hedgehog look. Low roof, narrow windows, and several very bad reasons to stick your hand inside.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "hedgehog-v02.ogg",
+      "text": "This is a very respectable pawn bunker. I wouldn't assume the pieces inside are waiting patiently.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "locked_pawns": [
+    {
+      "file": "locked_pawns-01.ogg",
+      "text": "Two pawn pairs have met nose to nose. Nobody's backing up, so the pieces will have to find another route.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "locked_pawns-02.ogg",
+      "text": "The pawns have put up a roadblock. The knights, predictably, have declined to read the sign.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "locked_pawns-03.ogg",
+      "text": "Those files are jammed with pawns facing each other. Perhaps we should stop looking for the express lane.",
+      "source": "Nicole solo, local Kokoro"
+    }
+  ],
+  "sound_sacrifice": [
+    {
+      "file": "sound_sacrifice-01.ogg",
+      "text": "The engine sees the material going, and it still likes the position. That is a sacrifice, not an accounting error.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "sound_sacrifice-02.ogg",
+      "text": "A piece down in the line the engine sees, and the evaluation barely flinches. Somebody has been buying trouble on purpose.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "sound_sacrifice-03.ogg",
+      "text": "The piece appears to be leaving. The advantage, surprisingly, has decided to stay. I wouldn't call that a donation.",
+      "source": "Nicole solo, local Kokoro"
+    },
+    {
+      "file": "sound_sacrifice-v01.ogg",
+      "text": "Material down, evaluation still healthy. I call that the Emergency Teacup Gambit. Strictly my own filing system.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "sound_sacrifice-v02.ogg",
+      "text": "A piece disappears and the computer still approves. That's rather better than my usual experience of giving things away.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "fianchetto": [
+    {
+      "file": "fianchetto-v01.ogg",
+      "text": "The bishop has chosen the corner office. It gets an entire diagonal, which seems generous for somebody who never walks straight.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "fianchetto-v02.ogg",
+      "text": "A fianchetto. The bishop takes the long diagonal without having to leave the neighbourhood.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "fianchetto-v03.ogg",
+      "text": "The bishop has moved in behind the wing pawn. Quiet address, very long line of sight.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "knight_outpost": [
+    {
+      "file": "knight_outpost-v01.ogg",
+      "text": "A knight on a pawn-supported outpost. The enemy pawns can't evict him from the side. He'll be choosing curtains next.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "knight_outpost-v02.ogg",
+      "text": "The knight has a forward seat and a pawn to vouch for it. Clearing it out will take a piece, not an ordinary pawn nudge.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "knight_outpost-v03.ogg",
+      "text": "A sturdy post for the knight. I wouldn't expect it to take the first train home.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "bishop_pair": [
+    {
+      "file": "bishop_pair-v01.ogg",
+      "text": "One side has kept both bishops and the other hasn't. It's not a trophy, but open the board and they may start acting like they won one.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "bishop_pair-v02.ogg",
+      "text": "The bishop pair has survived the exchange. They cover different colours and, somehow, never have to agree on the carpet.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "bishop_pair-v03.ogg",
+      "text": "Two bishops on one side, only one on the other. The diagonals are about to get a little competitive.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opposite_bishops": [
+    {
+      "file": "opposite_bishops-v01.ogg",
+      "text": "The bishops are on opposite colours. They can look busy for hours without once bumping into each other.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opposite_bishops-v02.ogg",
+      "text": "Two bishops and not a shared square between them. The pawns may have to settle this disagreement.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opposite_bishops-v03.ogg",
+      "text": "Opposite-coloured bishops. Excellent for avoiding awkward eye contact, less excellent if you needed to fight over the same square.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "protected_passer": [
+    {
+      "file": "protected_passer-v01.ogg",
+      "text": "That passed pawn has another pawn looking after it. Apparently it's the sort of journey one takes with a chaperone.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "protected_passer-v02.ogg",
+      "text": "A protected passer. Free of enemy pawns ahead, and somebody from home is still watching its back.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "protected_passer-v03.ogg",
+      "text": "The passed pawn has acquired a bodyguard. A small one, admittedly, but it does cover the right square.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "back_rank_threat": [
+    {
+      "file": "back_rank_threat-v01.ogg",
+      "text": "The engine sees mate on the back rank. The king has discovered the difference between a sheltered home and a locked room.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "back_rank_threat-v02.ogg",
+      "text": "That's a back-rank mate in the line. The king's own pawns seem to have kept the spare keys.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "back_rank_threat-v03.ogg",
+      "text": "The computer sees a mate along the back row. I think the king would like a window that opens.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "queen_sacrifice": [
+    {
+      "file": "queen_sacrifice-v01.ogg",
+      "text": "That's the queen you're offering. I normally start negotiations rather lower, but the computer hasn't flinched.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "queen_sacrifice-v02.ogg",
+      "text": "The queen is on the menu and the engine still orders the special. That is a slightly unnerving amount of confidence.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "queen_sacrifice-v03.ogg",
+      "text": "A queen for compensation you can't put in your pocket. I would like to see the receipt. The engine seems perfectly happy.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "rook_sacrifice": [
+    {
+      "file": "rook_sacrifice-v01.ogg",
+      "text": "The line gives up a rook and the engine still likes the position. That's a surprisingly expensive way to make a point.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "rook_sacrifice-v02.ogg",
+      "text": "That rook has been offered early retirement. The computer appears to think the pension is worth it.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "rook_sacrifice-v03.ogg",
+      "text": "A whole rook goes in that line. I had assumed the budget meeting would be a little less dramatic.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "exchange_sacrifice": [
+    {
+      "file": "exchange_sacrifice-v01.ogg",
+      "text": "A rook for a minor piece, and the engine still likes your chances. The material column would like to file an objection.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "exchange_sacrifice-v02.ogg",
+      "text": "The trade leaves you down the exchange. Apparently the rook was worth more on paper than in the meeting.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "exchange_sacrifice-v03.ogg",
+      "text": "A tower for a smaller employee. The engine thinks the new organisational chart might actually work.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "bishop_sacrifice": [
+    {
+      "file": "bishop_sacrifice-v01.ogg",
+      "text": "A bishop goes in that line, but the engine isn't worried. I wish I could say the same for whoever does the church accounts.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "bishop_sacrifice-v02.ogg",
+      "text": "You're offering the bishop and keeping the advantage in the line. I suppose somebody had to take a vow of poverty.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "bishop_sacrifice-v03.ogg",
+      "text": "The bishop is invited to disappear. The computer seems to think that's more useful than keeping him on the payroll.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "knight_sacrifice": [
+    {
+      "file": "knight_sacrifice-v01.ogg",
+      "text": "A knight heads for the exit, and the engine still likes the position. Those things should not sound quite so cheerful together.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "knight_sacrifice-v02.ogg",
+      "text": "The knight goes in that line. I hope the horse was briefed before everybody else approved the plan.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "knight_sacrifice-v03.ogg",
+      "text": "You might lose a knight there, but not the advantage. Somebody please explain that distinction to the horse.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "bishop_pair_lost": [
+    {
+      "file": "bishop_pair_lost-v01.ogg",
+      "text": "The engine's reply breaks up your bishop pair. The remaining bishop has just discovered what a solo career looks like.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "bishop_pair_lost-v02.ogg",
+      "text": "That line leaves you with one bishop instead of two. At least they won't have to agree on the carpet anymore.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "bishop_pair_lost-v03.ogg",
+      "text": "The bishop pair may be splitting up. I hope the surviving one knows which colour the other one used to cover.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "two_rim_knights": [
+    {
+      "file": "two_rim_knights-v01.ogg",
+      "text": "Two knights on the edge. Excellent seats for watching the centre. Slightly less convenient if they wanted to take part.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "two_rim_knights-v02.ogg",
+      "text": "Both knights have gone to the rail. At this rate they'll know the spectators by name.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "two_rim_knights-v03.ogg",
+      "text": "The knights appear to have booked the window seats. I wonder who's going to get up when the centre needs them.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_sicilian": [
+    {
+      "file": "opening_sicilian-v01.ogg",
+      "text": "The Sicilian. White asked for the middle and Black answered from the side. This is how most interesting arguments start.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_sicilian-v02.ogg",
+      "text": "It's the Sicilian. If you ordered a quiet, symmetrical position, I'm afraid they've brought somebody else's lunch.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_najdorf": [
+    {
+      "file": "opening_najdorf-v01.ogg",
+      "text": "Najdorf, and a little pawn move on the edge. Amazing how much trouble fits into one square.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_najdorf-v02.ogg",
+      "text": "The Najdorf. That little pawn step looks like nothing until you read the small print. There is a great deal of small print.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_dragon": [
+    {
+      "file": "opening_dragon-v01.ogg",
+      "text": "The Sicilian Dragon. The bishop gets the long diagonal. Everyone else should read the fire notice.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_dragon-v02.ogg",
+      "text": "A Dragon on the board. No actual dragon, unfortunately. Just a bishop with an unusually long commute.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_french": [
+    {
+      "file": "opening_french-v01.ogg",
+      "text": "The French Defence. Black puts up the little pawn wall and keeps the receipt in case the centre has to come down later.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_french-v02.ogg",
+      "text": "The French. One bishop may have to work from home while the pawns argue about the centre.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_caro_kann": [
+    {
+      "file": "opening_caro_kann-v01.ogg",
+      "text": "The Caro-Kann. Black is building a sensible little house. White is about to test whether the front door actually locks.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_caro_kann-v02.ogg",
+      "text": "The Caro-Kann. The c-pawn brought a hard hat, and the light-squared bishop would like a route out before the walls go up.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_scandinavian": [
+    {
+      "file": "opening_scandinavian-v01.ogg",
+      "text": "The Scandinavian. The d-pawn has gone straight to the counter before anyone had time to take a number.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_scandinavian-v02.ogg",
+      "text": "Scandinavian Defence. Black has decided to ask about the centre now, not after coffee.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_italian": [
+    {
+      "file": "opening_italian-v01.ogg",
+      "text": "The Italian Game. The bishop has gone sightseeing, but it keeps looking at the square next to Black's king.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_italian-v02.ogg",
+      "text": "Ah, the Italian. Lovely development, very cultured. Unless you're the pawn at f seven.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_ruy_lopez": [
+    {
+      "file": "opening_ruy_lopez-v01.ogg",
+      "text": "The Spanish Game. White's bishop is asking the knight a perfectly polite question. It may keep asking for some time.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_ruy_lopez-v02.ogg",
+      "text": "Ruy Lopez. The bishop points at the knight that guards the centre. Very civilised, if you're not the knight.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_scotch": [
+    {
+      "file": "opening_scotch-v01.ogg",
+      "text": "The Scotch. White opens the middle before anybody has found the lid for it.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_scotch-v02.ogg",
+      "text": "Scotch Game. Somebody took one look at the small talk and went straight to the centre.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_petrov": [
+    {
+      "file": "opening_petrov-v01.ogg",
+      "text": "The Petroff. Black sees a knight attack and answers with a matching knight attack. Well, at least somebody read the email.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_petrov-v02.ogg",
+      "text": "Petroff. A remarkably polite form of disagreement. Both knights have decided to be difficult in the same way.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_kings_gambit": [
+    {
+      "file": "opening_kings_gambit-v01.ogg",
+      "text": "The King's Gambit. White has offered the f-pawn and possibly waived the right to a quiet afternoon.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_kings_gambit-v02.ogg",
+      "text": "King's Gambit. A pawn goes up for sale, and the king would like to know who authorised the listing.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_queens_gambit": [
+    {
+      "file": "opening_queens_gambit-v01.ogg",
+      "text": "The Queen's Gambit. The c-pawn is on offer, not the queen. I mention that for everyone's blood pressure.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_queens_gambit-v02.ogg",
+      "text": "Queen's Gambit. White offers a pawn to make a point about the centre. Very good. Much cheaper than offering a queen.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_slav": [
+    {
+      "file": "opening_slav-v01.ogg",
+      "text": "The Slav. Black backs up the d-pawn from c six. The pieces are not all ready, but the foundations have passed inspection.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_slav-v02.ogg",
+      "text": "Slav Defence. The c-pawn is on support duty. It did not get the office with the view.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_london": [
+    {
+      "file": "opening_london-v01.ogg",
+      "text": "The London System. That bishop got out before the rest of the building closed. Very sensible of it.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_london-v02.ogg",
+      "text": "London System. White has a familiar plan. Familiar does not mean the other side has agreed to it.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_english": [
+    {
+      "file": "opening_english-v01.ogg",
+      "text": "The English. One pawn strolls up the side and starts asking very pointed questions about the middle.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_english-v02.ogg",
+      "text": "The English Opening. It starts off-centre, which is not the same thing as minding its own business.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_nimzo": [
+    {
+      "file": "opening_nimzo-v01.ogg",
+      "text": "The Nimzo-Indian. The bishop leans on the knight, and White has to decide how much that knight is worth to the pawn structure.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_nimzo-v02.ogg",
+      "text": "Nimzo-Indian. One bishop makes a very quiet suggestion. Several of White's pawns may end up having to answer it.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_kings_indian": [
+    {
+      "file": "opening_kings_indian-v01.ogg",
+      "text": "The King's Indian. Black is letting White set the table. I wouldn't assume Black plans to leave the furniture there.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_kings_indian-v02.ogg",
+      "text": "King's Indian. Black gets the bishop ready on the long diagonal while White does the decorating in the middle.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_dutch": [
+    {
+      "file": "opening_dutch-v01.ogg",
+      "text": "The Dutch. Black's f-pawn has left the front door open to get a better view of e four. Bold approach to home security.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_dutch-v02.ogg",
+      "text": "Dutch Defence. The f-pawn is in charge of e four. Somebody should probably ask the king what he thinks.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_catalan": [
+    {
+      "file": "opening_catalan-v01.ogg",
+      "text": "The Catalan. The bishop gets the long diagonal, and White may even lend a pawn to keep the view.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_catalan-v02.ogg",
+      "text": "Catalan confirmed. A very quiet-looking bishop has put its name down for a remarkably large piece of the board.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_fools_mate": [
+    {
+      "file": "opening_fools_mate-v01.ogg",
+      "text": "Narrenmatt, or Fool's Mate. That is why I prefer the king's front door to have, you know, a front door.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_fools_mate-v02.ogg",
+      "text": "That's the Fool's Mate pattern. The queen barely had time to take her coat off.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_scholars_mate": [
+    {
+      "file": "opening_scholars_mate-v01.ogg",
+      "text": "Scholar's Mate. Bishop, queen, and one very overworked f-pawn. Quite a short lesson, as lessons go.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_scholars_mate-v02.ogg",
+      "text": "That's the Scholar's Mate pattern. The queen brought the bishop along in case the king asked for a reference.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_legals_mate": [
+    {
+      "file": "opening_legals_mate-v01.ogg",
+      "text": "Legal's Mate. The queen was the shiny object. Apparently the two knights were the appointment.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_legals_mate-v02.ogg",
+      "text": "That's Legal's Mate. If you were counting queens, this is a lovely moment to start counting checks instead.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_berlin": [
+    {
+      "file": "opening_berlin-v01.ogg",
+      "text": "The Berlin Defence. Black's knight has arrived with a clipboard marked 'simplify'. White is not obliged to sign.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_berlin-v02.ogg",
+      "text": "Ah, the Berlin. It sometimes trades queens before either of them has unpacked. They do at least get the afternoon off.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_grunfeld": [
+    {
+      "file": "opening_grunfeld-v01.ogg",
+      "text": "The Grünfeld. White gets to build the big centre. Black gets to be that neighbour who keeps querying the planning permission.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_grunfeld-v02.ogg",
+      "text": "Black has put the d-pawn straight into the argument. If White wants all that central real estate, there will be inspections.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_pirc": [
+    {
+      "file": "opening_pirc-v01.ogg",
+      "text": "The Pirc. White gets the centre. Black stands back and watches, which is exactly how my cat plans an ambush.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_pirc-v02.ogg",
+      "text": "The Pirc Defence. Black is letting the middle get a little overfurnished before deciding where to put the door.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_alekhine": [
+    {
+      "file": "opening_alekhine-v01.ogg",
+      "text": "Alekhine's Defence. The knight invites the pawns to chase it. Black is hoping they forget how far they walked.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_alekhine-v02.ogg",
+      "text": "That knight is about to be followed by several large pawns. From here it looks suspiciously like this was the knight's idea.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_vienna": [
+    {
+      "file": "opening_vienna-v01.ogg",
+      "text": "The Vienna. White starts with the queen's knight. If the f-pawn joins in, this stops being a very respectable afternoon.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_vienna-v02.ogg",
+      "text": "The Vienna Game. It sounds as if we should be waltzing. The pieces are under no obligation to keep to three beats.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_english_sym": [
+    {
+      "file": "opening_english_sym-v01.ogg",
+      "text": "The Symmetrical English. So far Black has copied the homework. The interesting bit is where one of them changes an answer.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_english_sym-v02.ogg",
+      "text": "It's the English in a mirror. Two c-pawns, the same idea. I give it a few moves before somebody takes the comparison personally.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_reti": [
+    {
+      "file": "opening_reti-v01.ogg",
+      "text": "The Réti. White approaches the centre at a polite angle, as if entering a party where the invitations weren't entirely clear.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_reti-v02.ogg",
+      "text": "Réti. The knight arrives first, and the c-pawn asks the central pawn how firmly it intends to stay.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_colle": [
+    {
+      "file": "opening_colle-v01.ogg",
+      "text": "The Colle. White puts the pieces where they usually go, then the e-pawn rings the doorbell. The trick is knowing when.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_colle-v02.ogg",
+      "text": "The Colle System. Very tidy setup. Somewhere in those neat little plans there's an e-pawn waiting to make a mess.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_budapest": [
+    {
+      "file": "opening_budapest-v01.ogg",
+      "text": "The Budapest Gambit. Black lends a pawn and starts looking round for it immediately. So much for the generous part.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_budapest-v02.ogg",
+      "text": "Budapest. The e-pawn is practically handed over at the door. Black has not, however, offered to carry the luggage.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_evans": [
+    {
+      "file": "opening_evans-v01.ogg",
+      "text": "The Evans Gambit. White pays a b-pawn to make the bishop move again. That's a surprisingly expensive parking meter.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_evans-v02.ogg",
+      "text": "Evans Gambit. The b-pawn goes on the table and White buys time for development. I wouldn't try that exchange rate at the bank.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "opening_sveshnikov": [
+    {
+      "file": "opening_sveshnikov-v01.ogg",
+      "text": "The Sveshnikov. Black leaves a square on d five that White would love to sit on, then starts making the rest of the board interesting.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "opening_sveshnikov-v02.ogg",
+      "text": "Sveshnikov. That knight has been asked to move, and d five has been left looking suspiciously comfortable. I doubt the comfort is free.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_move_pawn": [
+    {
+      "file": "piece_move_pawn-v01.ogg",
+      "text": "Pawn power. One small step for a pawn, one less square for everyone to argue about.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_move_pawn-v02.ogg",
+      "text": "A pawn steps out, without a fuss. The rest stand back. That's chess for us.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_pawn_near_queen": [
+    {
+      "file": "piece_pawn_near_queen-v01.ogg",
+      "text": "That pawn has put ‘future queen’ on its résumé. The last two squares would like a word.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_pawn_near_queen-v02.ogg",
+      "text": "Little pawn, with plans unseen. A few more steps, and maybe queen.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_move_knight": [
+    {
+      "file": "piece_move_knight-v01.ogg",
+      "text": "The knight writes an L and calls it navigation. Honestly, I respect the confidence.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_move_knight-v02.ogg",
+      "text": "The knight goes round, the rest go straight. It still gets there. Just don't ask the gate.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_move_bishop": [
+    {
+      "file": "piece_move_bishop-v01.ogg",
+      "text": "A bishop takes the diagonal. Straight lines are easy when nobody agrees what straight means.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_move_bishop-v02.ogg",
+      "text": "The bishop goes on a slant. You can draw him a map, but you can't change his colour.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_move_rook": [
+    {
+      "file": "piece_move_rook-v01.ogg",
+      "text": "The rook doesn't do diagonals. It has a perfectly good ruler and it intends to use it.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_move_rook-v02.ogg",
+      "text": "The rook rolls out, all right and straight. A turn at the corner will have to wait.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_move_queen": [
+    {
+      "file": "piece_move_queen-v01.ogg",
+      "text": "The queen has gone out. Now everyone on the board gets to wonder what sort of mood she was in.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_move_queen-v02.ogg",
+      "text": "The queen moves out, no need to plead. A minor piece could only dream of that degree of freedom.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_move_king": [
+    {
+      "file": "piece_move_king-v01.ogg",
+      "text": "The king has taken one step. I assume there'll be a small ceremony to mark the occasion.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_move_king-v02.ogg",
+      "text": "The king goes one square, nice and slow. The entourage will be along, you know.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_capture_pawn": [
+    {
+      "file": "piece_capture_pawn-v01.ogg",
+      "text": "One pawn off the board. The other pawns have asked me not to call it an expendable position.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_capture_pawn-v02.ogg",
+      "text": "A pawn has gone, and there it lies. The little things still count, surprise, surprise.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_capture_knight": [
+    {
+      "file": "piece_capture_knight-v01.ogg",
+      "text": "The knight has left the board. Could somebody please tell the horse the L-shaped route home?",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_capture_knight-v02.ogg",
+      "text": "A knight goes off to have a rest. Its directions were peculiar at the best of times.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_capture_bishop": [
+    {
+      "file": "piece_capture_bishop-v01.ogg",
+      "text": "A bishop off the board. One diagonal will be accepting flowers, but only on the correct colour.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_capture_bishop-v02.ogg",
+      "text": "That bishop leaves the playing floor. Its slanted memos are required no more.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_capture_rook": [
+    {
+      "file": "piece_capture_rook-v01.ogg",
+      "text": "A rook has gone. Please don't ask the pawns to help move it. They've done enough.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_capture_rook-v02.ogg",
+      "text": "A rook came off. The board looks bigger without all that furniture.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "piece_capture_queen": [
+    {
+      "file": "piece_capture_queen-v01.ogg",
+      "text": "The queen comes off. Hold the applause until we see what the other side gets back.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "piece_capture_queen-v02.ogg",
+      "text": "That's a queen going into the box. Even the spare pieces sat up a little straighter.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "isolated_undefended_pawn": [
+    {
+      "file": "isolated_undefended_pawn-v01.ogg",
+      "text": "Oh, darling. There's independent, and then there's nobody coming to get you.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "isolated_undefended_pawn-v02.ogg",
+      "text": "Look at that pawn. No neighbours, no bodyguard. I hope the rent is cheap.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "pawn_break": [
+    {
+      "file": "pawn_break-v01.ogg",
+      "text": "Ooh. The pawn next door just got an invitation it can take quite literally.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "pawn_break-v02.ogg",
+      "text": "That little pawn has found a side door in the traffic jam. Let's see who opens it.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "queen_trade": [
+    {
+      "file": "queen_trade-v01.ogg",
+      "text": "One queen down, and if the other queen is taken back, that's two divas out in one scene. Brave programming choice.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "queen_trade-v02.ogg",
+      "text": "If they take back, both queens are off the guest list. Someone had better tell the rooks they're hosting.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "connected_passers": [
+    {
+      "file": "connected_passers-v01.ogg",
+      "text": "Two passed pawns, side by side. I do love it when a promotion scheme has a partner in crime.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "connected_passers-v02.ogg",
+      "text": "Look at those two passed pawns, taking the long way to a double coronation. The invitations are a little premature.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "unpins_piece": [
+    {
+      "file": "unpins_piece-v01.ogg",
+      "text": "The king steps aside and suddenly that piece can go wherever it likes. Terrible news for whoever was holding the leash.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "unpins_piece-v02.ogg",
+      "text": "One little move from His Majesty and the pin is gone. You could have done that quietly, you know. I'm glad you didn't.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "rook_semi_open": [
+    {
+      "file": "rook_semi_open-v01.ogg",
+      "text": "Well hello, rook. A whole file to yourself except for one very nervous enemy pawn.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "rook_semi_open-v02.ogg",
+      "text": "The rook has booked a table for one. Unfortunately, there's already a pawn sitting in the good seat.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "king_steps_up": [
+    {
+      "file": "king_steps_up-v01.ogg",
+      "text": "Look who's finally come out from behind the velvet rope. Turns out His Majesty has legs.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "king_steps_up-v02.ogg",
+      "text": "No queens, no rooks, and suddenly the king is happy to do his own walking. Character development.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "en_passant": [
+    {
+      "file": "en_passant-v01.ogg",
+      "text": "En passant. You didn't even have to land on it. Some people do make a terribly elegant exit.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "en_passant-v02.ogg",
+      "text": "The pawn went past, the pawn got caught. There's a reason chess players don't merely watch the destination square.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "fork_rook": [
+    {
+      "file": "fork_rook-v01.ogg",
+      "text": "Oh, very tidy. The rook has sent two invitations, and neither guest can afford to ignore theirs.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "fork_rook-v02.ogg",
+      "text": "The rook has two appointments and no intention of cancelling either. Your move, management.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "fork_bishop": [
+    {
+      "file": "fork_bishop-v01.ogg",
+      "text": "Two targets, one bishop. Funny how a quiet little move suddenly makes both diagonals everybody's business.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "fork_bishop-v02.ogg",
+      "text": "The bishop has just made eye contact with two pieces at once. I think one of them wishes it hadn't.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "fork_pawn": [
+    {
+      "file": "fork_pawn-v01.ogg",
+      "text": "That's the smallest piece on the board, darling, not the least ambitious. It has two threats now.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "fork_pawn-v02.ogg",
+      "text": "One little pawn, two pieces to bother. I do admire someone who makes the most of a limited travel allowance.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "fork_other": [
+    {
+      "file": "fork_other-v01.ogg",
+      "text": "Two things to worry about and only one move to do it with. Well, that's awkward.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "fork_other-v02.ogg",
+      "text": "Oh, a double booking. Same attacker, two targets, and just the one turn to sort it out.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "fork_material": [
+    {
+      "file": "fork_material-v01.ogg",
+      "text": "That's not just a nasty look at two pieces. Follow that line and one of them has to pay for the evening.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    },
+    {
+      "file": "fork_material-v02.ogg",
+      "text": "Mmm. In that line the fork doesn't just make trouble. It comes away with a little souvenir.",
+      "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ]
+}

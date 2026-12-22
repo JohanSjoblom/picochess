@@ -1,0 +1,8 @@
+PicoChess upstream: Johan Sjöblom, 4.4.1, commit 22952c90f9c893bbf44c055992be5ee399e2a23b.
+Android experimental port by Dirk Mollmann with ChatGPT. Source and build material retained in the Android Original-Port project.
+Stockfish 18 ARMv8 official release and source: https://github.com/official-stockfish/Stockfish/releases/tag/sf_18
+Stockfish 16 Classical: matching modified source and original licence supplied here.
+MAME4droid Current 1.41.2 original release and source: https://github.com/seleuco/MAME4droid-Current/releases/tag/v1.41.2
+MAME and MAME4droid copyright and licence notices remain with the original project and packages.
+The ROM archives are a local copy of Dirk’s own Chessnut Evo collection, included solely for Randy’s private compatibility audit. No ROMs were downloaded. Do not redistribute them.
+Artwork and plugins retain their original authors' credits and are provided for Randy's private testing; please do not redistribute this bundle publicly. Check rights and corresponding-source availability before wider distribution.

@@ -1,0 +1,10 @@
+# PicoChess ↔ MAME on Android: local UCI transport
+This is a test adapter, not an engine catalog or a replacement for the user's MAME4droid installation.
+
+`stage_bridge.py` prepares a private copy of the chessengine Lua plugin (Sandro Ronco, Franz Huber & Randy Reade) as `picochessbridge`. The user chooses where the diagnostic stages a fresh disposable run on the Evo. It must not be written into the existing MAME4droid plugin directory. The old plugin and autozug stay as they are.
+
+Sequence protocol: start files `in-000001` onwards, single newline-terminated UCI command each. Publish each command via rename from a draft. The plugin consumes and removes each command, and publishes single response lines as `out-000001` onwards through same-directory rename. A separate, freshly created session avoids old commands. No shell, TCP listener, raw Android app-private access, or ROM included. Asset root is derived from the staged plugin directory via MAME's plugin callback. The first diagnostic contains only the Amsterdam interface; the transport generator can stage any compatible set of existing interface Lua files, or all of them.
+
+Android gate: the selected shared folder must be readable by the diagnostic via SAF and by the installed MAME4droid via its own storage permissions. MAME4droid must also honor the plugin option and run the installed Android Lua implementation. macOS stdin/stdout output cannot substitute for these observations. Minimum success is `uciok`, `readyok`, and a legal Amsterdam move after e2e4, then quit. If no response, distinguish ROM visibly launched but no files returned (plugin/path/permission), versus launch refused, wrong app variant, or invalid ROM.
+
+After the gate, wire only vetted profiles from the scan into the unchanged original Retro menu. The catalog matches profile IDs to devices and media, not one APK per device. Do not mark the candidates playable merely because matching files exist. The production integration must own the session and stop the native engine, and must explicitly account for Android stopping PicoChess on a normal app switch.

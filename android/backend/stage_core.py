@@ -162,6 +162,10 @@ def main():
         "pico_android_narrator", OUT.parents[4] / "packaging/android_narrator.py")
     narrator = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(narrator)
+    select_spec = importlib.util.spec_from_file_location(
+        "pico_android_select_popup", OUT.parents[4] / "packaging/android_select_popup.py")
+    select_popup = importlib.util.module_from_spec(select_spec)
+    select_spec.loader.exec_module(select_popup)
     a.output.parent.mkdir(exist_ok=True, parents=True)
     candidate = a.output.with_suffix(".tmp")
     with candidate.open("wb") as physical, gzip.GzipFile(fileobj=physical, mode="wb", mtime=0) as compressed, \
@@ -247,7 +251,7 @@ def main():
                     board_spec = importlib.util.spec_from_file_location("pico_board_clock_patch", board_path)
                     board_patcher = importlib.util.module_from_spec(board_spec)
                     board_spec.loader.exec_module(board_patcher)
-                    text = viewport.patch_clock(board_patcher.patch(text))
+                    text = select_popup.patch(viewport.patch_clock(board_patcher.patch(text)))
                     contents = text.encode("utf-8")
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
@@ -299,7 +303,7 @@ def main():
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "web/picoweb/templates/settings.html" and not a.pristine_web:
-                    contents = narrator.settings_template(inner.extractfile(info).read())
+                    contents = select_popup.patch(narrator.settings_template(inner.extractfile(info).read()).decode("utf-8")).encode("utf-8")
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "mainloop.py":

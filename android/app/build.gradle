@@ -26,8 +26,8 @@ android {
         applicationId 'de.molli.picochess.original'
         minSdk 24
         targetSdk 35
-        versionCode 133
-        versionName '0.1.132-session-pause-test'
+        versionCode 135
+        versionName '0.1.134-select-popup-test'
         buildConfigField 'String', 'BUNDLED_ENGINE_SHA256', '"' + stockfishRevision + '"'
         buildConfigField 'String', 'CLASSIC_ENGINE_SHA256', '"' + classicRevision + '"'
         ndk { abiFilters 'arm64-v8a' }

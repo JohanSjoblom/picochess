@@ -23,15 +23,30 @@ def settings_template(contents):
         '            if (normalized === "narrator-voice") {\n'
         '                return ["off", "nicole", "hal"];\n'
         '            }\n'
+        '            if (normalized === "narrator-watcher-voice") {\n'
+        '                return ["off", "on"];\n'
+        '            }\n'
+        '            if (normalized === "narrator-frequency") {\n'
+        '                return ["low", "medium", "high"];\n'
+        '            }\n'
     )
     return seams.swap(contents.decode("utf-8"), anchor, entry + anchor).encode("utf-8")
 
 
 def settings_data(contents):
     line = '        self.write({"entries": payload})'
-    extension = '''        if not any(row["key"] == "narrator-voice" for row in payload):
-            payload.append({"key": "narrator-voice", "value": "off", "enabled": True,
-                            "help": "On-device game commentary; Nicole or HAL replaces automatic Watcher speech, not analysis."})
+    extension = '''        for key, default, help_text in (
+                ("narrator-voice", "off", "On-device game commentary: Nicole or HAL. Watcher analysis must stay enabled."),
+                ("narrator-watcher-voice", "off", "Automatic Watcher announcements alongside Nicole or HAL: off (default) or on. Ignored when Narrator is off. Does not disable analysis or requested Coach advice."),
+                ("narrator-frequency", "medium", "Narrator commentary frequency: low, medium (default), or high. Important chess events are still announced.")):
+            row = next((row for row in payload if row["key"] == key), None)
+            if row is None:
+                payload.append({"key": key, "value": default, "enabled": True, "help": help_text})
+            else:
+                row["help"] = help_text
+                if key == "narrator-frequency":
+                    value = str(row["value"]).strip().lower()
+                    row["value"] = value if value in ("low", "medium", "high") else default
         self.write({"entries": payload})'''
     source = seams.swap(contents.decode("utf-8"), line, extension)
     compile(source, "server.py", "exec")

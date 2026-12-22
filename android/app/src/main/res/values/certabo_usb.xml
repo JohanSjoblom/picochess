@@ -1,0 +1,6 @@
+<resources>
+    <string name="certabo_usb_pick">Choose Certabo USB adapter</string>
+    <string name="certabo_usb_connect">Connect the Certabo with a USB OTG data cable, then choose Certabo USB again.</string>
+    <string name="certabo_usb_denied">USB access was not granted. Choose Certabo USB again to retry.</string>
+    <string name="certabo_usb_unavailable">USB host mode is not available on this device.</string>
+</resources>

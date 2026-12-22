@@ -1,0 +1,40 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
+    <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <queries>
+        <package android:name="com.seleuco.mame4d2024"/>
+        <package android:name="com.chessnutech.chessnutevo.launcher"/>
+        <intent><action android:name="intent.chess.provider.ENGINE"/></intent>
+        <intent><action android:name="intent.chess.provider.ACTIVATION"/></intent>
+    </queries>
+    <application android:allowBackup="false" android:label="PicoChess Android" android:icon="@mipmap/pico_launcher" android:roundIcon="@mipmap/pico_launcher"
+                 android:networkSecurityConfig="@xml/local_transport" android:usesCleartextTraffic="false"
+                 android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".MainActivity" android:exported="true"
+                  android:launchMode="singleTask" android:configChanges="orientation|screenSize|keyboardHidden|touchscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".BoardRestartActivity" android:exported="false"
+                  android:process=":board_restart" android:configChanges="orientation|screenSize|keyboardHidden"/>
+        <provider android:name=".RetroInstalledRomProvider"
+                  android:authorities="${applicationId}.retro-installed-rom"
+                  android:exported="false" android:grantUriPermissions="true"/>
+        <service android:name=".RetroWorkerService" android:exported="false" android:process=":retro" android:stopWithTask="true"/>
+        <service android:name=".PicoSessionService" android:exported="false" android:stopWithTask="true"
+                 android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keep a user-initiated offline chess session and its connected board available during a brief app switch or screen lock."/>
+        </service>
+        <service android:name=".PicoCoreService" android:exported="false" android:process=":core" android:stopWithTask="true"/>
+    </application>
+</manifest>

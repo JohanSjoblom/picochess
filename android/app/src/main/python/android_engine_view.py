@@ -1,0 +1,213 @@
+"""Private, read-only snapshot for an installed Android engine artwork provider."""
+from configparser import ConfigParser, Error as ConfigError
+from pathlib import Path
+import json
+import math
+import time
+
+def provider_for(daemon, imports):
+    engine = getattr(daemon, "engine", None)
+    if imports is not None and engine is not None and getattr(engine, "file", None):
+        return imports.launch_id_for(Path(engine.file))
+    return None
+
+def overlay_levels(profile):
+    """Read only the existing host-side Overlay flag from a .uci level file."""
+    if not profile:
+        return {}
+    parser = ConfigParser(interpolation=None)
+    try:
+        parser.read_string(str(profile))
+        settings = {}
+        for name in ("DEFAULT", *parser.sections()):
+            value = parser[name].get("Overlay", "").strip().casefold()
+            if value in ("true", "false"):
+                settings[name] = value
+        return settings
+    except ConfigError:
+        return {}
+
+def overlay_level_value(settings, name):
+    return settings.get(name, settings.get("Default", settings.get("DEFAULT")))
+
+def install_gesture(main_loop, imports, launcher):
+    toggle_viewer = getattr(launcher, "toggleOexArtwork", None)
+    toggle_retro = getattr(launcher, "toggleRetroArtwork", None)
+    if toggle_viewer is None and toggle_retro is None:
+        return
+
+    async def switch_artwork_window(self):
+        # Johann's process_fen has already accepted the physical lift/return.
+        # Only route its window action; do not make a second gesture detector.
+        if self.emulation_mode():
+            if toggle_retro is not None and self.state.dgtmenu.get_engine_rdisplay():
+                toggle_retro()
+        elif toggle_viewer is not None:
+            provider = provider_for(self, imports)
+            if provider and str(self.engine.get_pgn_options().get("Overlay", "")).casefold() == "true":
+                toggle_viewer(provider)
+
+    main_loop.switch_artwork_window = switch_artwork_window
+
+def own_book_option(engine):
+    options = engine.get_options()
+    option = options.get("OwnBook")
+    return option if option is not None and option.type == "check" else None
+
+def own_book_state(engine):
+    option = own_book_option(engine)
+    if option is None:
+        return None
+    requested = getattr(engine, "_android_view_own_book", None)
+    if type(requested) is bool:
+        return requested
+    value = engine.get_pgn_options().get(option.name, option.default)
+    return option.parse(value)
+
+def install_own_book(engine, imports, provider):
+    """Apply the existing UCI option at the next search without cancelling a move."""
+    option = own_book_option(engine)
+    if option is None:
+        return
+    protocol = engine.engine
+    saved = imports.view_book_prefs.get(provider)
+    if type(saved) is bool:
+        engine._android_view_own_book = saved
+    go = protocol._go
+    def with_book(*args, **kwargs):
+        desired = getattr(engine, "_android_view_own_book", None)
+        if type(desired) is bool:
+            protocol._setoption(option.name, desired)
+        return go(*args, **kwargs)
+    protocol._go = with_book
+
+def set_own_book(daemon, imports, provider, enabled):
+    if (type(enabled) is not bool or not provider or
+            provider_for(daemon, imports) != provider or own_book_option(daemon.engine) is None):
+        return False
+    prefs = {**imports.view_book_prefs, provider: enabled}
+    imports._save(prefs, imports.view_book_file)
+    imports.view_book_prefs = prefs
+    daemon.engine._android_view_own_book = enabled
+    return True
+
+def _lamp_state(state, engine):
+    """Report live playing state, not the viewer's local board orientation."""
+    lamps = {}
+    thinking = getattr(engine, "is_thinking", None)
+    if callable(thinking):
+        lamps["searching"] = bool(thinking())
+    user_turn = getattr(state, "is_user_turn", None)
+    if callable(user_turn):
+        mode = getattr(getattr(state, "interaction_mode", None), "name", "")
+        lamps["yourMove"] = bool(
+            mode in {"NORMAL", "BRAIN", "REMOTE", "TRAINING"}
+            and user_turn()
+            and not lamps.get("searching")
+            and not state.game.is_game_over()
+            and not any(getattr(state, name, False) for name in (
+                "done_computer_fen", "position_mode", "set_position_ack_target_fen",
+                "takeback_active", "error_fen",
+            ))
+        )
+    return lamps
+
+
+def playing_side(state):
+    if getattr(getattr(state, "interaction_mode", None), "name", "") not in {"NORMAL", "BRAIN", "TRAINING"}:
+        return None
+    name = getattr(getattr(state, "play_mode", None), "name", "")
+    return name == "USER_BLACK" if name in {"USER_WHITE", "USER_BLACK"} else None
+
+
+def game_action(daemon, imports, provider, action):
+    if type(action) is not str or action not in {"new", "take-back", "black", "white", "move"}:
+        return False
+    if not provider or provider_for(daemon, imports) != provider:
+        return False
+    return game_event(daemon.state, daemon.engine, action)
+
+
+def game_event(state, engine, action):
+    from dgt.api import Event
+    black = playing_side(state)
+    if black is None:
+        return False
+    if action == "new":
+        return Event.NEW_GAME(pos960=518)
+    if action == "take-back":
+        return Event.TAKE_BACK(take_back="TAKEBACK") if state.game.move_stack else False
+    if action in {"black", "white"}:
+        return Event.SWITCH_SIDES() if black != (action == "black") else None
+    if action == "move":
+        if state.game.is_game_over() or any(getattr(state, n, False) for n in (
+            "done_computer_fen", "position_mode", "set_position_ack_target_fen", "takeback_active", "error_fen",
+        )):
+            return False
+        return Event.PAUSE_RESUME() if engine.is_thinking() or not state.is_user_turn() else Event.SWITCH_SIDES()
+    return False
+
+
+def snapshot(daemon, imports):
+    engine_id = provider_for(daemon, imports)
+    if not engine_id:
+        return {"available": False}
+    state = daemon.state
+    game = state.game
+    moves = [m.uci() for m in game.move_stack]
+    tc = getattr(state, "time_control", None)
+    clocks = {}
+    if tc is not None:
+        now = time.time()
+        for color, key in ((True, "whiteSeconds"), (False, "blackSeconds")):
+            seconds = tc.internal_time.get(color)
+            if seconds is None or not math.isfinite(seconds):
+                continue
+            if color == tc.active_color and tc.start_time is not None:
+                seconds -= max(0, now - tc.start_time)
+            clocks[key] = max(0, math.ceil(seconds))
+    own_book = own_book_state(daemon.engine)
+    book_state = {} if own_book is None else {"ownBook": own_book}
+    black = playing_side(state)
+    controls = {} if black is None else {"userBlack": black}
+    return {"available": True, "provider": engine_id, "fen": game.fen(),
+            "initialFen": game.root().fen(), "moves": moves,
+            "lastMove": moves[-1] if moves else "",
+            "generation": getattr(state, "game_generation", 0), **clocks, **book_state, **controls, **_lamp_state(state, daemon.engine)}
+
+def routes(app, daemon_getter, imports):
+    from tornado.web import RequestHandler
+    class ViewerState(RequestHandler):
+        def set_default_headers(self):
+            self.set_header("Cache-Control", "no-store")
+        def get(self):
+            self.write(snapshot(daemon_getter(), imports))
+        async def post(self):
+            if len(self.request.body) > 1024:
+                self.set_status(400)
+                return
+            try:
+                payload = json.loads(self.request.body)
+                if isinstance(payload, dict) and set(payload) == {"provider", "gameAction"}:
+                    event = game_action(daemon_getter(), imports, payload["provider"], payload["gameAction"])
+                    if event is False:
+                        self.set_status(409)
+                        return
+                    if event is not None:
+                        from utilities import Observable
+                        await Observable.fire(event)
+                    self.write({"accepted": True})
+                    return
+                if not isinstance(payload, dict) or set(payload) != {"provider", "ownBook"}:
+                    raise ValueError("Invalid OwnBook request")
+                if not set_own_book(daemon_getter(), imports, payload["provider"], payload["ownBook"]):
+                    self.set_status(409)
+                    return
+            except (ValueError, UnicodeError):
+                self.set_status(400)
+                return
+            except OSError:
+                self.set_status(503)
+                return
+            self.write({"ownBook": payload["ownBook"]})
+    app.add_handlers(r"127\.0\.0\.1", [(r"/android/engine-view/state", ViewerState)])

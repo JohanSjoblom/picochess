@@ -1,0 +1,407 @@
+package de.molli.picochess.original;
+
+import android.content.ContentResolver;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.UriPermission;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Environment;
+import android.os.Build;
+import android.provider.DocumentsContract;
+import android.provider.MediaStore;
+import android.util.AtomicFile;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import org.json.*;
+
+/** SAF grants are per app. Only the user's chosen documents are indexed. */
+final class RetroFolders {
+    static final String PKG="com.seleuco.mame4d2024";
+    static final String ACTIVITY="com.seleuco.mame4droid.MAME4droid";
+    static final String AUTHORITY="com.android.externalstorage.documents";
+    static final String DIR=DocumentsContract.Document.MIME_TYPE_DIR;
+    static final int READ=Intent.FLAG_GRANT_READ_URI_PERMISSION, WRITE=Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+    static final String INSTALL="installation", ROMS="roms", ARTWORK="artwork", WORK="workspace";
+    private static final String WORK_PARENT_ID="primary:Documents";
+    private static final String WORK_ID=WORK_PARENT_ID+"/PicoChess";
+    private static final String WORK_RELATIVE_PATH=Environment.DIRECTORY_DOCUMENTS+"/PicoChess/";
+    private static final String[] COLS={
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE
+    };
+
+    static final class Node {
+        final Uri tree,uri;
+        final String id,name;
+        final boolean directory;
+        Node(Uri tree,String id,String name,boolean directory) {
+            this.tree=tree; this.id=id; this.name=name; this.directory=directory;
+            uri=DocumentsContract.buildDocumentUriUsingTree(tree,id);
+        }
+    }
+
+    static final class Entry {
+        final String machine, romName;
+        final Uri romUri;
+        final Node root;
+        final String artwork;
+        final SortedSet<String> extraRomPaths;
+        final Map<String,Uri> embeddedRoms;
+        final Node embeddedArtwork;
+        Entry(String m,Node direct,Map<String,Uri> roms,Node art){
+            machine=m; romUri=direct.uri; romName=direct.name;
+            root=null; artwork=null; extraRomPaths=Collections.emptySortedSet();
+            embeddedRoms=Collections.unmodifiableMap(new LinkedHashMap<>(roms));
+            embeddedArtwork=art;
+        }
+    }
+
+    static final class Result {
+        boolean installed,configured,hasArtworkFolder;
+        String status="choose-roms", source="none";
+        final Map<String,Entry> entries=new TreeMap<>();
+        String json() throws JSONException {
+            return new JSONObject().put("installed",installed).put("configured",configured)
+                .put("status",status).put("source",source).put("needsRomFolder",!configured)
+                .put("hasArtworkFolder",hasArtworkFolder)
+                .put("available",new JSONArray(entries.keySet())).toString();
+        }
+    }
+
+    final Context context;
+    final ContentResolver resolver;
+    private final AtomicFile settings;
+
+    RetroFolders(Context ctx){
+        context=ctx;
+        resolver=ctx.getContentResolver();
+        settings=new AtomicFile(new File(ctx.getFilesDir(),"retro-saf.json"));
+    }
+
+    JSONObject read(){
+        try{return new JSONObject(new String(settings.readFully(),StandardCharsets.UTF_8));}
+        catch(IOException|JSONException e){return new JSONObject();}
+    }
+
+    Uri previous(String key){
+        String value=read().optString(key);
+        return value.isEmpty()?null:Uri.parse(value);
+    }
+
+    static Uri workspaceParentUri(){
+        return DocumentsContract.buildDocumentUri(AUTHORITY,WORK_PARENT_ID);
+    }
+
+    /**
+     * Create only a public directory via Android's Files MediaStore, not
+     * unrestricted filesystem access. The temporary row is ours and is
+     * removed immediately. The user must still grant the exact folder in SAF.
+     */
+    Uri prepareWorkspace() {
+        File workspace=new File(Environment.getExternalStorageDirectory(),WORK_RELATIVE_PATH);
+        try{
+            if(workspace.isDirectory())
+                return DocumentsContract.buildDocumentUri(AUTHORITY,WORK_ID);
+        }catch(SecurityException unavailable){/* Scoped-storage provider owns the directory. */}
+        if(Build.VERSION.SDK_INT<29)return workspaceParentUri();
+        Uri marker=null;
+        try{
+            ContentValues values=new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME,"picochess-setup-"+UUID.randomUUID()+".txt");
+            values.put(MediaStore.MediaColumns.MIME_TYPE,"text/plain");
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,WORK_RELATIVE_PATH);
+            values.put(MediaStore.MediaColumns.IS_PENDING,1);
+            marker=resolver.insert(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),values);
+            if(marker!=null){
+                // AOSP materializes the parent during insertion. Opening the
+                // app-owned marker also covers providers which defer creation.
+                try(OutputStream out=resolver.openOutputStream(marker,"w")){
+                    if(out!=null){out.write(10);out.flush();}
+                }
+                return DocumentsContract.buildDocumentUri(AUTHORITY,WORK_ID);
+            }
+        }catch(IOException|RuntimeException refused){
+            // Older or vendor-specific providers may deny this media collection.
+            // SAF then opens Documents, where PicoChess can be created once.
+        }finally{
+            if(marker!=null){
+                try{resolver.delete(marker,null,null);}
+                catch(RuntimeException ignored){/* A pending row expires via the provider. */}
+            }
+        }
+        return workspaceParentUri();
+    }
+
+    private static boolean overlap(Node a,Node b){
+        if(a==null||b==null)return false;
+        String x=a.id.toLowerCase(Locale.ROOT), y=b.id.toLowerCase(Locale.ROOT);
+        return x.equals(y)||x.startsWith(y+"/")||y.startsWith(x+"/");
+    }
+
+    void select(Uri tree,int flags,String key)throws IOException {
+        boolean isWork=WORK.equals(key);
+        if(!isWork&&!INSTALL.equals(key)&&!ROMS.equals(key)&&!ARTWORK.equals(key))throw new IOException("Unknown folder request");
+        Node root=treeRoot(tree);
+        int needed=READ|(isWork?WRITE:0);
+        if(root==null || (isWork && (!WORK_ID.equals(root.id)||raw(root)==null)))
+            throw new IOException(isWork?"Choose Documents/PicoChess only.":"Choose a readable storage folder.");
+        if(isWork&&(overlap(root,treeRoot(previous(INSTALL)))||overlap(root,treeRoot(previous(ROMS)))
+            ||overlap(root,treeRoot(previous(ARTWORK)))))
+            throw new IOException("Use a separate folder for PicoChess's temporary sessions.");
+        if((flags&needed)!=needed)throw new IOException("Android did not grant the required folder access.");
+        resolver.takePersistableUriPermission(tree,needed);
+        if(!isWork){
+            for(UriPermission permission:resolver.getPersistedUriPermissions())
+                if(tree.equals(permission.getUri())&&permission.isWritePermission()){
+                    // Old engineering builds may have requested a write grant.
+                    try{resolver.releasePersistableUriPermission(tree,WRITE);}catch(SecurityException ignored){}
+                    break;
+                }
+        }
+        JSONObject state=read();
+        String prior=state.optString(key);
+        FileOutputStream out=null;
+        try{
+            state.put(key,tree.toString());
+            out=settings.startWrite();
+            out.write(state.toString().getBytes(StandardCharsets.UTF_8));
+            settings.finishWrite(out);
+            if(!prior.isEmpty()&&!prior.equals(tree.toString())
+                && (INSTALL.equals(key)||!prior.equals(state.optString(INSTALL)))
+                && (ROMS.equals(key)||!prior.equals(state.optString(ROMS)))
+                && (ARTWORK.equals(key)||!prior.equals(state.optString(ARTWORK)))
+                && (WORK.equals(key)||!prior.equals(state.optString(WORK)))){
+                Uri obsolete=Uri.parse(prior);
+                for(UriPermission permission:resolver.getPersistedUriPermissions())
+                    if(obsolete.equals(permission.getUri())){
+                        int granted=(permission.isReadPermission()?READ:0)|(permission.isWritePermission()?WRITE:0);
+                        try{resolver.releasePersistableUriPermission(obsolete,granted);}catch(SecurityException ignored){}
+                        break;
+                    }
+            }
+        }catch(IOException|JSONException e){
+            if(out!=null)settings.failWrite(out);
+            throw new IOException("Could not save MAME folder choice",e);
+        }
+    }
+
+    private boolean granted(Uri tree,boolean write){
+        if(tree==null)return false;
+        for(UriPermission p:resolver.getPersistedUriPermissions())
+            if(tree.equals(p.getUri())&&p.isReadPermission()&&(!write||p.isWritePermission()))return true;
+        return false;
+    }
+
+    static Node treeRoot(Uri u){
+        try {
+            if(u==null||!AUTHORITY.equals(u.getAuthority())||!"content".equals(u.getScheme())||!DocumentsContract.isTreeUri(u))
+                return null;
+            String id=DocumentsContract.getTreeDocumentId(u);
+            int i=id.lastIndexOf('/');
+            return new Node(u,id,i>=0?id.substring(i+1):id,true);
+        }catch(RuntimeException e){return null;}
+    }
+
+    // Only the internal volume has a tested raw mapping for MAME's Lua mailbox.
+    // No directory escapes or command-line delimiters in a derived argument.
+    static String raw(Node n) {
+        if(n==null||!n.id.startsWith("primary:"))return null;
+        String rel=n.id.substring(8);
+        if(rel.isEmpty()||rel.length()>260)return null;
+        for(String s:rel.split("/",-1)){
+            if(!s.matches("[\\p{L}\\p{N} ._()+=,@!-]+")||s.equals(".")||s.equals(".."))return null;
+        }
+        if(rel.equals("Android/data")||rel.startsWith("Android/data/")||
+            rel.equals("Android/obb")||rel.startsWith("Android/obb/"))return null;
+        return new File(Environment.getExternalStorageDirectory(),rel).getAbsolutePath();
+    }
+
+    Map<String,Node> children(Node parent)throws IOException{
+        Map<String,Node> seen=new LinkedHashMap<>();
+        Uri uri=DocumentsContract.buildChildDocumentsUriUsingTree(parent.tree,parent.id);
+        try(Cursor c=resolver.query(uri,COLS,null,null,null)){
+            if(c==null)throw new IOException("Android cannot read the selected folder");
+            while(c.moveToNext()){
+                String id=c.getString(0),name=c.getString(1);
+                if(id!=null&&name!=null)seen.putIfAbsent(name.toLowerCase(Locale.ROOT),
+                    new Node(parent.tree,id,name,DIR.equals(c.getString(2))));
+                if(seen.size()>=30000)break;
+            }
+        }catch(RuntimeException e){throw new IOException("Android cannot read the selected folder",e);}
+        return seen;
+    }
+
+    private void importRoms(Map<String,Node> children,Map<String,Node> roms){
+        for(Node n:children.values()){
+            if(n.directory)continue;
+            String name=n.name.toLowerCase(Locale.ROOT);
+            if(!name.matches("[a-z0-9_]{1,48}\\.(zip|7z)"))continue;
+            String m=name.substring(0,name.lastIndexOf('.'));
+            roms.putIfAbsent(m,n);
+        }
+    }
+
+    boolean installed(){
+        File lib=new File(context.getApplicationInfo().nativeLibraryDir);
+        return new File(lib,"libMAME4droid.so").isFile()
+            && new File(lib,"libmame4droid-jni.so").isFile();
+    }
+
+    String packageRevision(String machine){
+        try{
+            android.content.pm.PackageInfo info=context.getPackageManager().getPackageInfo(context.getPackageName(),0);
+            return EngineRevision.digest("retro-embedded",machine,info.versionName,Long.toString(info.lastUpdateTime));
+        }catch(android.content.pm.PackageManager.NameNotFoundException e){return null;}
+    }
+
+    private JSONObject catalog()throws IOException,JSONException {
+        try(InputStream in=context.getAssets().open("retro/direct-roms.json")){
+            return new JSONObject(readBounded(in,131072));
+        }
+    }
+
+    private static String readBounded(InputStream in,int max)throws IOException{
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        byte[] buf=new byte[4096];int n;
+        while((n=in.read(buf))!=-1){
+            if(data.size()+n>max)throw new IOException("Retro index exceeds size limit");
+            data.write(buf,0,n);
+        }
+        return new String(data.toByteArray(),StandardCharsets.UTF_8);
+    }
+
+    private Node artworkFolder(){
+        Uri chosen=previous(ARTWORK);
+        try{
+            if(chosen!=null){
+                Node art=treeRoot(chosen);
+                if(art!=null&&granted(chosen,false)){
+                    children(art); // validate the persisted grant against the provider
+                    return art;
+                }
+                return null;  // never silently switch a changed explicit choice
+            }
+            Uri legacy=previous(INSTALL);
+            Node root=treeRoot(legacy);
+            if(root!=null&&granted(legacy,false)){
+                Node art=children(root).get("artwork");
+                if(art!=null&&art.directory){
+                    children(art);
+                    return art;
+                }
+            }
+        }catch(IOException|RuntimeException ignored){/* Artwork is optional. */}
+        return null;
+    }
+
+    Result scan() {
+        Result result=new Result();
+        result.installed=installed();
+        if(!result.installed){result.status="mame-missing";return result;}
+        Node art=artworkFolder();
+        result.hasArtworkFolder=art!=null;
+        Uri romFolder=previous(ROMS);
+        Node romRoot=treeRoot(romFolder);
+        if(romFolder==null)return result;
+        if(romRoot==null||!granted(romFolder,false)){
+            result.status="storage-unavailable";
+            return result;
+        }
+        try{
+            Map<String,Node> inside=children(romRoot);
+            result.configured=true;
+            result.source="shared";
+            Map<String,Node> roms=new HashMap<>();
+            importRoms(inside,roms);
+            // Old builds let the user point at a data folder containing roms/.
+            Node legacyChild=inside.get("roms");
+            if(legacyChild!=null&&legacyChild.directory){
+                try{importRoms(children(legacyChild),roms);}catch(IOException ignored){}
+            }
+            JSONObject catalog=catalog();
+            Iterator<String> keys=catalog.keys();
+            while(keys.hasNext()){
+                String machine=keys.next();
+                Node direct=roms.get(machine);
+                if(direct==null)continue;
+                Map<String,Uri> needed=new LinkedHashMap<>();
+                needed.put(direct.name.toLowerCase(Locale.ROOT),direct.uri);
+                JSONArray requirements=catalog.getJSONArray(machine);
+                boolean match=true;
+                for(int i=0;i<requirements.length();i++){
+                    Node dep=roms.get(requirements.getString(i));
+                    if(dep==null){match=false;break;}
+                    needed.put(dep.name.toLowerCase(Locale.ROOT),dep.uri);
+                }
+                if(match)result.entries.put(machine,new Entry(machine,direct,needed,art));
+            }
+            result.status=result.entries.isEmpty()?"no-matches":"ready";
+        }catch(IOException|RuntimeException|JSONException e){
+            result.entries.clear(); result.configured=false; result.status="storage-unavailable";
+        }
+        return result;
+    }
+
+    Uri create(Uri parent,String mime,String name)throws IOException{
+        Uri created=DocumentsContract.createDocument(resolver,parent,mime,name);
+        if(created==null)throw new IOException("Cannot create Retro session document: "+name);
+        return created;
+    }
+
+    Uri rename(Uri file,String name)throws IOException{
+        Uri next=DocumentsContract.renameDocument(resolver,file,name);
+        // MAME may have consumed it already: the returned document ID is enough.
+        if(next==null||!DocumentsContract.getDocumentId(next).endsWith("/"+name))
+            throw new IOException("Cannot publish Retro session document: "+name);
+        return next;
+    }
+
+    void write(Uri file,InputStream data)throws IOException{
+        try(OutputStream out=resolver.openOutputStream(file,"w")){
+            if(out==null)throw new IOException("Cannot write Retro session document");
+            byte[] buf=new byte[8192];int n;
+            while((n=data.read(buf))!=-1)out.write(buf,0,n);
+        }
+    }
+
+    void stage(Uri parent,String name,String asset)throws IOException{
+        try(InputStream in=context.getAssets().open("retro/"+asset)){
+            Uri uri=create(parent,"application/octet-stream",name);
+            if(!DocumentsContract.getDocumentId(uri).endsWith("/"+name))uri=rename(uri,name);
+            write(uri,in);
+        }
+    }
+
+    void stageInterfaces(Uri dest,String machine)throws IOException {
+        final java.util.regex.Pattern reference=java.util.regex.Pattern.compile(
+            "load_interface\\(\"([a-z0-9_]{1,48})\"\\)");
+        Deque<String> pending=new ArrayDeque<>();
+        Set<String> seen=new HashSet<>();
+        pending.add(machine);
+        while(!pending.isEmpty()){
+            String name=pending.remove();
+            if(!seen.add(name))continue;
+            if(seen.size()>40)throw new IOException("Too many Retro Lua interface dependencies");
+            String asset="picochessbridge/interfaces/"+name+".lua";
+            try(InputStream in=context.getAssets().open("retro/"+asset)){
+                ByteArrayOutputStream data=new ByteArrayOutputStream();
+                byte[] buf=new byte[4096];int n;
+                while((n=in.read(buf))!=-1){
+                    if(data.size()+n>196608)throw new IOException("Retro Lua interface is too large");
+                    data.write(buf,0,n);
+                }
+                java.util.regex.Matcher m=reference.matcher(new String(data.toByteArray(),StandardCharsets.UTF_8));
+                while(m.find())pending.add(m.group(1));
+            }
+            stage(dest,name+".lua",asset);
+        }
+    }
+
+    Node child(Node parent,String name)throws IOException{
+        return children(parent).get(name.toLowerCase(Locale.ROOT));
+    }
+}

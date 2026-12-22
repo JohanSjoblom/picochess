@@ -315,6 +315,7 @@ BROWSER_MODES = {
     "retro-boot-audio":"PICO_VERIFY_RETRO_BOOT_AUDIO",
     "retro-boot-failure":"PICO_VERIFY_RETRO_BOOT_FAILURE",
     "level":"PICO_VERIFY_CUSTOM",
+    "select-popup":"PICO_VERIFY_ANDROID_SELECT_POPUP",
     "session-pause":"PICO_VERIFY_SESSION_PAUSE",
     "session-pause-evo":"PICO_VERIFY_SESSION_PAUSE_EVO",
     "session-pause-retro":"PICO_VERIFY_RETRO_LIFT,PICO_VERIFY_SESSION_PAUSE_RETRO",

@@ -369,6 +369,38 @@ async def browser(base, token, state_dir, tmp):
             print("PASS original Android core + real Stockfish: pause/resume same position, active clock frozen, background move rejected, continued through original UI.",flush=True)
             ws.close()
             return
+        if os.getenv("PICO_VERIFY_ANDROID_SELECT_POPUP")=="1":
+            await cdp("Page.navigate",url=base+"/settings")
+            choice='tr[data-key="narrator-voice"] .setting-value'
+            query="document.querySelector("+json.dumps(choice)+")"
+            await wait("!!"+query)
+            assert await ev("Array.from("+query+".options,x=>x.value)")==["off","nicole","hal"]
+            before=await ev(query+".value")
+            await ev(query+".scrollIntoView({block:'center'})")
+            rect=await ev("(()=>{let r="+query+".getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()")
+            await cdp("Input.dispatchMouseEvent",type="mousePressed",x=rect["x"],y=rect["y"],button="left",clickCount=1)
+            await cdp("Input.dispatchMouseEvent",type="mouseReleased",x=rect["x"],y=rect["y"],button="left",clickCount=1)
+            await wait("!!document.querySelector('.pico-android-select-overlay')")
+            assert await ev("Array.from(document.querySelectorAll('.pico-android-select-overlay button')).slice(0,3).map(x=>x.textContent)")==["off","nicole","hal"]
+            assert await ev(query+".value")==before
+            await asyncio.sleep(.35)
+            await ev("document.querySelectorAll('.pico-android-select-overlay button')[1].click()")
+            assert await ev(query+".value")=="nicole"
+            assert await ev("!document.querySelector('.pico-android-select-overlay')")
+            await ev(query+".click()")
+            await wait("!!document.querySelector('.pico-android-select-overlay')")
+            await asyncio.sleep(.35)
+            await ev("document.querySelector('.pico-android-select-overlay button[aria-label=Cancel]').click()")
+            assert await ev(query+".value")=="nicole"
+            await ev("document.querySelector('#saveBtn').click()")
+            await wait("document.querySelector('#status').textContent==='Settings saved.'")
+            assert "narrator-voice = nicole" in (state_dir/"picochess.ini").read_text()
+            await cdp("Page.navigate",url=base+"/settings")
+            await wait("!!"+query)
+            assert await ev(query+".value")=="nicole"
+            print("PASS Android in-page single-choice selector: actual pointer, original values, cancel and persist; no native select popup.",flush=True)
+            ws.close()
+            return
         if os.getenv("PICO_VERIFY_ANDROID_NARRATOR")=="1":
             from base64 import b64encode
             from tarfile import open as tar_open

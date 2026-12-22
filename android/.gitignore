@@ -16,6 +16,8 @@ Tests/Pruefberichte/
 # or obtain matching inputs before building from a fresh checkout.
 /app/src/main/jniLibs/
 /app/src/main/assets/picochess-core.payload
+/app/src/main/assets/picochess-core.payload-*-backup
+/app/src/main/assets/picochess-core.popup-tmp
 /app/src/main/assets/retro/mame-support.zip
 /packaging/wheels/*.whl
 

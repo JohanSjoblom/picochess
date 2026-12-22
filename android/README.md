@@ -1,7 +1,8 @@
 # PicoChess for Android (experimental port)
 
-Dirk Mollmann's Android developer snapshot, version 0.1.132 (versionCode
-133), imported for development on branch `666-android`. Its pinned PicoChess
+Dirk Mollmann's Android developer snapshot, originally version 0.1.132
+(versionCode 133), imported for development on branch `666-android`. The
+current snapshot is 0.1.134 (versionCode 135). Its pinned PicoChess
 4.4.1 core is commit `22952c90f9c893bbf44c055992be5ee399e2a23b`, which
 was also the branch HEAD at import time.
 
@@ -29,9 +30,11 @@ Android adaptations. The eight are `dgt/display.py`, `mainloop.py`,
 `picotalker.py`, `picotutor.py`, `server.py`, `web/picoweb/static/js/app.js`,
 `web/picoweb/templates/clock.html` and `web/picoweb/templates/settings.html`.
 The payload also includes resources and three new Narrator modules.
-See [Dirk's upstream diff](handoff/UPSTREAM-CHANGES.diff) for the actual
-changes. `backend/stage_core.py` is the canonical way to generate the
-Android runtime from the shared repository.
+See [Dirk's original upstream diff](handoff/UPSTREAM-CHANGES.diff) for the
+0.1.132 changes and the [0.1.134 update guide](handoff/START%20HERE%20-%20update%20from%200.1.132.md)
+for the subsequent WebView select popup fix. `backend/stage_core.py`
+is the canonical way to generate the Android runtime from the shared
+repository.
 
 ## Supported scope of the snapshot
 
@@ -128,8 +131,23 @@ Before an official Android release:
   A standalone `asyncio.run(asyncio.to_thread(...))` also timed out in this
   host test environment, without importing PicoChess or the Android code.
 - Java probes and an APK build require the Android SDK, Gradle and a JDK, which
-  are absent on this Raspberry Pi. No Android device was used for this review.
+  are absent in this test environment. No Android device was used for this review.
 
 The source was imported from `PicoChess Android - Randy Developer Package.zip`
 (SHA-256 `7a76ac531cd937541479064f6a10ec9ed5f5baffca2a915fbc82a3dc5b526ff6`).
 The complete original ZIP remains the baseline for reproducing the import.
+
+### 0.1.134 update
+
+The update fixes the Chessnut Evo WebView native select popup crash by using
+an in-page single-choice dialog for Android. The staging script applies it
+to both clock and settings templates. For the existing local 0.1.132
+payload, `python3.11 apply_prepared_payload.py` applies the exact patch
+after checking the template hashes and preserves the previous payload.
+
+The local update verified all 2,094 payload member hashes against the
+previous payload; only `clock.html` and `settings.html` changed. Dirk’s
+`select-popup` browser regression passed with native Linux x86_64 Stockfish
+and Chromium using temporary host-specific test paths. It exercised real
+pointer input, changing a setting, cancel, save and reload. The APK and
+physical Evo verification are reported by Dirk in the update guide.

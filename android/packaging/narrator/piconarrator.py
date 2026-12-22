@@ -25,6 +25,32 @@ def prefs():
         return False, True  # fail safe; ordinary PicoChess voice remains
 
 
+def frequency():
+    """Missing or mistyped settings deliberately use the selective default."""
+    try:
+        value = str(json.loads(SETTINGS.read_text()).get("frequency", "medium")).strip().lower()
+    except (OSError, ValueError, AttributeError):
+        value = "medium"
+    return value if value in ("low", "medium", "high") else "medium"
+
+
+# Concrete tactical events can interrupt the routine silence. The classifier
+# still decides whether the position supports the claim; frequency never invents it.
+URGENT = {"mate_threat", "back_rank_threat", "queen_loss", "rook_loss",
+          "material_loss", "blunder", "fork_material", "double_check",
+          "discovered_check", "recovery", "exchange_sacrifice"}
+ROUTINE = {"quiet", "advantage", "under_pressure", "center_pawn", "development",
+           "safe_check", "recapture_likely"}
+
+
+def priority(topic):
+    if topic in URGENT or topic in SACRIFICE_MOTIFS.values():
+        return "urgent"
+    if topic in ROUTINE or topic.startswith("piece_"):
+        return "routine"
+    return "motif"
+
+
 @dataclass(frozen=True)
 class Snapshot:
     before: str
@@ -514,6 +540,7 @@ class Narrator:
         if not enabled or not still_current():
             return None
         voice, bank=bank_selection()
+        rate=frequency()
         tactics=choose(s,watcher_announced=watcher_announced and watcher_voice,expanded=voice=="nicole" or bool(bank))
         game,ply,revision=owner
         if game!=self.game:
@@ -521,18 +548,20 @@ class Narrator:
             self.last_topic=None
             self.openings_said=set()
             self.last_piece_ply=-99
+            self.topic_history={}
         topic=tactics
         mate=early_mate(s) if standard_start else None
         opening_key=opening_category(opening) if standard_start and 2<=ply<=24 else None
         if mate and bank.get(mate):
             topic=mate
         elif (opening_key and bank.get(opening_key) and opening_key not in self.openings_said
-                and len(self.openings_said)<2 and s and s.depth>=10 and not s.mate
+                and len(self.openings_said)<(2 if rate=="high" else 1) and s and s.depth>=10 and not s.mate
                 and s.mark not in BAD and s.cpl<=85
                 and tactics in (None,"center_pawn","development","quiet","pawn_break",
                                 "isolated_undefended_pawn","rook_semi_open")):
             topic=opening_key
-        if (topic in (None,"quiet") and ply>=3 and ply-self.last_piece_ply>=8):
+        fallback_gap={"high":8,"medium":12,"low":20}[rate]
+        if (topic in (None,"quiet") and ply>=3 and ply-self.last_piece_ply>=fallback_gap):
             fallback=piece_observation(s)
             if fallback and bank.get(fallback):
                 topic=fallback
@@ -540,12 +569,34 @@ class Narrator:
             return None
         slow={"quiet","advantage","under_pressure"}
         gap=(6 if topic in slow else 2) if voice=="nicole" else (12 if topic=="quiet" else 4)
-        if self.last_key==owner or (topic!=mate and ply-self.last_ply<gap):
+        if self.last_key==owner:
             return None
         key=(voice,topic)
-        prior=getattr(self,"last_topic",None)
-        if voice=="nicole" and prior and prior[:2]==key and ply-prior[2]<(12 if topic in slow else 4):
-            return None
+        if rate=="high":
+            # Keep the original, lively personality-dependent commentary mode.
+            if topic!=mate and ply-self.last_ply<gap:
+                return None
+            prior=getattr(self,"last_topic",None)
+            if voice=="nicole" and prior and prior[:2]==key and ply-prior[2]<(12 if topic in slow else 4):
+                return None
+        elif topic!=mate:
+            rank=priority(topic)
+            # Do not narrate the routine first few opening moves. A recognized
+            # opening or genuine tactical event can still be announced.
+            if rank=="routine" and standard_start and ply<7:
+                return None
+            if rank=="urgent":
+                gap,repeat=(2,6) if rate=="medium" else (2,10)
+            elif rank=="motif":
+                gap,repeat=(6,12) if rate=="medium" else (10,18)
+            else:
+                gap,repeat=(10,20) if rate=="medium" else (18,32)
+                if voice=="hal":
+                    gap+=2
+            # Track all recently spoken categories, not just the immediately
+            # preceding one: alternating advantage/development no longer spams.
+            if ply-self.last_ply<gap or ply-self.topic_history.get(key,-99)<repeat:
+                return None
         if bank:
             folder=ROOT/("nicole-clips" if voice=="nicole" else "clips")
             group=bank.get(topic,[])
@@ -563,6 +614,7 @@ class Narrator:
         file=folder/name
         self.last_key,self.last_ply=owner,ply
         self.last_topic=(voice,topic,ply)
+        self.topic_history[key]=ply
         if topic.startswith("opening_"):
             self.openings_said.add(topic)
         if topic.startswith("piece_"):

@@ -430,6 +430,45 @@ async def browser(base, token, state_dir, tmp):
             await wait("!!"+query)
             assert await ev("Array.from("+query+".options,x=>x.value)")==["off","nicole","hal"]
             assert await ev(query+".value")=="off"
+            watcher_query = "document.querySelector('tr[data-key=\"narrator-watcher-voice\"] .setting-value')"
+            await wait("!!"+watcher_query)
+            assert await ev("Array.from("+watcher_query+".options,x=>x.value)")==["off","on"]
+            assert await ev(watcher_query+".value")=="off"
+            frequency_query = "document.querySelector('tr[data-key=\"narrator-frequency\"] .setting-value')"
+            await wait("!!"+frequency_query)
+            assert await ev("Array.from("+frequency_query+".options,x=>x.value)")==["low","medium","high"]
+            assert await ev(frequency_query+".value")=="medium"
+            for choice_idx, frequency in ((0,"low"),(2,"high"),(1,"medium")):
+                await ev(frequency_query+".click()")
+                await wait("!!document.querySelector('.pico-android-select-overlay')")
+                await asyncio.sleep(.35)
+                await ev("document.querySelectorAll('.pico-android-select-overlay button')["+str(choice_idx)+"].click()")
+                assert await ev(frequency_query+".value")==frequency
+                await ev("document.querySelector('#saveBtn').click()")
+                await wait("document.querySelector('#status').textContent==='Settings saved.'")
+                assert "narrator-frequency = "+frequency in (state_dir/"picochess.ini").read_text()
+                await cdp("Page.navigate",url=base+"/settings")
+                await wait("!!"+frequency_query)
+                assert await ev(frequency_query+".value")==frequency
+            print("PASS Android Narrator frequency picker: default medium, low/high/medium save and reload.",flush=True)
+            # Use the same in-page Android select picker as the user, and the
+            # original settings save handler. Merely changing the value is not enough.
+            await ev(watcher_query+".click()")
+            await wait("!!document.querySelector('.pico-android-select-overlay')")
+            await asyncio.sleep(.35)
+            await ev("document.querySelectorAll('.pico-android-select-overlay button')[1].click()")
+            assert await ev(watcher_query+".value")=="on"
+            await ev("document.querySelector('#saveBtn').click()")
+            await wait("document.querySelector('#status').textContent==='Settings saved.'")
+            assert "narrator-watcher-voice = on" in (state_dir/"picochess.ini").read_text()
+            await cdp("Page.navigate",url=base+"/settings")
+            await wait("!!"+watcher_query)
+            assert await ev(watcher_query+".value")=="on"
+            await ev(watcher_query+".click()")
+            await wait("!!document.querySelector('.pico-android-select-overlay')")
+            await asyncio.sleep(.35)
+            await ev("document.querySelectorAll('.pico-android-select-overlay button')[0].click()")
+            assert await ev(watcher_query+".value")=="off"
             await ev(query+".value='nicole';document.querySelector('#saveBtn').click()")
             await wait("document.querySelector('#status').textContent==='Settings saved.'")
             await cdp("Page.navigate",url=base+"/")
@@ -452,19 +491,23 @@ async def browser(base, token, state_dir, tmp):
                 assert status==200,(data,status,body)
                 return body
 
-            async def set_voice(voice):
-                body=json.dumps({"entries":[{"key":"narrator-voice","value":voice,"enabled":True}]}).encode()
+            async def set_voice(voice, watcher_voice=None):
+                entries=[{"key":"narrator-voice","value":voice,"enabled":True}]
+                if watcher_voice is not None:
+                    entries.append({"key":"narrator-watcher-voice","value":watcher_voice,"enabled":True})
+                body=json.dumps({"entries":entries}).encode()
                 status,response=await asyncio.to_thread(get,base,"/settings/save",token,body,{"Content-Type":"application/json"})
                 assert status==200,(status,response)
 
             async def blunder(voice, turn):
                 group="fixtureVoices["+json.dumps(voice)+"]"
                 # Upstream ignores repeated move coordinates for automatic announcements;
-                # use three equivalent queen blunders, not the same move three times.
+                # use distinct equivalent queen blunders, never repeat a move.
                 placement, source, target = (
                     ("k6r/8/4p3/8/8/8/8/K3Q3","e1","h1"),
                     ("r6k/8/3p4/8/8/8/8/3Q3K","d1","a1"),
                     ("k6r/8/4p3/8/8/8/8/K2Q4","d1","h1"),
+                    ("r6k/8/3p4/8/8/8/8/2Q4K","c1","a1"),
                 )[turn-1]
                 board=chess.Board(placement+" w - - 0 "+str(turn))
                 san=board.san(chess.Move.from_uci(source+target))
@@ -511,6 +554,14 @@ async def browser(base, token, state_dir, tmp):
             assert await ev("!tutorEvents.some(e=>e.event==='WebAudio'&&[...fixtureVoices.nicole,...fixtureVoices.hal].includes(e.audio?.base64))")
             assert "narrator-voice = off" in (state_dir/"picochess.ini").read_text()
             print("PASS off restores the original Watcher voice, preserves its entry and saves to the persistent Android INI.",flush=True)
+            await set_voice("nicole", "on")
+            await blunder("nicole",4)
+            # The Watcher announces its mark before Nicole adds the concrete
+            # material consequence. No later duplicate Watcher announcement.
+            order = await ev("tutorEvents.filter(e=>e.event==='WebAudio').map(e=>fixtureVoices.watcher.includes(e.audio?.base64)?'watcher':fixtureVoices.nicole.includes(e.audio?.base64)?'nicole':'').filter(Boolean)")
+            assert order == ["watcher", "nicole"], order
+            assert "narrator-watcher-voice = on" in (state_dir/"picochess.ini").read_text()
+            print("PASS separate Watcher voice setting: original picker saves, Watcher first, Nicole follows with a separate comment, and analysis stays active.",flush=True)
             ws.close()
             return
 

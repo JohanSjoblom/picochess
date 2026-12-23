@@ -1656,7 +1656,7 @@ const showArtworkButton = document.getElementById('showArtworkBtn');
 function updateShowArtworkButton() {
     if (!showArtworkButton) return;
     const info = window._picoSystemInfo || {};
-    showArtworkButton.hidden = !(isLocalWebClient() && info.has_board === false &&
+    showArtworkButton.hidden = !(isLocalWebClient() &&
         info.is_mame === true && info.rdisplay === true);
 }
 

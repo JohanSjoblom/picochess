@@ -533,7 +533,7 @@ async def main() -> None:
         shutdown_complete,
     )
 
-    if sys.platform.startswith("linux") and board_type == dgt.util.EBoard.NOEBOARD:
+    if sys.platform.startswith("linux"):
         backend = overlay_backend(args.window_control_backend)
         restored = False
         if backend == "x11":

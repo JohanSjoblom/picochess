@@ -44,7 +44,9 @@ class Launcher:
     def __init__(self, base): self.base = Path(base)
     def engineRevision(self, id): return "test-fixture-v1-" + str(id)
     def openEngine(self, exe): return Process(exe, self.base/"stockfish-options.log", self.engineRevision("stockfish"))
-    def scanOex(self): return json.dumps(CANDIDATES)
+    def scanOex(self):
+        missing = (self.base/"uninstalled-oex.fixture")
+        return json.dumps([e for e in CANDIDATES if not (missing.exists() and e["id"] == missing.read_text())])
     def queryHistoricalGames(self, directory, fen):
         tcscid = os.getenv("PICO_VERIFY_ANDROID_GAMES")
         if not tcscid:
@@ -1653,6 +1655,69 @@ async def browser(base, token, state_dir, tmp):
         assert json.loads((state_dir/"oex-imported.json").read_text())=={MODERN:"modern",SPECIAL:"special"}
         print("PASS original Engine → Add engine; search + Modern/Special; scan never launches; UCI import probe does not select or star;",
               "incompatible/invalid/no-cookie imports denied; original switch + e2e4 ->", response, flush=True)
+        if os.getenv("PICO_VERIFY_OEX_MANAGE") == "1":
+            prior = jsonget(base, CURRENT, token)
+            active_file = prior["engine_file"]
+            launches = (state_dir/"launches.log").read_text()
+            def engine_groups(name):
+                return [(e["category"], e["profile_id"]) for e in jsonget(base, ENGINES, token)["engines"] if e["name"] == name]
+            active_profile = engine_groups("Fixture One")[0][1]
+            inactive_profile = engine_groups("Fixture Two")[0][1]
+            def star(profile):
+                from urllib.parse import urlencode
+                code,body = get(base,"/channel",token,urlencode({"action":"set_engine_favorite","profile_id":profile,"favorite":"true"}).encode(),
+                                {"Content-Type":"application/x-www-form-urlencoded"})
+                assert code==200 and json.loads(body)["success"],(code,body)
+            star(active_profile)
+            star(inactive_profile)
+            await cdp("Page.navigate",url=base+"/")
+            await wait("typeof onSnapEnd==='function'")
+            await click("#picoMenuBtn")
+            await click("#ovl-engine")
+            await click("#ovl-engine-add-oex")
+            await wait("document.querySelectorAll('#pico-oex-results button[data-oex-id]').length===4")
+            select=lambda id: "[data-oex-id="+json.dumps(id)+"]"
+            await click(select(MODERN))
+            await click("[data-oex-action=move]")
+            await wait("document.querySelector('#pico-oex-status')?.textContent.includes('Moved')")
+            assert engine_groups("Fixture One")==[("special", active_profile),("favorites",active_profile)]
+            now=jsonget(base,CURRENT,token)
+            assert now["engine_file"] == active_file and now["engine_category"]=="special",now
+            assert (state_dir/"launches.log").read_text()==launches
+            assert json.loads((state_dir/"oex-imported.json").read_text())[MODERN]=="special"
+            await click(select(MODERN))
+            await click("[data-oex-action=remove]")
+            await wait("document.querySelector('#pico-oex-status')?.textContent.includes('Select another opponent')")
+            assert json.loads((state_dir/"oex-imported.json").read_text())[MODERN]=="special"
+            assert jsonget(base,CURRENT,token)["engine_file"]==active_file
+            await click("[data-oex-action=move]")
+            await wait("document.querySelector('#pico-oex-status')?.textContent.includes('Moved')")
+            assert engine_groups("Fixture One")==[("modern",active_profile),("favorites",active_profile)]
+            # Removing a different, starred import does not uninstall it,
+            # restart the opponent, or leave a stale Favorites row.
+            await click(select(SPECIAL))
+            await click("[data-oex-action=remove]")
+            await wait("document.querySelector('#pico-oex-status')?.textContent.includes('Removed from PicoChess')")
+            assert not engine_groups("Fixture Two")
+            assert json.loads((state_dir/"oex-imported.json").read_text())=={MODERN:"modern"}
+            assert jsonget(base,CURRENT,token)["engine_favorites"]==[active_profile]
+            assert (state_dir/"launches.log").read_text()==launches
+            await ev("document.querySelector('#pico-oex-category').value='special'")
+            await click(select(SPECIAL))
+            await wait("document.querySelector('#pico-oex-status')?.textContent.includes('Added')")
+            assert engine_groups("Fixture Two")==[("special",inactive_profile)]
+            # Even an externally uninstalled package can be removed cleanly.
+            (state_dir/"uninstalled-oex.fixture").write_text(SPECIAL)
+            await click("#pico-oex-refresh")
+            await wait("document.querySelector("+json.dumps(select(SPECIAL))+")?.textContent.includes('Cannot run')")
+            await click(select(SPECIAL))
+            await click("[data-oex-action=remove]")
+            await wait("document.querySelector('#pico-oex-status')?.textContent.includes('Removed from PicoChess')")
+            assert not engine_groups("Fixture Two")
+            assert await ev("!document.querySelector("+json.dumps(select(SPECIAL))+")")
+            assert jsonget(base,CURRENT,token)["engine_file"]==active_file
+            assert json.loads((state_dir/"oex-imported.json").read_text())=={MODERN:"modern"}
+            print("PASS OEX move both directions, active opponent unchanged, active removal blocked, starred inactive remove/re-add, missing-package removal.",flush=True)
         if os.getenv("PICO_VERIFY_SESSION_PAUSE_OEX")=="1":
             route="/android/session"
             selected=jsonget(base,CURRENT,token)["engine_file"]

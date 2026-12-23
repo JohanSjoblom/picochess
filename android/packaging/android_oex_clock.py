@@ -53,27 +53,35 @@ FOOTER_SCRIPT = r"""
 VIEW = r"""            function _oexText() {
                 var lang = (window._picoCurrentSettings || {}).language || document.documentElement.lang;
                 return String(lang || '').toLowerCase().startsWith('de') ? {
-                    title:'Engine hinzufügen', loading:'Installierte OEX-Pakete werden gesucht …',
+                    title:'Engine hinzufügen / verwalten', loading:'Installierte OEX-Pakete werden gesucht …',
                     search:'OEX-Engine suchen', group:'Einordnen unter', add:'Hinzufügen',
                     trusted:'Nur Pakete importieren, denen du vertraust. Eine Engine wird erst bei der Auswahl zum Gegner.',
-                    imported:'Hinzugefügt', unavailable:'Nicht startbereit', failed:'OEX-Import fehlgeschlagen',
+                    imported:'Hinzugefügt', unavailable:'Nicht startbereit', failed:'OEX-Änderung fehlgeschlagen',
                     empty:'Keine installierten kompatiblen OEX-Pakete gefunden.',
                     noMatches:'Keine passenden Engines.', done:'Hinzugefügt. Die laufende Engine bleibt unverändert.',
                     working:'UCI-Start wird geprüft …', timeout:'Keine Antwort innerhalb der Prüfzeit. Bitte erneut versuchen.',
-                    refresh:'Liste neu laden', openGroup:'Engine-Gruppe öffnen'
+                    refresh:'Liste neu laden', openGroup:'Engine-Gruppe öffnen',
+                    manage:'Verwalten', move:'Verschieben nach', remove:'Aus PicoChess entfernen',
+                    moved:'Verschoben. Die laufende Engine bleibt unverändert.',
+                    removed:'Aus PicoChess entfernt. Das Android-Paket bleibt installiert.',
+                    saving:'Engine-Liste wird gespeichert …'
                 } : {
-                    title:'Add engine', loading:'Looking for installed OEX packages …',
+                    title:'Add / manage engines', loading:'Looking for installed OEX packages …',
                     search:'Search installed OEX engines', group:'Add to', add:'Add',
                     trusted:'Import only engine packages you trust. Adding an engine does not make it the current opponent.',
-                    imported:'Added', unavailable:'Cannot run', failed:'OEX import failed',
+                    imported:'Added', unavailable:'Cannot run', failed:'OEX change failed',
                     empty:'No installed compatible OEX packages found.',
                     noMatches:'No matching engines.', done:'Added. Your current opponent is unchanged.',
                     working:'Checking UCI startup …', timeout:'No response within the time limit. Please retry.',
-                    refresh:'Reload list', openGroup:'Open engine group'
+                    refresh:'Reload list', openGroup:'Open engine group',
+                    manage:'Manage', move:'Move to', remove:'Remove from PicoChess',
+                    moved:'Moved. Your current opponent is unchanged.',
+                    removed:'Removed from PicoChess. The Android package remains installed.',
+                    saving:'Saving engine list …'
                 };
             }
 
-            var _androidOex = {engines:[], hasList:false, scanning:null, pending:null, result:null, paint:null};
+            var _androidOex = {engines:[], hasList:false, scanning:null, pending:null, result:null, paint:null, editing:null};
 
             async function _oexRequest(options, timeout, strings) {
                 var controller = new AbortController();
@@ -171,6 +179,7 @@ VIEW = r"""            function _oexText() {
                 function scan() {
                     if (model.scanning || model.pending) return;
                     model.result = null;
+                    model.editing = null;
                     model.scanning = _oexRequest({}, 9000, strings)
                         .then(function(data) {
                             model.hasList = true;
@@ -180,14 +189,38 @@ VIEW = r"""            function _oexText() {
                         .finally(function() { model.scanning = null; notify(); });
                     notify();
                 }
+                async function changeEngine(engine, action, group) {
+                    if (model.pending || model.scanning || revision !== navigationRevision) return;
+                    model.pending = {id:engine.id, name:engine.name, action:action};
+                    model.result = null;
+                    notify();
+                    try {
+                        var result = await _oexRequest({method:'POST',
+                            headers:{'Content-Type':'application/json'},
+                            body:JSON.stringify({id:engine.id,action:action,category:group})}, 22000, strings);
+                        engine.category = result.category;
+                        model.result = {id:engine.id, category:result.category, action:action};
+                        model.editing = null;
+                        if (action === 'remove' && engine.missing) {
+                            model.engines = model.engines.filter(function(e) { return e.id !== engine.id; });
+                        }
+                    } catch (error) {
+                        model.result = {id:engine.id, error:error.message};
+                    } finally {
+                        model.pending = null;
+                        notify();
+                    }
+                }
                 function redraw() {
                     if (revision !== navigationRevision) return;
                     rows.textContent = '';
                     var query = field.value.trim().toLocaleLowerCase();
                     refresh.disabled = Boolean(model.pending || model.scanning);
                     openGroup.hidden = !(model.result && model.result.category) || Boolean(model.pending);
-                    state.textContent = model.pending ? model.pending.name + ': ' + strings.working :
+                    state.textContent = model.pending ? model.pending.name + ': ' + (model.pending.action === 'add' ? strings.working : strings.saving) :
                         model.result && model.result.error ? strings.failed + ': ' + model.result.error :
+                        model.result && model.result.action === 'remove' ? strings.removed :
+                        model.result && model.result.action === 'move' ? strings.moved :
                         model.result && model.result.category ? strings.done :
                         model.scanning ? strings.loading :
                         model.hasList && !model.engines.length ? strings.empty : '';
@@ -203,7 +236,7 @@ VIEW = r"""            function _oexText() {
                         button.type = 'button';
                         button.className = 'pico-picker-item';
                         button.dataset.oexId = engine.id;
-                        button.disabled = Boolean(engine.error || engine.category || model.pending || model.scanning);
+                        button.disabled = Boolean((engine.error && !engine.category) || model.pending || model.scanning);
                         if (model.pending && model.pending.id === engine.id) button.setAttribute('aria-busy','true');
                         var name = document.createElement('strong');
                         name.textContent = engine.name;
@@ -211,32 +244,48 @@ VIEW = r"""            function _oexText() {
                         var detail = document.createElement('span');
                         detail.style.display = 'block';
                         detail.style.overflowWrap = 'anywhere';
-                        detail.textContent = model.pending && model.pending.id === engine.id ? strings.working :
+                        detail.textContent = model.pending && model.pending.id === engine.id ? (model.pending.action === 'add' ? strings.working : strings.saving) :
                             model.result && model.result.id === engine.id && model.result.error ? model.result.error :
-                            engine.category ? strings.imported + ' · ' + _engineCatLabel({value:engine.category}) :
+                            engine.category ? strings.imported + ' · ' + _engineCatLabel({value:engine.category})
+                                + (engine.error ? ' · ' + strings.unavailable : '') + ' · ' + strings.manage :
                             engine.error ? strings.unavailable + ' · ' + engine.error :
                             strings.add + ' · ' + engine.package;
                         button.appendChild(detail);
                         rows.appendChild(button);
-                        button.addEventListener('click', async function() {
+                        button.addEventListener('click', function() {
                             if (model.pending || model.scanning || revision !== navigationRevision) return;
-                            model.pending = engine;
-                            model.result = null;
-                            var group = category.value;
-                            notify();
-                            try {
-                                var result = await _oexRequest({method:'POST',
-                                    headers:{'Content-Type':'application/json'},
-                                    body:JSON.stringify({id:engine.id,category:group})}, 22000, strings);
-                                engine.category = result.category;
-                                model.result = {id:engine.id, category:result.category};
-                            } catch (error) {
-                                model.result = {id:engine.id, error:error.message};
-                            } finally {
-                                model.pending = null;
-                                notify();
+                            if (engine.category) {
+                                model.editing = model.editing === engine.id ? null : engine.id;
+                                model.result = null;
+                                redraw();
+                            } else {
+                                changeEngine(engine, 'add', category.value);
                             }
                         });
+                        if (engine.category && model.editing === engine.id) {
+                            var actions = document.createElement('div');
+                            actions.style.display = 'flex';
+                            actions.style.flexWrap = 'wrap';
+                            actions.style.gap = '6px';
+                            var moveTo = engine.category === 'modern' ? 'special' : 'modern';
+                            var move = document.createElement('button');
+                            move.type = 'button';
+                            move.className = 'pico-picker-item';
+                            move.dataset.oexAction = 'move';
+                            move.textContent = strings.move + ' ' + _engineCatLabel({value:moveTo});
+                            move.disabled = Boolean(model.pending || model.scanning);
+                            move.addEventListener('click', function() { changeEngine(engine, 'move', moveTo); });
+                            actions.appendChild(move);
+                            var remove = document.createElement('button');
+                            remove.type = 'button';
+                            remove.className = 'pico-picker-item';
+                            remove.dataset.oexAction = 'remove';
+                            remove.textContent = strings.remove;
+                            remove.disabled = Boolean(model.pending || model.scanning);
+                            remove.addEventListener('click', function() { changeEngine(engine, 'remove', ''); });
+                            actions.appendChild(remove);
+                            rows.appendChild(actions);
+                        }
                     });
                 }
                 field.addEventListener('input', redraw);

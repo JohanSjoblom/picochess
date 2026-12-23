@@ -300,6 +300,7 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
                 )
                 if imports is not None:
                     imports.menu = self.state.dgtmenu
+                    imports.active_engine_file = lambda: self.state.engine_file
                     if imports.retro is not None:
                         imports.retro.menu = imports.menu
                 with _LOCK:

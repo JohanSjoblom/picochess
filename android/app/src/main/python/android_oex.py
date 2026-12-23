@@ -76,6 +76,7 @@ class Imports:
         self._viewer_levels = {}
         self.lock = None
         self.menu = None
+        self.active_engine_file = lambda: ""
         self.engine_options = None
         self.retro = None
 
@@ -128,6 +129,14 @@ class Imports:
                 continue
             fresh[id] = {"id": id, "name": name[:90], "package": package,
                          "error": error, "category": self.imports.get(id, "")}
+        # A package may have been uninstalled via Android Settings. Keep its
+        # imported entry manageable until the user removes it from PicoChess.
+        for id, category in self.imports.copy().items():
+            if id not in fresh:
+                label, _ = engine_display_names(id, "", self.caps.get(id, {}).get("uci_name"))
+                fresh[id] = {"id": id, "name": label, "package": id.split(":", 2)[1],
+                             "error": message(self.launcher, "Package no longer installed", "Paket nicht mehr installiert"),
+                             "category": category, "missing": True}
         self.discovered = fresh
         return sorted(fresh.values(), key=lambda item: (item["error"] is not None,
                                                        item["name"].casefold(), item["id"]))
@@ -178,28 +187,124 @@ class Imports:
         return {"profile_id": profile, "file": str(self.engine_dir / profile), "name": label,
                 "elo": "", "manufacturer": "", "level_dict": self.effective_levels(id, caps), "text": display}
 
+    @staticmethod
+    def _index_catalogs(provider):
+        return {
+            "menu_engine_index": provider.installed_engines,
+            "res_engine_index": provider.installed_engines,
+            "menu_modern_engine_index": provider.modern_engines,
+            "menu_retro_engine_index": provider.retro_engines,
+            "menu_fav_engine_index": provider.favorite_engines,
+        }
+
+    def _selection(self, provider):
+        previous = {}
+        if self.menu is not None:
+            for attr, catalog in self._index_catalogs(provider).items():
+                index = getattr(self.menu, attr, -1)
+                if 0 <= index < len(catalog):
+                    previous[attr] = catalog[index]["profile_id"]
+        return previous
+
+    def _reindex(self, provider, previous):
+        from dgt.menu import MenuState
+        provider.installed_engines = provider.modern_engines + provider.retro_engines + provider.favorite_engines
+        provider._rebuild_profile_index()
+        provider.set_starred_ids(provider.starred_profile_ids)
+        if self.menu is None:
+            return
+        for attr, catalog in self._index_catalogs(provider).items():
+            positions = {e["profile_id"]: index for index, e in enumerate(catalog)}
+            profile = previous.get(attr)
+            if profile is not None:
+                setattr(self.menu, attr, positions.get(profile, 0))
+            elif not catalog or not 0 <= getattr(self.menu, attr, 0) < len(catalog):
+                setattr(self.menu, attr, 0)
+        # Keep the physical clock's per-category cursors and manufacturer
+        # indexes valid. Never select a different engine as a side effect.
+        for category, prefix in (("modern", "MODERN"), ("retro", "RETRO"), ("fav", "FAV")):
+            attr = "menu_" + category + "_engine_index"
+            catalog = self._index_catalogs(provider)[attr]
+            if previous.get(attr) not in {e["profile_id"] for e in catalog}:
+                setattr(self.menu, "menu_" + category + "_engine_level", 0)
+                states = tuple(getattr(MenuState, "ENG_" + prefix + suffix)
+                               for suffix in ("_MANUFACTURER", "_NAME", "_NAME_LEVEL"))
+                if self.menu.state in states:
+                    self.menu.state = getattr(MenuState, "ENG_" + prefix)
+            self.menu._sync_engine_group_selection(category)
+        self.menu.sync_starred_engines()
+
     def publish(self, id):
         from uci.engine_provider import EngineProvider as provider
         entry = self.entry(id)
         if entry is None or entry["profile_id"] in provider.profiles_by_id:
             return
+        previous = self._selection(provider)
         target = provider.modern_engines if self.imports[id] == "modern" else provider.favorite_engines
-        previous = {}
-        if self.menu is not None:
-            for attr in ("menu_engine_index", "res_engine_index"):
-                index = getattr(self.menu, attr, -1)
-                if 0 <= index < len(provider.installed_engines):
-                    previous[attr] = provider.installed_engines[index]["profile_id"]
         target.append(entry)
-        # Original virtual-menu selectors rely on the Modern → Retro → Special
-        # index layout. Preserve their current profile identities when it grows.
-        provider.installed_engines = provider.modern_engines + provider.retro_engines + provider.favorite_engines
-        if previous:
-            positions = {e["profile_id"]: index for index, e in enumerate(provider.installed_engines)}
-            for attr, profile in previous.items():
-                setattr(self.menu, attr, positions.get(profile, 0))
-        provider._rebuild_profile_index()
-        provider._refresh_starred_engines()
+        self._reindex(provider, previous)
+
+    def _is_current(self, id):
+        profile = alias_for(id)
+        if Path(str(self.active_engine_file() or "")).name == profile:
+            return True
+        # A clock selection may already be committed but still be starting.
+        if self.menu is not None:
+            try:
+                return self.menu.get_engine().get("profile_id") == profile
+            except (IndexError, AttributeError):
+                pass
+        return False
+
+    async def manage(self, id, action, category=None):
+        """Move/remove only the PicoChess import, never the Android APK."""
+        if not _provider_id(id) or action not in ("move", "remove") or (
+                action == "move" and category not in CATEGORIES):
+            raise ValueError(message(self.launcher, "Invalid OEX request", "Ungültige OEX-Anfrage."))
+        if self.lock is None:
+            self.lock = asyncio.Lock()
+        async with self.lock:
+            if id not in self.imports:
+                raise ValueError(message(self.launcher, "OEX engine is not imported.", "OEX-Engine ist nicht importiert."))
+            if action == "move" and self.imports[id] == category:
+                return category
+            from uci.engine_provider import EngineProvider as provider
+            import server
+            # Reuse the original favorites write lock, so removing an import
+            # can't race a star/unstar operation in another web tab.
+            async with server._favorite_save_lock:
+                if action == "remove" and self._is_current(id):
+                    raise ValueError(message(self.launcher, "Select another opponent before removing this engine.",
+                                             "Wähle zuerst eine andere Gegner-Engine."))
+                profile = alias_for(id)
+                previous = self._selection(provider)
+                entry = provider.profiles_by_id.get(profile)
+                latest = dict(self.imports)
+                if action == "move":
+                    latest[id] = category
+                else:
+                    del latest[id]
+                self._save(latest)
+                if action == "remove":
+                    try:
+                        saved_stars = server._save_engine_favorite(profile, False)
+                    except Exception:
+                        self._save(self.imports)
+                        raise
+                    provider.starred_profile_ids = saved_stars
+                self.imports = latest
+                for catalog in (provider.modern_engines, provider.favorite_engines):
+                    catalog[:] = [e for e in catalog if e["profile_id"] != profile]
+                if action == "move":
+                    if entry is None:
+                        entry = self.entry(id)
+                    if entry is not None:
+                        target = provider.modern_engines if category == "modern" else provider.favorite_engines
+                        target.append(entry)
+                if id in self.discovered:
+                    self.discovered[id]["category"] = latest.get(id, "")
+                self._reindex(provider, previous)
+                return latest.get(id, "")
 
     def install_provider(self):
         from uci.engine_provider import EngineProvider as provider
@@ -271,6 +376,8 @@ class Imports:
             self._save(latest)
             self.imports = latest
             self.publish(id)
+            if self.engine_options is not None:
+                self.engine_options.publish_saved()
             return category
 
     def record_caps(self, id, caps):
@@ -341,7 +448,11 @@ class Imports:
                     data = json.loads(self.request.body)
                     if not isinstance(data, dict):
                         raise ValueError(message(imports.launcher, 'Invalid OEX request', 'Ungültige OEX-Anfrage.'))
-                    category = await imports.add(data.get("id"), data.get("category"))
+                    action = data.get("action", "add")
+                    if action == "add":
+                        category = await imports.add(data.get("id"), data.get("category"))
+                    else:
+                        category = await imports.manage(data.get("id"), action, data.get("category"))
                     self.write({"ok": True, "category": category})
                 except (json.JSONDecodeError, UnicodeError):
                     self.api_error(400, message(imports.launcher, "Invalid OEX request.", "Ungültige OEX-Anfrage."))
@@ -352,5 +463,5 @@ class Imports:
                     self.api_error(422, str(exc))
                 except Exception:
                     log.exception("OEX import: UCI start/handshake or storage failed")
-                    self.api_error(422, message(imports.launcher, 'Could not start this OEX engine or the UCI handshake failed', 'Die OEX-Engine konnte nicht starten oder hat den UCI-Handshake nicht abgeschlossen.'))
+                    self.api_error(422, message(imports.launcher, 'Could not save the OEX engine list or start the engine.', 'Die OEX-Engine-Liste konnte nicht gespeichert oder die Engine nicht gestartet werden.'))
         app.add_handlers(r"127\.0\.0\.1", [(r"/android/oex", OexHandler)])

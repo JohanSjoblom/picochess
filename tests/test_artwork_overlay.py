@@ -222,17 +222,18 @@ class TestShowArtwork(unittest.IsolatedAsyncioTestCase):
         controller.artwork_shown = Mock(return_value=True)
         controller.artwork_overlay = Mock()
         controller.engine = Mock()
-        controller.board_type = EBoard.DGT
         event = Event.SHOW_ARTWORK()
-        await controller.process_main_events(event)
-        controller.board_type = EBoard.NOEBOARD
-        controller.artwork_shown.return_value = False
-        await controller.process_main_events(event)
-        controller.artwork_overlay.show_artwork.assert_not_called()
-        controller.artwork_shown.return_value = True
         controller.artwork_overlay.show_artwork.return_value = True
-        await controller.process_main_events(event)
-        controller.artwork_overlay.show_artwork.assert_called_once_with()
+        for board_type in (EBoard.DGT, EBoard.NOEBOARD):
+            with self.subTest(board_type=board_type):
+                controller.board_type = board_type
+                controller.artwork_overlay.show_artwork.reset_mock()
+                controller.artwork_shown.return_value = False
+                await controller.process_main_events(event)
+                controller.artwork_overlay.show_artwork.assert_not_called()
+                controller.artwork_shown.return_value = True
+                await controller.process_main_events(event)
+                controller.artwork_overlay.show_artwork.assert_called_once_with()
         controller.engine.next_mame_view.assert_not_called()
 
 

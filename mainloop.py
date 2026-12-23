@@ -7872,7 +7872,7 @@ class MainLoop:
                         )
 
         elif isinstance(event, Event.SHOW_ARTWORK):
-            if self.board_type == dgt.util.EBoard.NOEBOARD and self.artwork_shown():
+            if self.artwork_shown():
                 self.artwork_overlay.show_artwork()
 
         elif isinstance(event, Event.NEXT_RETRO_VIEW):

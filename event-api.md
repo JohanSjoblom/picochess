@@ -27,43 +27,39 @@ reconnect. IDs are local to the running server. A takeback gets a fresh position
   in centipawns or mate. Match the analysis FEN to the position being evaluated.
   `analysis.cleared` clears the specified source or both when the source is null.
 
-## Python commentator
+## Run the reference observers
 
-Run with Python and Tornado installed.
+Start PicoChess with `--web-server 8080 --event-api`. Run each example in its own
+terminal from the repository root using the PicoChess virtual environment. For a
+different web port, pass the full WebSocket URL as the last argument to either script.
 
-```python
-import asyncio
-import json
-from tornado.websocket import websocket_connect
+### Text commentary
 
-async def observe():
-    ws = await websocket_connect("ws://127.0.0.1:8080/api/v1/events")
-    while raw := await ws.read_message():
-        event = json.loads(raw)
-        data = event["data"]
-        if event["event"] == "game.move":
-            print(data["san"], data["opening"] or "")
-        elif event["event"] == "tutor.evaluation":
-            print(data["uci"], "NAG", data["nag"], "centipawn loss", data["centipawn_loss"])
-
-asyncio.run(observe())
+```sh
+venv/bin/python examples/event_api/commentator.py
 ```
 
-## Browser board
+The [commentator](examples/event_api/commentator.py) uses python-chess to recognise
+captures, castling, promotions, royal forks and mate from the positions before and
+after a move. Try 1. f3 e5 2. g4 Qh4# to see mate recognition. When Watcher
+supplies a verdict, the observer matches it by game, position and move.
+The current API can omit unmarked moves from Tutor feedback. A live analysis
+line may describe a different move from the one played.
 
-Run in the console of a local PicoChess page. The board appears above the page.
+### Animated board
 
-```js
-const board = document.createElement("pre")
-document.body.prepend(board)
-board.style.font = "36px monospace"
-const socket = new WebSocket("ws://" + location.host + "/api/v1/events")
-socket.onmessage = ({data}) => {
-    const {event, data: state} = JSON.parse(data)
-    if (!state.fen || event.startsWith("analysis.")) return
-    const pieces = "KQRBNPkqrbnp"
-    board.textContent = state.fen.split(" ")[0].replaceAll("/", "\n")
-        .replace(/[1-8]/g, n => "·".repeat(Number(n)))
-        .replace(/[a-z]/gi, p => String.fromCodePoint(0x2654 + pieces.indexOf(p)))
-}
+```sh
+venv/bin/python examples/event_api/board.py
 ```
+
+Open [the board](http://127.0.0.1:8765/) on the same machine. The
+[local server](examples/event_api/board.py) subscribes to game events over WebSocket
+and forwards them to the [browser](examples/event_api/board.html) using EventSource.
+A dashed outline marks the pending engine move. Confirm the move on the physical
+board to see the piece move. Try a takeback or reload the page mid-game.
+The board redraws from the supplied FEN, so the browser can recover the current
+position without replaying past animations.
+
+Both examples target standard chess and run as independent processes. They use
+the public protocol and can be copied to a separate directory. The commentator
+needs Tornado and python-chess. The board needs Tornado and the adjacent HTML file.

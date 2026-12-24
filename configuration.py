@@ -168,6 +168,9 @@ class Configuration:
             help="launch web server",
         )
         self.parser.add_argument(
+            "--event-api", action="store_true", help="enable local read-only observers on the web server"
+        )
+        self.parser.add_argument(
             "--web-speech-local",
             type=str_to_bool,
             default=False,

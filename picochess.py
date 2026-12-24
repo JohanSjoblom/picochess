@@ -401,6 +401,10 @@ async def main() -> None:
     # Launch web server
     if args.web_server_port:
         my_web_server = WebServer()
+        if getattr(args, "event_api", False):
+            from event_api import EventFeed
+
+            shared["event_api"] = EventFeed()
         shared["dgtmenu"] = state.dgtmenu
         shared["tutor_watch_active"] = bool(
             state.dgtmenu.get_picowatcher() or state.dgtmenu.get_picocoach() != PicoCoach.COACH_OFF

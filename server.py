@@ -3169,6 +3169,10 @@ class WebServer:
             (r"/manual/user-manual-en-GB.html", ManualHandler),
             (r"/channel", ChannelHandler, dict(shared=shared)),
         ]
+        if "event_api" in shared:
+            from event_api import ObserverSocket
+
+            handlers.append((r"/api/v1/events", ObserverSocket, dict(feed=shared["event_api"])))
         if UploadHandler is not None:
             handlers.extend(
                 [
@@ -4556,6 +4560,8 @@ class WebDisplay(DisplayMsg):
                 # asyncio.create_task(self.task(message))
                 try:
                     await self.task(message)
+                    if "event_api" in self.shared:
+                        self.shared["event_api"].publish(message, self.shared.get("picotutor"))
                 except asyncio.CancelledError:
                     raise
                 except Exception:

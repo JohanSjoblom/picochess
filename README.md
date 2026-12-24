@@ -116,6 +116,8 @@ How to open the web page and play?
 Use `localhost` in your browser to open the web page. If you are running on another machine replace `localhost` with the IP address of your Pi. If you use a firewall, ensure the Picochess web port is allowed.
 For headless setups (for example DGT3000), you can use your phone browser as both display and audio output instead of local speakers.
 
+For local applications that follow a game, see the [experimental Event API](event-api.md).
+
 Wi-Fi setup (no network on first boot)
 --------------------------------------
 If your Pi boots without Wi‑Fi configured, you can set it from the web UI:

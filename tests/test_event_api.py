@@ -10,6 +10,7 @@ from tornado.websocket import websocket_connect
 
 from dgt.api import Message
 from event_api import EventFeed
+from examples.event_api.commentator import describe_move
 from server import EventHandler, WebDisplay, WebServer
 
 
@@ -30,6 +31,19 @@ class TestEventAPI(AsyncHTTPTestCase):
         for ws in self.observers:
             ws.close()
         super().tearDown()
+
+    @gen_test
+    async def test_commentator_recognises_mate_from_confirmed_moves(self):
+        ws = await self.connect_observer()
+        await ws.read_message()
+        comments = []
+        for san in ("f3", "e5", "g4", "Qh4#"):
+            move = self.board.push_san(san)
+            self.feed.publish(Message.USER_MOVE_DONE(game=self.board.copy(), move=move), None)
+            event = json.loads(await ws.read_message())
+            comments.append(describe_move(event["data"]))
+        self.assertEqual(comments[-1], "Checkmate!")
+        self.assertNotIn("Checkmate!", comments[:-1])
 
     @gen_test
     async def test_move_and_reconnect(self):

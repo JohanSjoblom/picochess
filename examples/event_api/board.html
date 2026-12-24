@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PicoChess live board</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center;
+         background: #182527; color: #fff6db; font: 1.1rem system-ui; }
+  main { width: min(94vw, 84dvh, 760px); }
+  header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: .7rem; }
+  h1 { font-size: 1.2rem; margin: 0; }
+  #board { display: grid; grid-template-columns: repeat(8, 1fr); aspect-ratio: 1; container-type: inline-size; }
+  #board div { display: grid; place-items: center; background: #eddfbf; }
+  #board .dark { background: #65918a; }
+  #board .last { box-shadow: inset 0 0 0 4px #e4a126; }
+  #board .pending { outline: 3px dashed #86381a; outline-offset: -5px; }
+  span { font: 10cqw/1 "DejaVu Sans", sans-serif; color: #192328; }
+  .white { color: #fffdf1; -webkit-text-stroke: 1px #192328; }
+  footer { margin-top: .6rem; font-variant-numeric: tabular-nums; min-height: 1.6em; }
+</style>
+<main>
+  <header><h1>PicoChess</h1><output id="status">Connecting…</output></header>
+  <div id="board" aria-label="Chessboard from White’s side"></div>
+  <footer aria-live="polite"></footer>
+</main>
+<script>
+const board = document.querySelector("#board")
+const statusText = document.querySelector("#status")
+const caption = document.querySelector("footer")
+const squares = new Map()
+for (let rank = 8; rank >= 1; rank--) {
+    for (const file of "abcdefgh") {
+        const square = document.createElement("div")
+        square.classList.toggle("dark", (rank + file.charCodeAt(0)) % 2 === 0)
+        squares.set(file + rank, square)
+        board.append(square)
+    }
+}
+
+function highlight(name, move) {
+    for (const [key, square] of squares) {
+        square.classList.toggle(name, key === move?.slice(0, 2) || key === move?.slice(2, 4))
+    }
+}
+
+function render(fen, move) {
+    const placement = fen.split(" ")[0].replaceAll("/", "").replace(/[1-8]/g, n => ".".repeat(Number(n)))
+    const pieces = "kqrbnp"
+    if (placement.length !== 64 || /[^kqrbnp.]/i.test(placement)) {
+        caption.textContent = "Unsupported position"
+        return
+    }
+    let i = 0
+    for (const square of squares.values()) {
+        const piece = placement[i++]
+        square.replaceChildren()
+        if (piece === ".") continue
+        const glyph = document.createElement("span")
+        glyph.classList.toggle("white", piece === piece.toUpperCase())
+        glyph.textContent = String.fromCodePoint(0x265A + pieces.indexOf(piece.toLowerCase()))
+        square.append(glyph)
+    }
+    highlight("last", move)
+    if (move && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const from = squares.get(move.slice(0, 2))
+        const to = squares.get(move.slice(2, 4))
+        const dx = from.offsetLeft - to.offsetLeft
+        const dy = from.offsetTop - to.offsetTop
+        to.firstChild?.animate([{transform: `translate(${dx}px,${dy}px)`}, {transform: "none"}], 280)
+    }
+}
+
+const stream = new EventSource("/events")
+stream.onerror = () => statusText.textContent = "Reconnecting…"
+stream.onmessage = ({data}) => {
+    const {event, data: state, sequence} = JSON.parse(data)
+    document.body.dataset.sequence = sequence
+    statusText.textContent = "Connected"
+    if (event === "game.move_announced") {
+        highlight("pending", state.uci)
+        caption.textContent = "Pending " + state.uci
+        return
+    }
+    highlight("pending", state.pending_move)
+    if (event === "game.move_cancelled") {
+        caption.textContent = "Move cancelled"
+        return
+    }
+    if (state.fen) render(state.fen, event === "game.move" ? state.uci : null)
+    else for (const square of squares.values()) square.replaceChildren()
+    caption.textContent = state.pending_move ? "Pending " + state.pending_move :
+        state.result || state.san || (state.fen ? "Position synchronised" : "Waiting for a game")
+}
+</script>
+</html>

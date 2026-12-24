@@ -18,6 +18,9 @@ the URL is `ws://127.0.0.1:80/api/v1/events`.
 
 ## Observer protocol
 
+For a runnable client, complete JSON messages and prompts for AI coding assistants,
+see the [observer development guide](event-api-development.md).
+
 Each connection starts with `state.snapshot` followed by all events.
 A null FEN means startup is still in progress.
 

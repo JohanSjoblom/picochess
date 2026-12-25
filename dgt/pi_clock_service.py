@@ -340,7 +340,8 @@ class _Handler(socketserver.StreamRequestHandler):
                     self.server.com_lock.release()
             else:
                 # The library call may be stuck. Give up while the client still
-                # waits, so no command runs after its caller has moved on.
+                # waits, so requests do not pile up behind it. A command that gets
+                # the lock late can still finish after the client's timeout.
                 reply = {"res": -1, "error": "clock busy"}
             self.wfile.write(json.dumps(reply).encode() + b"\n")
 

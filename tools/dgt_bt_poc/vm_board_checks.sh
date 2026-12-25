@@ -57,7 +57,7 @@ usb_handshake() {  # log file, line count before replug
     awk -v mark="$2" '
         NR <= mark { next }
         /board connected to / { usb = /board connected to \/dev\/ttyACM[0-9]+([[:space:]]|$)/ }
-        /MSG_DGT_NO_EBOARD_ERROR|EVT_BOARD_CONNECTION_LOST|treating the link as lost/ { usb = 0 }
+        /EVT_BOARD_CONNECTION_LOST|treating the link as lost/ { usb = 0 }
         usb && /board version/ { ok = 1 }
         END { exit !ok }
     ' "$1"

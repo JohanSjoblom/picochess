@@ -25,7 +25,7 @@ bt='board connected to /dev/rfcomm123'
 version='board version 3.10'
 usb_case pass "$usb" "$version"
 usb_case fail "$usb" "$bt" "$version"
-usb_case fail "$usb" MSG_DGT_NO_EBOARD_ERROR "$version"
+usb_case pass "$usb" MSG_DGT_NO_EBOARD_ERROR "$version"  # the queued spinner can be logged late
 usb_case fail "$usb" EVT_BOARD_CONNECTION_LOST "$version"
 usb_case pass "$usb" EVT_BOARD_CONNECTION_LOST "$bt" "$usb" "$version"
 expected=fail

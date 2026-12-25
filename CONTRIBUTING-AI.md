@@ -54,6 +54,27 @@ claude mcp add --scope local \
 claude mcp get code-index
 ```
 
+On Windows, run these commands in PowerShell from the repository root. They
+install the server in its own virtual environment, so `pipx` is not needed. Check
+`claude mcp get code-index` first, and skip the steps that are already done.
+
+```powershell
+$codeIndex = "$HOME\.venvs\code-index-mcp"
+python -m venv $codeIndex
+& "$codeIndex\Scripts\python.exe" -m pip install code-index-mcp==2.17.1
+```
+
+Once the install succeeds, register the server from the same PowerShell window:
+
+```powershell
+claude mcp add --scope local `
+  --env "FILE_WATCHER_ENABLED=false" `
+  --env "ADDITIONAL_EXCLUDE_PATTERNS=books,gamesdb,tablebases,mame_emulation,mame,logs,rlogs,release-assets,tmp,uploads,rodent3,rodent4,lc0_weights" `
+  --transport stdio code-index `
+  -- "$codeIndex\Scripts\code-index-mcp.exe" --project-path "$PWD"
+claude mcp get code-index
+```
+
 Local scope keeps the registration private to this checkout. Start a fresh
 Claude Code session and run `/mcp` to check that `code-index` is connected.
 

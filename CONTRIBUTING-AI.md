@@ -14,12 +14,57 @@ AI can help you contribute to Picochess, but you remain the person submitting th
 
    This creates an issue-named branch and checks that the issue exists.
 
-## Optional code navigation in Codex
+## Optional code navigation
 
-For Codex CLI or VS Code, follow the setup in [codex-config.toml.example](codex-config.toml.example).
-Git ignores your local `.codex/config.toml`. Start a new session and ask Codex to run
-`build_deep_index` before the first symbol lookup. Repeat after changing branches
-or pulling new code because the example disables automatic file watching.
+`code-index` runs locally and can index a checkout with PicoChess stopped.
+Both setups below disable automatic file watching. Run `build_deep_index`
+before the first symbol lookup in a new session and after switching branches
+or pulling changes.
+
+### Codex CLI and VS Code
+
+Follow the setup in [codex-config.toml.example](codex-config.toml.example).
+Git ignores your local `.codex/config.toml`.
+
+### Claude Code
+
+Open Claude Code in the PicoChess root and ask:
+
+> Set up code-index for this checkout using CONTRIBUTING-AI.md. Check the
+> existing installation and registration first. Tell me when to restart Claude Code.
+
+On Linux or macOS with `pipx` installed, run these commands from the repository
+root. Check `pipx list` and `claude mcp get code-index` first. Skip the install
+if version 2.17.1 is already available. Skip registration if the server already
+points to this checkout.
+
+```bash
+pipx install code-index-mcp==2.17.1
+command -v code-index-mcp
+```
+
+Once the command prints the executable path, register the server:
+
+```bash
+claude mcp add --scope local \
+  --env FILE_WATCHER_ENABLED=false \
+  --env ADDITIONAL_EXCLUDE_PATTERNS=books,gamesdb,tablebases,mame_emulation,mame,logs,rlogs,release-assets,tmp,uploads,rodent3,rodent4,lc0_weights \
+  --transport stdio code-index \
+  -- "$(command -v code-index-mcp)" --project-path "$PWD"
+claude mcp get code-index
+```
+
+Local scope keeps the registration private to this checkout. Start a fresh
+Claude Code session and run `/mcp` to check that `code-index` is connected.
+
+### Verify the index in either client
+
+> Use code-index to run `build_deep_index`. Call `get_symbol_body` for
+> `MainLoop.need_engine_analyser` in `mainloop.py`. List its callers and
+> verify the call sites with `search_code_advanced`.
+
+The two callers in `mainloop.py` are `MainLoop._start_or_stop_analysis_as_needed`
+and `MainLoop.process_main_events`.
 
 ## A useful prompt
 

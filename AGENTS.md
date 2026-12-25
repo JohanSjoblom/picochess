@@ -17,6 +17,17 @@ specific to a subsystem. Keep `CLAUDE.md` and
 `.github/copilot-instructions.md` as short entry points to this shared guidance
 rather than maintaining separate copies of project rules.
 
+## Optional MCP Server For Code Navigation
+
+When `code-index` is available, prefer `get_symbol_body` for method bodies and
+callers, and `search_code_advanced` for call sites. Run `build_deep_index` before
+the first symbol lookup in a fresh session and rebuild when the index is stale.
+Use `rg` and focused source reads for exact matches or when the server is
+unavailable. Use `picochess` for live integration testing.
+
+For setup, see [CONTRIBUTING-AI.md](CONTRIBUTING-AI.md#optional-code-navigation).
+Install or register the server only when the user requests it.
+
 ## MCP Server For Integration Testing
 
 The experimental MCP server lives in `mcp-server/`. Read

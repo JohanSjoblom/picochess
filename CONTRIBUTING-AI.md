@@ -14,6 +14,13 @@ AI can help you contribute to Picochess, but you remain the person submitting th
 
    This creates an issue-named branch and checks that the issue exists.
 
+## Optional code navigation in Codex
+
+For Codex CLI or VS Code, follow the setup in [codex-config.toml.example](codex-config.toml.example).
+Git ignores your local `.codex/config.toml`. Start a new session and ask Codex to run
+`build_deep_index` before the first symbol lookup. Repeat after changing branches
+or pulling new code because the example disables automatic file watching.
+
 ## A useful prompt
 
 Tell the AI:

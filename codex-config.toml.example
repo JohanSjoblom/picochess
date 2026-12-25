@@ -1,0 +1,15 @@
+# Optional code navigation for Codex CLI and VS Code.
+# Install with: pipx install code-index-mcp==2.17.1
+# Copy this file to .codex/config.toml or merge the sections into your local file.
+# Start Codex from the trusted PicoChess root so "." points to this checkout.
+# If the executable is outside PATH, set command to its absolute path.
+
+[mcp_servers.code-index]
+command = "code-index-mcp"
+args = ["--project-path", "."]
+startup_timeout_sec = 60
+tool_timeout_sec = 180
+
+[mcp_servers.code-index.env]
+FILE_WATCHER_ENABLED = "false"
+ADDITIONAL_EXCLUDE_PATTERNS = "books,gamesdb,tablebases,mame_emulation,mame,logs,rlogs,release-assets,tmp,uploads,rodent3,rodent4,lc0_weights"

@@ -239,7 +239,8 @@ public final class RetroUciProcess {
                 copyInterfaces(directory(plugin,"interfaces"));
                 File own=directory(folders.context.getFilesDir(),"mame-state");
                 File resources=RetroEmbeddedSupport.ensure(folders.context,own);
-                File cfg=directory(own,"cfg"), nvram=directory(own,"nvram");
+                // Do not let a headless launch serialize over the saved artwork view.
+                File cfg=directory(own,artwork?"cfg":"cfg-headless"), nvram=directory(own,"nvram");
                 if (artwork) {
                     File choice=new File(cfg,entry.machine+".pico-artwork-choice");
                     try (OutputStream out=new FileOutputStream(new File(plugin,"view-choice-path"))) {
@@ -257,6 +258,7 @@ public final class RetroUciProcess {
                 for(String dir:new String[]{"diff","comments","input","memcard","scores","samples","hash","language","cheat"})
                     directory(own,dir);
                 cli="-skip_gameinfo -plugins -plugin picochessbridge"+(sound?"":" -sound none")+
+                    (artwork?"":" -video none")+
                     " -pluginspath "+cliPath(plugins.getAbsolutePath())+
                     " -rompath "+cliPath(files.roms.getAbsolutePath())+
                     " -artpath "+cliPath(files.artwork.getAbsolutePath())+

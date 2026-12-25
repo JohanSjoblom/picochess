@@ -59,14 +59,15 @@ public final class EmbeddedMameView implements AutoCloseable {
         return false;
     }
 
-    public void start(String token,String machine,File work,String cli,boolean sound,Runnable onEnded,Runnable onNext) throws IOException {
+    public void start(String token,String machine,File work,String cli,boolean sound,boolean artwork,Runnable onEnded,Runnable onNext) throws IOException {
         mainThread();
         ticket=token;workDir=work;ended=onEnded;onNextArtwork=onNext;
         if(!workDir.isDirectory())throw new IOException("Missing private Retro directory");
-        attachSurface();
+        if(artwork)attachSurface();
         Intent launch=new Intent(activity,RetroWorkerService.class)
             .putExtra("ticket",ticket).putExtra("machine",machine).putExtra("cli",cli)
-            .putExtra("sound",sound).putExtra("width",Math.max(1,root.getWidth()))
+            .putExtra("sound",sound).putExtra("artwork",artwork)
+            .putExtra("width",Math.max(1,root.getWidth()))
             .putExtra("height",Math.max(1,root.getHeight()));
         Bundle args=new Bundle();args.putBinder("callback",callback.getBinder());launch.putExtras(args);
         connection=new ServiceConnection(){
@@ -256,7 +257,7 @@ public final class EmbeddedMameView implements AutoCloseable {
      */
     public void show(boolean visible) {
         mainThread();
-        if (closed || showing == visible) return;
+        if (closed || surface == null || showing == visible) return;
         if (surface != null) {
             if (visible) {
                 for (int i = 0; i < root.getChildCount(); i++) {

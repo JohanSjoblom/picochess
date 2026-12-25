@@ -116,6 +116,21 @@ loadDgtGame = function (data, options) {
     assert.equal(reloads, 2);
     assert(webExploreMode);
 
+    // Take back e5 while exploring Nf3, then replay e5 on the board.
+    await onSnapEnd('g1', 'f3');
+    updateDGTPosition({play: 'reload', fen: e5.fen, move: 'e7e5', pgn: '1. e4 e5 *'});
+    assert(webExploreMovesActive);
+    updateDGTPosition({play: 'reload', fen: e4.fen, move: 'e2e4', pgn: '1. e4 *'});
+    assert.equal(webExploreGame.fen(), e4.fen);
+    assert(!webExploreMovesActive);
+    assert(!rendered.includes(' Nf3 '));
+    assert(webExploreMode);
+    isSameGameAsPgn = function () {return false;};
+    updateDGTPosition({play: 'user', fen: e5.fen, move: 'e7e5', pgn: '1. e4 e5 *'});
+    assert.equal(webExploreGame.fen(), e5.fen);
+    assert.equal((rendered.match(/ e5 /g) || []).length, 1);
+    assert.equal(reloads, 4);
+
     // An analysis board move can also diverge from the local line.
     await onSnapEnd('g1', 'f3');
     var board = new Chess(e5.fen);
@@ -124,13 +139,13 @@ loadDgtGame = function (data, options) {
     assert(rendered.includes(' Bc4 '), rendered);
     assert(!rendered.includes(' Nf3 '));
     assert.equal(webExploreGame.fen(), board.fen());
-    assert.equal(reloads, 3);
+    assert.equal(reloads, 5);
 
     await onSnapEnd('g8', 'f6');
     setWebExploreMode(false, false);
     updateDGTPosition({play: 'reload', fen: setupBoardFen, pgn: '*'});
     assert(!rendered.includes('data-fen='));
-    assert.equal(reloads, 4);
+    assert.equal(reloads, 6);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 """
         subprocess.run(["node", "-e", program], capture_output=True, text=True,

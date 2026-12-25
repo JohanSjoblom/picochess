@@ -9,6 +9,7 @@ BOARDS=${1:-all}
 [ "$BOARDS" = all ] && BOARDS="chesslink chessnut ichessone"
 DIR=$(cd "$(dirname "$0")" && pwd)
 VENV=${VENV:-/opt/dgt-bt-poc/venv}
+. "$DIR/vm_board_checks.sh"
 PICO=/opt/picochess
 INI=$PICO/picochess.ini
 LOG=$PICO/logs/picochess.log
@@ -31,7 +32,8 @@ restart_pico() {  # step name
     systemctl stop picochess
     archive_logs mv
     step=$1
-    systemctl start picochess
+    systemctl start picochess || return 1
+    if [ "$bt_isolated" = 1 ]; then check_bt_stopped || return 1; fi
 }
 
 wait_for() {  # command seconds
@@ -70,10 +72,31 @@ config_file() {
 old_board_type=$(sed -n 's/^board-type *= *//p' "$INI")
 set_ini log-level debug
 
-# Masked, not just stopped: picochess.service would start it again through Wants=.
-systemctl mask --runtime --quiet dgt-bt-board
-systemctl stop dgt-bt-board
+cfg=
+addr=
+restore_config() {
+    [ -n "$cfg" ] || return 0
+    rm -f "$cfg"
+    if [ -e "$cfg.vm_ble_test" ]; then mv "$cfg.vm_ble_test" "$cfg" || return 1; fi
+    cfg=
+}
 
+cleanup() {
+    begin_cleanup
+    systemctl stop picochess
+    systemctl stop "$UNIT" 2>/dev/null || true
+    restore_config || result=1
+    archive_logs cp
+    set_ini board-type "$old_board_type"
+    if [ -n "$addr" ]; then forget_address "$addr"; fi
+    # Start under the guard if Wants= would revive a previously inactive board.
+    if [ "$bt_state" = active ]; then restore_bt; fi
+    restart_pico restore || result=1
+    if [ "$bt_state" = inactive ]; then restore_bt; fi
+    return "$result"
+}
+
+isolate_bt
 n=0
 for board in $BOARDS; do
     n=$((n + 1))
@@ -83,18 +106,23 @@ for board in $BOARDS; do
     systemctl stop picochess
     systemctl stop "$UNIT" 2>/dev/null
     systemctl reset-failed "$UNIT" 2>/dev/null
-    since=$(date '+%Y-%m-%d %H:%M:%S')  # the unit name is reused: read only this board's lines
-    board_log="journalctl -u $UNIT -o cat --since '$since'"
     systemd-run --quiet --unit="$UNIT" --collect "$VENV/bin/python" "$DIR/ble_eboard.py" \
-        --board "$board" --hci 1 --moves e2e4 --move-delay 8
-    wait_for "$board_log | grep -q 'advertising on hci1'" 30
+        --board "$board" --hci 1 --moves e2e4 --move-delay 8 || exit 1
+    # The transient unit name is reused for every board.
+    invocation=$(systemctl show -p InvocationID --value "$UNIT") || exit 1
+    [ -n "$invocation" ] || exit 1
+    board_log="journalctl -o cat _SYSTEMD_INVOCATION_ID=$invocation"
+    wait_for "$board_log | grep -q 'advertising on hci1'" 30 || exit 1
     addr=$(sh -c "$board_log" | sed -n 's/.*advertising on hci1 (\([0-9A-F:]*\).*/\1/p' | tail -1)
+    [ -n "$addr" ] || exit 1
     forget_address "$addr"
 
     # Scanning for the board fails on btvirt (bluepy 1.3.0 gets no answer to the scan stop), so
     # the board's address goes into the driver's own config file.
-    cfg=$PICO/$(config_file "$board")
-    [ -e "$cfg" ] && mv "$cfg" "$cfg.vm_ble_test"
+    board_cfg=$PICO/$(config_file "$board")
+    [ ! -e "$board_cfg.vm_ble_test" ] || exit 1
+    if [ -e "$board_cfg" ]; then mv "$board_cfg" "$board_cfg.vm_ble_test" || exit 1; fi
+    cfg=$board_cfg
     addr_lc=$(echo "$addr" | tr A-F a-f)
     if [ "$board" = chesslink ]; then  # ChessLink uses a saved address only together with its transport
         printf '{"transport": "eboard.chesslink.chess_link_bluepy", "address": "%s", "btle_iface": 0, ' "$addr_lc" > "$cfg"
@@ -104,31 +132,27 @@ for board in $BOARDS; do
     fi
     chown "$SUDO_USER:$SUDO_USER" "$cfg"
     set_ini board-type "$board"
-    restart_pico "L$n-$board"
+    restart_pico "L$n-$board" || exit 1
 
     wait_for "grep -qs 'Connected to .* at $addr_lc' $LOG" 60 && r=PASS || r=FAIL
     check "L$n: $board connected over BLE" "$r"
     wait_for "grep -qs 'user move \[e2e4\]' $LOG" 60 && r=PASS || r=FAIL
     check "L$n: e2e4 made on the board is the user's move" "$r"
-    wait_for "$board_log | grep -q 'led on'" 60 && r=PASS || r=FAIL
+    r=FAIL
+    for _ in $(seq 60); do
+        sh -c "$board_log" | reply_led && { r=PASS; break; }
+        sleep 1
+    done
     check "L$n: the engine's reply reaches the board's LEDs" "$r"
     echo "    bluepy-helper: $(ps -eo user=,args= | awk '/[b]luepy-helper/ {print $1, $2; exit}')"
     mkdir -p "$RUN_DIR/$step"
     sh -c "$board_log" > "$RUN_DIR/$step/board.log"
 
-    rm -f "$cfg"
-    [ -e "$cfg.vm_ble_test" ] && mv "$cfg.vm_ble_test" "$cfg"
+    restore_config || exit 1
 done
 
-systemctl stop picochess
-systemctl stop "$UNIT" 2>/dev/null
-archive_logs cp
-set_ini board-type "$old_board_type"
-forget_address "$addr"
-systemctl unmask --runtime --quiet dgt-bt-board
-systemctl start dgt-bt-board
-restart_pico restore
-if [ "$old_board_type" = dgt ]; then
+cleanup || exit 1
+if [ "$old_board_type" = dgt ] && [ "$bt_state" = active ]; then
     wait_for "grep -qs 'board connected to /dev/rfcomm' $LOG" 120 && r=PASS || r=FAIL
     check "restore: the DGT_BT board connects again" "$r"
 fi

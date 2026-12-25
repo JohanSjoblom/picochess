@@ -21,6 +21,21 @@ body {
     overflow-y: auto !important;
 }
 
+.pgnBoundary {
+    display: inline-block;
+    border: 1px solid currentColor;
+    border-radius: 0.3em;
+    padding: 0.12em 0.35em;
+    font-size: 0.8em;
+    line-height: 1.15;
+    vertical-align: middle;
+}
+
+.gameMoves .exploreMove a {
+    text-decoration: underline dotted;
+    text-underline-offset: 0.18em;
+}
+
 .gameVariation {
     font-size: max(1.5vw, 1.1rem);
     display: block;

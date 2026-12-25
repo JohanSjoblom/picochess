@@ -40,6 +40,7 @@ class TestWebHistory(unittest.IsolatedAsyncioTestCase):
         raw = self.message()
         before = copy.deepcopy(self.shared)
         combined = project_message(self.shared, raw)
+        self.assertEqual(4, combined["history_prefix_plies"])
         self.assertEqual(5, len(self.moves(combined)))
         self.assertEqual(1, len(self.moves(raw)))
         self.assertEqual(before, self.shared)
@@ -154,6 +155,7 @@ class TestWebHistory(unittest.IsolatedAsyncioTestCase):
         live = root.copy(stack=False)
         live.push_san("Nf6")
         result = project_message(self.shared, self.message(live, mistakes=[{"halfmove": live.ply()}]))
+        self.assertEqual(2, result["history_prefix_plies"])
         self.assertIn("23... Nc6 24. Nf3 Nf6", result["pgn"])
         self.assertEqual(2, result["mistakes"][0]["target_halfmove"])
 
@@ -227,6 +229,8 @@ function isSameGameAsPgn() {return false;}
 function newBoard() {throw new Error('Sync must not clear a combined initial game');}
 function forcePosition() {throw new Error('Live FEN must exist in combined tree');}
 goToDGTFen();
+assert(rendered.indexOf('>Live start<') > rendered.indexOf(' Nc6 '), rendered);
+assert.equal((rendered.match(/>Live start</g) || []).length, 1);
 assert.equal((rendered.match(/data-fen=/g) || []).length, 4);
 assert.equal(fenWithoutEnPassant(currentPosition.fen), fenWithoutEnPassant(payload.fen));
 goToStart();
@@ -241,6 +245,17 @@ assert(!gameHistory.originalHeader.FEN);
 goToDGTFen();
 assert.equal((rendered.match(/data-fen=/g) || []).length, 4);
 assert.equal(fenWithoutEnPassant(currentPosition.fen), fenWithoutEnPassant(payload.fen));
+// A rebase after White's move can leave the displayed moves identical.
+isSameGameAsPgn = function () {return true;};
+payload.history_prefix_plies = 3;
+goToDGTFen();
+assert(rendered.includes('>Live start</span> 2... '), rendered);
+assert(rendered.indexOf(' Nf3 ') < rendered.indexOf('>Live start<'));
+assert(rendered.indexOf('>Live start<') < rendered.indexOf(' Nc6 '));
+delete payload.history_prefix_plies;
+delete payload.history_merged;
+goToDGTFen();
+assert(!rendered.includes('>Live start<'));
 """
         subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True, timeout=10)
 

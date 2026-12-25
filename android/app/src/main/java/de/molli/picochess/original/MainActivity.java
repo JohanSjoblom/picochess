@@ -635,13 +635,14 @@ public final class MainActivity extends Activity {
             embeddedMame=new EmbeddedMameView(this,(FrameLayout)web.getParent());
             File workDir=new File(RetroUciProcess.control(this,ticket),"session");
             retroTicket=ticket;
-            embeddedMame.start(ticket,machine,workDir,cli,request.getBooleanExtra("sound",false),()->{
+            boolean artwork=request.getBooleanExtra("artwork",false);
+            embeddedMame.start(ticket,machine,workDir,cli,request.getBooleanExtra("sound",false),artwork,()->{
                 if(ticket.equals(retroTicket)){
                     retroMark(ticket,"returned");
                     closeEmbeddedMame();
                 }
             },()->requestNextRetroView(ticket));
-            retroArtworkAvailable=request.getBooleanExtra("artwork",false);
+            retroArtworkAvailable=artwork;
             updateArtworkButton();
             if(retroArtworkAvailable) embeddedMame.show(true);
         }catch(IOException|RuntimeException fail){
@@ -661,22 +662,21 @@ public final class MainActivity extends Activity {
 
     private void showEngineArtwork(){
         if(retroArtworkAvailable&&embeddedMame!=null)embeddedMame.show(true);
-        else if(engineViewFeed!=null&&engineViewFeed.available())engineViewFeed.show();
+        else if(retroTicket==null&&engineViewFeed!=null&&engineViewFeed.available())engineViewFeed.show();
     }
 
     private void updateArtworkButton(){
-        boolean available=retroArtworkAvailable||(engineViewFeed!=null&&engineViewFeed.available());
+        boolean available=retroTicket!=null?retroArtworkAvailable:(engineViewFeed!=null&&engineViewFeed.available());
         if(web!=null)web.evaluateJavascript("window.picoAndroidArtworkAvailable="+available+
             ";if(window.picoSetArtworkAvailable)window.picoSetArtworkAvailable(window.picoAndroidArtworkAvailable);",null);
     }
 
     private void closeEmbeddedMame(){
         if(embeddedMame!=null){embeddedMame.close();embeddedMame=null;}
+        boolean hadRetro=retroTicket!=null;
         retroTicket=null;
-        if(retroArtworkAvailable){
-            retroArtworkAvailable=false;
-            updateArtworkButton();
-        }
+        retroArtworkAvailable=false;
+        if(hadRetro)updateArtworkButton();
     }
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){

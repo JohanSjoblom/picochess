@@ -55,11 +55,14 @@ public final class RetroWorkerService extends Service {
         control=RetroUciProcess.control(this,ticket);
         File work=new File(control,"session");
         if(!work.isDirectory())return null;
-        startupAck=new RetroStartupAcknowledge(SystemClock.elapsedRealtime());
-        graphics=new HandlerThread("pico-retro-egl");
-        graphics.start();
-        gl=new Handler(graphics.getLooper());
-        new Thread(()->runNative(machine,work,cli,intent.getBooleanExtra("sound",false),
+        boolean artwork=intent.getBooleanExtra("artwork",false);
+        if(artwork){
+            startupAck=new RetroStartupAcknowledge(SystemClock.elapsedRealtime());
+            graphics=new HandlerThread("pico-retro-egl");
+            graphics.start();
+            gl=new Handler(graphics.getLooper());
+        }
+        new Thread(()->runNative(machine,work,cli,intent.getBooleanExtra("sound",false),artwork,
             Math.max(1,intent.getIntExtra("width",1)),Math.max(1,intent.getIntExtra("height",1))),
             "pico-native-mame").start();
         return inbound.getBinder();
@@ -73,7 +76,8 @@ public final class RetroWorkerService extends Service {
                 int w=msg.arg1,h=msg.arg2;
                 long generation=++surfaceGeneration;
                 checkStartupAcknowledgement(false);
-                gl.post(()->setSurface(next,w,h,generation));
+                if(gl!=null)gl.post(()->setSurface(next,w,h,generation));
+                else if(next!=null)next.release();
                 break;
             case SIZE:
                 if(initialized&&msg.arg1>0&&msg.arg2>0)Emulator.setNativeSize(msg.arg1,msg.arg2);
@@ -107,15 +111,15 @@ public final class RetroWorkerService extends Service {
             ui.postDelayed(startupTick,75);
     }
 
-    private void runNative(String machine,File work,String cli,boolean sound,int w,int h){
+    private void runNative(String machine,File work,String cli,boolean sound,boolean artwork,int w,int h){
         try {
             String lib=getApplicationInfo().nativeLibraryDir;
             if(!new File(lib,"libMAME4droid.so").isFile())throw new IOException("Missing embedded MAME");
             String rom=machine+(new File(work,"roms/"+machine+".7z").isFile()
                 &&!new File(work,"roms/"+machine+".zip").isFile()?".7z":".zip");
             Emulator.setAudioEnabled(sound);
-            Emulator.renderCallback=this::requestFrame;
-            Emulator.videoCallback=()->send(FRAME,Emulator.artworkFrame);
+            Emulator.renderCallback=artwork?this::requestFrame:null;
+            Emulator.videoCallback=artwork?()->send(FRAME,Emulator.artworkFrame):null;
             Emulator.init(lib,work.getCanonicalPath()+"/",w,h);
             Emulator.setValue(21,0,10);
             Emulator.setValue(20,0,10);
@@ -192,7 +196,7 @@ public final class RetroWorkerService extends Service {
     @Override public void onDestroy(){super.onDestroy();endProcess();}
 
     private void requestFrame(){
-        if(!initialized||ending||!pending.compareAndSet(false,true))return;
+        if(!initialized||ending||gl==null||!pending.compareAndSet(false,true))return;
         gl.post(()->{pending.set(false);draw();});
     }
     private void setSurface(Surface next,int w,int h,long generation){

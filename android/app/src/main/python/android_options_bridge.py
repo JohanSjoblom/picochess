@@ -1,4 +1,5 @@
 """Connect the Android custom preset library to the original engine catalog."""
+import asyncio
 import logging
 from pathlib import Path
 
@@ -34,6 +35,32 @@ class EngineOptionsBridge:
             return (path.name, id)
         raise LevelError("engine_unavailable")
 
+    def _legacy_revision(self, id, revision):
+        # The previous revision can prove migration ONLY for the same installed
+        # source as the authenticated, freshly probed process.
+        legacy = getattr(self.launcher, "legacyEngineRevision", None)
+        if legacy is None or id in ("stockfish", "stockfish-classic"):
+            return None
+        try:
+            if str(self.launcher.engineRevision(id)) != revision:
+                return None
+            result = legacy(id)
+            if str(self.launcher.engineRevision(id)) != revision:
+                return None
+            return str(result) if result is not None else None
+        except Exception:
+            log.info("Could not check the old Android engine revision", exc_info=True)
+            return None
+
+    async def _migrate(self, id, schema):
+        try:
+            legacy = await asyncio.wait_for(asyncio.to_thread(self._legacy_revision, id, schema.revision), 5)
+            self.store.migrate_legacy(schema, legacy)
+        except (LevelError, TimeoutError):
+            # Leave the original store alone. Existing valid content signatures are
+            # unaffected; an old unmatched record remains editable and unapplied.
+            log.info("Could not migrate an old Android engine level", exc_info=True)
+
     async def fetch_schema(self, entry):
         profile, id = self.engine_id(entry["file"])
         if profile != entry["profile_id"]:
@@ -42,7 +69,9 @@ class EngineOptionsBridge:
         if id in ("stockfish", "stockfish-classic"):
             native = self.stockfish if id == "stockfish" else self.classic
             return await probe_engine(self.launcher, profile, revision_for, stockfish_path=native)
-        return await probe_engine(self.launcher, profile, revision_for, oex_id=id)
+        schema = await probe_engine(self.launcher, profile, revision_for, oex_id=id)
+        await self._migrate(id, schema)
+        return schema
 
     def publish_saved(self):
         try:
@@ -57,7 +86,8 @@ class EngineOptionsBridge:
             try:
                 entry_profile, id = self.engine_id(entry["file"])
                 if profile == entry_profile:
-                    self.store.publish_saved(entry, str(self.launcher.engineRevision(id)))
+                    revision = str(self.launcher.engineRevision(id))
+                    self.store.publish_saved(entry, revision, legacy_revision=self._legacy_revision(id, revision))
             except Exception:
                 # A profile with a missing or replaced engine is never published.
                 log.info("Could not restore a saved Android engine profile", exc_info=True)
@@ -86,9 +116,10 @@ class EngineOptionsBridge:
             opts = dict(options or {})
             if MARKER in opts:
                 try:
-                    profile, _ = self.engine_id(engine.get_file())
+                    profile, id = self.engine_id(engine.get_file())
                     revision = getattr(engine, "_android_executable_revision", None)
                     schema = EngineSchema.from_protocol(profile, revision, engine.engine)
+                    await self._migrate(id, schema)
                     opts = self.store.resolve_for_startup(profile, opts, schema)
                 except LevelError as exc:
                     log.warning("Android engine profile not applied: %s", exc.code)

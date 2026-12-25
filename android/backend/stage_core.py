@@ -11,7 +11,7 @@ import re
 import tempfile
 from urllib.request import urlopen
 
-PIN = "22952c90f9c893bbf44c055992be5ee399e2a23b"
+PIN = "2503ee32f8a5920df2d69c1505c3cecaed4f4df3"
 TOP_DATA = {"LICENSE", "AUTHORS", "chess-eco_pos.txt", "opening_name_fen.txt", "online_game.txt", "voices-example.ini"}
 DIRS = {"dgt", "eboard", "uci", "web", "talker", "manual", "relay"}
 VOICE_DIRS = {"de/gust", "de/christina", "en/christina", "en/beeper"}

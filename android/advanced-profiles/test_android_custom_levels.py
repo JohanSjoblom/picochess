@@ -80,6 +80,61 @@ class LevelsTest(unittest.TestCase):
         self.store.save(replaced,"Molli leise",{"Hash":32},replace=True)
         self.assertFalse(self.store.list_levels(replaced)[0]["stale"])
 
+    def test_legacy_migration_requires_exact_revision_signature_and_values(self):
+        old = EngineSchema.from_protocol("stock", "old-exact", protocol())
+        new = EngineSchema.from_protocol("stock", "content-sha256", protocol())
+        older = EngineSchema.from_protocol("stock", "old-before-package-update", protocol())
+        different = EngineSchema.from_protocol("stock", "old-exact", protocol([opt("Hash","spin",32,1,63)]))
+        self.store.save(old, "Current old metadata", {"Hash":64,"Use Book":True})
+        self.store.save(older, "Already stale", {"Hash":128})
+        self.store.save(different, "Old different schema", {"Hash":32})
+        entry = {"profile_id":"stock","level_dict":{"Default":{}}}
+        self.store.publish_saved(entry,new.revision,legacy_revision=old.revision)
+        self.assertIn("Current old metadata",entry["level_dict"])
+        self.assertNotIn("Already stale",entry["level_dict"])
+        # Before the fresh handshake/migration, no legacy marker can be applied.
+        with self.assertRaises(LevelError):
+            self.store.resolve_for_startup("stock",{MARKER:"Current old metadata"},new)
+        before = self.store.path.read_bytes()
+        with patch("android_custom_levels.os.replace",side_effect=OSError("test I/O failure")):
+            with self.assertRaises(LevelError):
+                self.store.migrate_legacy(new,old.revision)
+        self.assertEqual(self.store.path.read_bytes(),before)
+        self.assertEqual(self.store.migrate_legacy(new,older.revision + "-wrong"),0)
+        self.assertEqual(self.store.path.read_bytes(),before)
+        self.assertEqual(self.store.migrate_legacy(new,old.revision),1)
+        self.assertEqual(self.store.migrate_legacy(new,old.revision),0)
+        listed = {x["name"]:x for x in self.store.list_levels(new)}
+        self.assertFalse(listed["Current old metadata"]["stale"])
+        self.assertTrue(listed["Already stale"]["stale"])
+        self.assertTrue(listed["Old different schema"]["stale"])
+        self.assertEqual(listed["Already stale"]["options"],{"Hash":128})
+        self.assertEqual(self.store.resolve_for_startup("stock",{MARKER:"Current old metadata"},new),
+                         {"Hash":"64","Use Book":"true","Threads":"1"})
+        self.store.publish(entry,new)
+        self.assertIn("Current old metadata",entry["level_dict"])
+        self.assertNotIn("Old different schema",entry["level_dict"])
+
+    def test_stale_recovery_preserves_old_options_without_applying_invalid_values(self):
+        old = EngineSchema.from_protocol("stock","old",protocol())
+        self.store.save(old,"Level 2",{"Hash":128,"Use Book":True,"Playing Style":"Quiet"})
+        changed = EngineSchema.from_protocol("stock","new",protocol(
+            [opt("Hash","spin",32,1,64),opt("Use Book","check",False)]))
+        before = self.store.path.read_bytes()
+        row = self.store.list_levels(changed)[0]
+        self.assertTrue(row["stale"])
+        self.assertEqual(row["options"],{"Use Book":True})
+        self.assertEqual({x["name"]:x["value"] for x in row["unavailable_options"]},
+                         {"Hash":128,"Playing Style":"Quiet"})
+        self.assertEqual(self.store.path.read_bytes(),before)
+        with self.assertRaises(LevelError):
+            self.store.resolve_for_startup("stock",{MARKER:"Level 2"},changed)
+        with self.assertRaises(LevelError):
+            self.store.save(changed,"Level 2",{"Hash":32},replace=False)
+        self.assertEqual(self.store.path.read_bytes(),before)
+        self.store.save(changed,"Level 2",{"Hash":64,"Use Book":True},replace=True)
+        self.assertFalse(self.store.list_levels(changed)[0]["stale"])
+
     def test_restart_publish_and_device_limits(self):
         limited = EngineSchema.from_protocol("stock", "revision-a", protocol(), max_hash_mib=512, max_threads=2)
         rows = {x["name"]: x for x in limited.options}
@@ -159,6 +214,11 @@ if AsyncHTTPTestCase:
             self.assertEqual(resp.code,200)
             data=json.loads(resp.body)
             self.assertTrue(data["ok"])
+            self.assertEqual(data["signature"],self.schema.signature)
+            rejected=self.post({"profile_id":"stock","name":"wrong","options":{"Hash":64},"signature":"old"})
+            self.assertEqual(rejected.code,409)
+            self.assertEqual(json.loads(rejected.body)["code"],"stale_level")
+            self.assertEqual(self.store.profile_ids(),())
             self.assertTrue(next(x["readonly"] for x in data["options"] if x["name"]=="Ponder"))
             bad=self.post({"profile_id":"stock","name":"Molli","options":{"Ponder":True}})
             self.assertEqual(bad.code,400)

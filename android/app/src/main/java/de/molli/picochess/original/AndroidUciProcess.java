@@ -22,6 +22,7 @@ public final class AndroidUciProcess {
         private final AndroidGamesWorker games;
         private final OexCatalog catalog;
         private final Context context;
+        private final EngineRevision.FileCache revisionCache = new EngineRevision.FileCache();
         String text(int id){return context.getString(id);}
         public boolean useGermanMessages(){
             return "de".equals(context.getResources().getConfiguration().getLocales().get(0).getLanguage());
@@ -135,6 +136,14 @@ public final class AndroidUciProcess {
          * Does not hold the child-process lifecycle lock or start a process.
          */
         public String engineRevision(String id) throws IOException {
+            return installedEngineRevision(id, false);
+        }
+        /** Prior metadata-only revision, used only to migrate matching saved
+         * settings after the new UCI schema has been verified. */
+        public String legacyEngineRevision(String id) throws IOException {
+            return installedEngineRevision(id, true);
+        }
+        private String installedEngineRevision(String id, boolean legacy) throws IOException {
             final boolean bundled = id == null || "stockfish".equals(id) || "stockfish-classic".equals(id);
             final String key, pkg;
             final File binary;
@@ -152,9 +161,15 @@ public final class AndroidUciProcess {
                 pkg = entry.pkg;
                 binary = entry.executable;
             }
-            return revisionFor(key, pkg, binary, bundled);
+            return revisionFor(key, pkg, binary, bundled, legacy);
         }
         private String revisionFor(String key, String pkg, File binary, boolean bundled) throws IOException {
+            return revisionFor(key,pkg,binary,bundled,false);
+        }
+        private static long installedVersion(PackageInfo info) {
+            return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+        }
+        private String revisionFor(String key, String pkg, File binary, boolean bundled, boolean legacy) throws IOException {
             try {
                 PackageInfo installed = context.getPackageManager().getPackageInfo(pkg, 0);
                 if (!bundled && (installed.applicationInfo == null ||
@@ -167,10 +182,22 @@ public final class AndroidUciProcess {
                 }
                 if (bundled) return EngineRevision.digest(key, pkg,
                     "stockfish-classic".equals(key) ? BuildConfig.CLASSIC_ENGINE_SHA256 : BuildConfig.BUNDLED_ENGINE_SHA256);
-                long version = Build.VERSION.SDK_INT >= 28 ? installed.getLongVersionCode() : installed.versionCode;
-                return EngineRevision.digest(key, pkg, Long.toString(version),
-                        Long.toString(installed.lastUpdateTime), binary.getPath(),
-                        Long.toString(binary.length()), Long.toString(binary.lastModified()));
+                long version = installedVersion(installed), updated = installed.lastUpdateTime;
+                long size=binary.length(), modified=binary.lastModified();
+                String metadata = EngineRevision.digest(key, pkg, Long.toString(version),
+                        Long.toString(updated), binary.getPath(),
+                        Long.toString(size), Long.toString(modified));
+                if (legacy) return metadata;
+                String revision=revisionCache.contentRevision(key,pkg,binary,metadata);
+                // Reject an install/update racing the hash, including path changes.
+                PackageInfo after=context.getPackageManager().getPackageInfo(pkg,0);
+                if(installedVersion(after)!=version || after.lastUpdateTime!=updated ||
+                    after.applicationInfo==null || after.applicationInfo.nativeLibraryDir==null ||
+                    !new File(after.applicationInfo.nativeLibraryDir).getCanonicalFile().equals(binary.getParentFile()) ||
+                    !binary.equals(binary.getCanonicalFile()) || !binary.isFile() || !binary.canExecute() ||
+                    binary.length()!=size || binary.lastModified()!=modified)
+                    throw new IOException(text(R.string.uci_oex_gone));
+                return revision;
             } catch (PackageManager.NameNotFoundException | SecurityException ex) {
                 throw new IOException(text(bundled ? R.string.uci_not_executable : R.string.uci_oex_gone), ex);
             }

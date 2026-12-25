@@ -37,7 +37,11 @@ VIEW = r"""            function _engineOptionText() {
                     locked:'Von PicoChess verwaltet; nicht speicherbar.',
                     button:'Einmaliger Befehl; nicht als Level speicherbar.',
                     failed:'Das Level konnte nicht gespeichert werden.', on:'An', off:'Aus',
-                    note:'Nur geänderte Werte werden gespeichert. Die laufende Engine bleibt unverändert.', deviceLimit:'Android-Limit', stale:'Engine geändert, bitte neu speichern'
+                    note:'Nur geänderte Werte werden gespeichert. Die laufende Engine bleibt unverändert.', deviceLimit:'Android-Limit', stale:'Engine geändert, bitte neu speichern',
+                    recover:'Die gespeicherten Werte sind geladen. Prüfe sie und aktualisiere das Level für diese Engine-Version.',
+                    unavailable:'Diese früheren Werte sind hier nicht mehr gültig oder verfügbar:',
+                    acknowledge:'Ich habe die früheren Werte geprüft. Nicht mehr unterstützte Werte dürfen beim Aktualisieren entfallen.',
+                    duplicate:'Dieses Level gibt es bereits. Wähle es oben unter „Vorhandenes eigenes Level bearbeiten“, prüfe die Werte und wähle „Level aktualisieren“.'
                 } : {
                     title:'Engine Options', loading:'Reading engine options…',
                     error:'Engine options could not be loaded.', name:'Level name',
@@ -48,7 +52,11 @@ VIEW = r"""            function _engineOptionText() {
                     locked:'Managed by PicoChess; cannot be saved.',
                     button:'One-time command; cannot be saved in a level.',
                     failed:'The level could not be saved.', on:'On', off:'Off',
-                    note:'Only changed values are saved. The running engine is unchanged.', deviceLimit:'Android limit', stale:'Engine changed; save again to restore'
+                    note:'Only changed values are saved. The running engine is unchanged.', deviceLimit:'Android limit', stale:'Engine changed; save again to restore',
+                    recover:'The saved values have been loaded. Review them and update the level for this engine version.',
+                    unavailable:'These previous values are no longer valid or available:',
+                    acknowledge:'I have reviewed the previous values. Updating may remove values that are no longer supported.',
+                    duplicate:'This level already exists. Select it above in Edit an existing custom level, review the values and choose Update Level.'
                 };
             }
 
@@ -200,6 +208,10 @@ VIEW = r"""            function _engineOptionText() {
                 name.maxLength = 48;
                 nameLabel.appendChild(name);
                 form.appendChild(nameLabel);
+                var unavailable = document.createElement('div');
+                unavailable.style.display = 'none';
+                unavailable.setAttribute('role','note');
+                form.appendChild(unavailable);
                 var fields = (payload.options || []).map(function(o) { return _engineOptionField(form,o,words); });
                 var writable = fields.some(function(f) { return f.writable; });
                 status.textContent = writable ? words.note : words.none;
@@ -209,6 +221,7 @@ VIEW = r"""            function _engineOptionText() {
                 submit.textContent = words.save;
                 submit.disabled = !writable;
                 form.appendChild(submit);
+                var acknowledge = null;
                 var update = function() {
                     var level = selector.value === '' ? null : levels[Number(selector.value)];
                     name.value = level ? level.name : '';
@@ -219,11 +232,37 @@ VIEW = r"""            function _engineOptionText() {
                         var map = (level && level.options) || {};
                         f.set(Object.prototype.hasOwnProperty.call(map,f.name) ? map[f.name] : f.fallback);
                     });
+                    status.textContent = level && level.stale ? words.recover : (writable ? words.note : words.none);
+                    unavailable.textContent = '';
+                    unavailable.style.display = 'none';
+                    acknowledge = null;
+                    var old = level && Array.isArray(level.unavailable_options) ? level.unavailable_options : [];
+                    if (old.length) {
+                        unavailable.style.display = 'block';
+                        var note = document.createElement('p');
+                        note.textContent = words.unavailable;
+                        unavailable.appendChild(note);
+                        old.forEach(function(item) {
+                            var row = document.createElement('p');
+                            row.textContent = String(item.name) + ': ' +
+                                (Object.prototype.hasOwnProperty.call(item,'value') ? String(item.value) : '—');
+                            unavailable.appendChild(row);
+                        });
+                        var approval = document.createElement('label');
+                        acknowledge = document.createElement('input');
+                        acknowledge.type = 'checkbox';
+                        acknowledge.required = true;
+                        approval.appendChild(acknowledge);
+                        var copy = document.createElement('span');
+                        copy.textContent = ' ' + words.acknowledge;
+                        approval.appendChild(copy);
+                        unavailable.appendChild(approval);
+                    }
                 };
                 selector.addEventListener('change', update);
                 form.addEventListener('submit', async function(ev) {
                     ev.preventDefault();
-                    if (submit.disabled || !form.reportValidity()) return;
+                    if (submit.disabled || (acknowledge && !acknowledge.checked) || !form.reportValidity()) return;
                     if (!name.value.trim()) {
                         name.value = '';
                         name.reportValidity();
@@ -234,19 +273,25 @@ VIEW = r"""            function _engineOptionText() {
                     fields.forEach(function(f) {
                         if (!f.writable) return;
                         var value = f.read();
-                        if (value !== f.base) values[f.name] = value;
+                        // Retain a saved explicit value even when it happens to equal
+                        // the current engine default; the next engine update may change that default.
+                        var map = (selected && selected.options) || {};
+                        if (value !== f.base || (Object.prototype.hasOwnProperty.call(map,f.name) && value === map[f.name])) {
+                            values[f.name] = value;
+                        }
                     });
                     submit.disabled = true;
                     status.textContent = words.saving;
                     try {
                         var req = {profile_id:engine.profile_id,name:name.value.trim(),options:values};
                         if (selected) req.replace = true;
+                        if (typeof payload.signature === 'string') req.signature = payload.signature;
                         await _engineOptionRequest(engine.profile_id, 'POST', req);
                         if (!isCurrent()) return;
                         status.textContent = words.saved;
                     } catch (e) {
                         if (isCurrent()) {
-                            status.textContent = e.userMessage || words.failed;
+                            status.textContent = e.code === 'level_exists' ? words.duplicate : (e.userMessage || words.failed);
                             submit.disabled = false;
                         }
                     }

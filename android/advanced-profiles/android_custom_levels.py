@@ -23,7 +23,7 @@ _ERRORS = {
     "engine_unavailable": (503, "This engine's options are not available.", "Die Optionen dieser Engine sind nicht verfügbar."),
     "invalid_name": (400, "Choose a level name with 1 to 48 letters, digits or simple punctuation.", "Wähle einen Levelnamen mit 1 bis 48 Buchstaben, Ziffern oder einfachen Satzzeichen."),
     "builtin_name": (409, "That name belongs to a built-in level.", "Diesen Namen verwendet bereits ein eingebautes Level."),
-    "level_exists": (409, "A custom level with that name already exists.", "Ein eigenes Level mit diesem Namen ist schon vorhanden."),
+    "level_exists": (409, "A custom level with that name already exists. Select it in Edit an existing custom level to review and update it.", "Ein eigenes Level mit diesem Namen ist schon vorhanden. Wähle es unter Vorhandenes eigenes Level bearbeiten, um es zu prüfen und zu aktualisieren."),
     "option_range": (400, "The value is outside this option’s supported range or Android safety limit.", "Der Wert liegt außerhalb des Engine-Bereichs oder der Android-Sicherheitsgrenze."),
     "invalid_option": (400, "One option is unknown or has an invalid value.", "Eine Option ist unbekannt oder hat einen ungültigen Wert."),
     "readonly_option": (400, "This option cannot be set in a level.", "Diese Option kann nicht in einem Level gesetzt werden."),
@@ -160,9 +160,19 @@ class EngineSchema:
             rows.append(dict(name=name, type=typ, default=default, min=lo, max=hi,
                              edit_min=edit_min, edit_max=edit_max, choices=choices,
                              managed=managed, readonly=bool(reason), reason=reason))
+        return cls._build(profile_id, revision, identity, tuple(rows))
+
+    @classmethod
+    def _build(cls, profile_id, revision, identity, rows):
         wire = json.dumps([profile_id, revision, identity, sorted(rows, key=lambda x:x["name"])],
                           sort_keys=True, ensure_ascii=True, separators=(",",":"))
         return cls(profile_id, revision, hashlib.sha256(wire.encode()).hexdigest(), identity, tuple(rows))
+
+    def with_revision(self, revision):
+        # Reconstruct the identical legacy schema hash; never reuse an old signature blindly.
+        if not _strict_text(revision, 1024) or not revision:
+            raise LevelError("engine_unavailable")
+        return self._build(self.profile_id, revision, self.identity, self.options)
 
     def validate(self, options):
         if not isinstance(options, dict) or len(options) > MAX_OPTIONS:
@@ -284,8 +294,47 @@ class CustomLevels:
         result = []
         for name, record in sorted(self._read().get(schema.profile_id, {}).items()):
             valid = _namekey(name) not in reserved and self._valid(schema, record)
-            result.append({"name": name, "options": dict(record["options"]) if valid else {}, "stale": not valid})
+            options = {}
+            unavailable = []
+            for key, value in record["options"].items():
+                try:
+                    options.update(schema.validate({key: value}))
+                except LevelError:
+                    # Stored options remain unchanged. Expose safe old values for review only,
+                    # never pass removed, managed or invalid values to a current engine.
+                    item = {"name": key if _strict_text(key, 100) else "?"}
+                    if type(value) in (int, bool) or _safe_value(value):
+                        item["value"] = value
+                    unavailable.append(item)
+            result.append({"name": name, "options": options, "stale": not valid,
+                           "unavailable_options": unavailable})
         return result
+
+    def migrate_legacy(self, schema, legacy_revision):
+        """One-time metadata->content revision upgrade, only for an exact fresh old schema."""
+        if (not _strict_text(legacy_revision, 1024) or not legacy_revision
+                or legacy_revision == schema.revision):
+            return 0
+        old_schema = schema.with_revision(legacy_revision)
+        all_levels = self._read()
+        migrated = 0
+        for record in all_levels.get(schema.profile_id, {}).values():
+            if self._valid(old_schema, record):
+                record["signature"] = schema.signature
+                record["revision"] = schema.revision
+                migrated += 1
+        if migrated:
+            self._write(all_levels)
+        return migrated
+
+    def _write(self, all_levels):
+        raw = (json.dumps({"format":1, "engines":all_levels}, ensure_ascii=True, sort_keys=True) + "\n").encode()
+        if len(raw) > MAX_FILE:
+            raise LevelError("limit")
+        try:
+            _atomic(self.path, raw)
+        except OSError as exc:
+            raise LevelError("storage_error") from exc
 
     def save(self, schema, name, options, builtins=(), *, replace=False):
         if type(replace) is not bool:
@@ -306,13 +355,7 @@ class CustomLevels:
         if existing:
             name = existing
         levels[name] = {"signature": schema.signature, "revision": schema.revision, "options": opts}
-        raw = (json.dumps({"format":1, "engines":all_levels}, ensure_ascii=True, sort_keys=True) + "\n").encode()
-        if len(raw) > MAX_FILE:
-            raise LevelError("limit")
-        try:
-            _atomic(self.path, raw)
-        except OSError as exc:
-            raise LevelError("storage_error") from exc
+        self._write(all_levels)
         return {"name": name, "options": opts, "stale": False}
 
     def resolve_for_startup(self, profile_id, options, fresh_schema):
@@ -355,9 +398,10 @@ class CustomLevels:
                 new[saved["name"]] = {MARKER: saved["name"]}
         self._publish(entry,new,menu=menu,provider=provider)
 
-    def publish_saved(self, entry, revision, *, menu=None, provider=None):
-        """Show persisted names before first UCI handshake, only for this exact installed revision.
-        Resolve and validate again against the actual launched process before applying anything.
+    def publish_saved(self, entry, revision, *, legacy_revision=None, menu=None, provider=None):
+        """Show persisted names for the current content or exact current legacy revision.
+        Legacy names are provisional, just as content names are: startup must validate
+        the authentic schema and migrate before applying anything.
         Missing/unavailable revisions strip previously published custom entries.
         """
         old = entry.get("level_dict", {})
@@ -365,7 +409,7 @@ class CustomLevels:
         reserved = {_namekey(name) for name in new}
         if _strict_text(revision,1024) and revision:
             for name, val in self._read().get(entry.get("profile_id"), {}).items():
-                if val["revision"] == revision and _namekey(name) not in reserved:
+                if val["revision"] in (revision, legacy_revision) and _namekey(name) not in reserved:
                     new[name] = {MARKER:name}
         self._publish(entry,new,menu=menu,provider=provider)
 
@@ -487,7 +531,7 @@ def register_routes(app, store, lookup, fetch_schema, *, menu_for=lambda:None,
             try:
                 entry,schema = await self._lookup(self.get_query_argument("profile_id",None))
                 store.publish(entry,schema, menu=menu_for(),provider=provider)
-                self.write(dict(ok=True, options=schema.options,
+                self.write(dict(ok=True, options=schema.options, signature=schema.signature,
                                 levels=store.list_levels(schema, store.builtin_names(entry))))
             except LevelError as exc:
                 self._error(exc)
@@ -501,9 +545,11 @@ def register_routes(app, store, lookup, fetch_schema, *, menu_for=lambda:None,
                 except (ValueError,UnicodeError) as exc:
                     raise LevelError("invalid_request") from exc
                 if (not isinstance(data,dict) or not {"profile_id","name","options"} <= set(data)
-                        or set(data) - {"profile_id","name","options","replace"}):
+                        or set(data) - {"profile_id","name","options","replace","signature"}):
                     raise LevelError("invalid_request")
                 entry,schema = await self._lookup(data["profile_id"])
+                if "signature" in data and data["signature"] != schema.signature:
+                    raise LevelError("stale_level")
                 level = store.save(schema,data["name"],data["options"],store.builtin_names(entry),
                                    replace=data.get("replace",False))
                 store.publish(entry,schema, menu=menu_for(),provider=provider)

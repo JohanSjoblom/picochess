@@ -1760,6 +1760,57 @@ async def browser(base, token, state_dir, tmp):
             assert "Tablet test" in special["levels"]
             route = "/android/engine-options"
             hdr = {"Content-Type":"application/json"}
+            if os.getenv("PICO_VERIFY_CUSTOM_RECOVERY") == "1":
+                # Fixture only: simulate a level written before an older package
+                # update, with intact options but an unmatched revision.
+                path = state_dir/"android-custom-levels.json"
+                stored=json.loads(path.read_text())
+                stored["engines"][special["profile_id"]]["Tablet test"]["revision"]="already-stale-fixture"
+                temp=path.with_suffix(".fixture")
+                temp.write_text(json.dumps(stored))
+                temp.replace(path)
+                await cdp("Page.navigate",url=base+"/")
+                await wait("typeof onSnapEnd==='function'")
+                await click("#picoMenuBtn")
+                await click("#ovl-engine")
+                await wait("window._picoEngineCatalogsLoaded")
+                await click("[data-engine-category=special]")
+                await click("#ovl-engine-list .pico-engine-options")
+                await wait("!!document.querySelector('#ovl-engine-list form')")
+                level_response=jsonget(base,route+"?profile_id="+special["profile_id"],token)
+                stale=next(x for x in level_response["levels"] if x["name"]=="Tablet test")
+                assert stale["stale"] and stale["options"]["Hash"]==64, stale
+                assert "Tablet test" not in next(e for e in jsonget(base,ENGINES,token)["engines"] if e["name"]=="Fixture Two")["levels"]
+                # Accidental duplicate: no overwrite, clear guidance.
+                await ev("""(() => {
+                    let f=document.querySelector('#ovl-engine-list form');
+                    f.querySelector('input[type=text]').value='Tablet test';
+                    f.requestSubmit();
+                    return true;
+                })()""")
+                await wait("document.querySelector('#ovl-engine-list [role=status]')?.textContent.includes('already exists')")
+                unchanged=json.loads(path.read_text())["engines"][special["profile_id"]]["Tablet test"]
+                assert unchanged["options"]["Hash"]==64 and unchanged["revision"]=="already-stale-fixture",unchanged
+                # Explicit selection loads the real saved old value; Update Level
+                # revalidates against the fresh schema and makes it selectable.
+                actual=await ev("""(() => {
+                    let f=document.querySelector('#ovl-engine-list form');
+                    let select=f.querySelector('select');
+                    select.value=[...select.options].find(x=>x.textContent.startsWith('Tablet test')).value;
+                    select.dispatchEvent(new Event('change'));
+                    let hash=[...f.querySelectorAll('label')].find(x=>x.querySelector('strong')?.textContent.startsWith('Hash (')).querySelector('input');
+                    let existing=hash.value;
+                    f.requestSubmit();
+                    return existing;
+                })()""")
+                assert actual=="64",actual
+                await wait("document.querySelector('#ovl-engine-list [role=status]')?.textContent.startsWith('Saved')")
+                updated=json.loads(path.read_text())["engines"][special["profile_id"]]["Tablet test"]
+                assert updated["revision"]!="already-stale-fixture" and updated["options"]["Hash"]==64,updated
+                assert "Tablet test" in next(e for e in jsonget(base,ENGINES,token)["engines"] if e["name"]=="Fixture Two")["levels"]
+                assert jsonget(base,CURRENT,token)["engine_file"] == prior["engine_file"]
+                print("PASS original Engine Options: old hidden level values preserved, duplicate guided, explicit recovery saves and re-publishes without switching.",flush=True)
+
             for invalid in ({"Hash":90000000}, {"Ponder":True}, {"Not an option":1}):
                 code,_ = get(base,route,token,json.dumps({"profile_id":special["profile_id"],"name":"Rejected","options":invalid}).encode(),hdr)
                 assert code==400,(invalid,code)

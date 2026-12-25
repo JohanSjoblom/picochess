@@ -335,9 +335,15 @@ explicitly requires it.
   in NOEBOARD. Sync and reconnect must not replay a confirmed arrow.
 - Avoid rebuilding a complex Explore state machine. Prefer preserving current
   user intent, explicit user toggles, and the small set of defensive OFF resets.
+- Mark browser-created Explore moves in the HTML move list. A confirmed move
+  on a physical eboard syncs the live tree immediately, discarding the local
+  line while preserving Explore ON. Repeated positions and background refreshes
+  preserve the line. Keep the labels out of PGN exports and Set Pos prefixes.
 - Pos-without-edit MAME history is composed on the server for every browser
   position transport, including Sync and reconnect. Keep the backend cache raw
   and project only copies; never feed the composed PGN to Tutor or the engine.
+  `history_prefix_plies` counts preserved half-moves from the displayed root
+  to the live root, independent of the FEN's fullmove number.
 - Require all projection guards together: the selected engine is MAME with
   `pos` and without `edit`, a preserved snapshot exists, and its game identity
   and rebase revision match the current history scope. Otherwise deliver the

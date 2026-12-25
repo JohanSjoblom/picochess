@@ -1056,12 +1056,16 @@ function WebExporter(columns) {
         }
     };
 
-    this.put_fullmove_number = function (turn, fullmove_number, variation_start, main_line_start) {
+    this.put_fullmove_number = function (turn, fullmove_number, variation_start, main_line_start, node) {
+        var startsExplore = node && node.explore && !node.previous.explore;
+        if (startsExplore) {
+            this.write_token('<span class="pgnBoundary" title="Local browser moves">Explore</span> ');
+        }
         if (turn === 'w') {
             this.write_token(String(fullmove_number) + ". ");
         }
-        else if (main_line_start) {
-            // The game's first move by Black: always visible, also with sidelines hidden (#526).
+        else if (main_line_start || startsExplore || (node && node.previous.liveStart)) {
+            // Black's number at a boundary stays visible with sidelines hidden.
             this.write_token(String(fullmove_number) + "... ");
         }
         else if (variation_start) {
@@ -1069,10 +1073,15 @@ function WebExporter(columns) {
         }
     };
 
-    this.put_move = function (board, m) {
+    this.put_live_start = function () {
+        this.write_token('<span class="pgnBoundary" title="Earlier moves are preserved MAME history">Live start</span> ');
+    };
+
+    this.put_move = function (board, m, node) {
+        var moveClass = node && node.explore ? ' exploreMove' : '';
         if (m.variant_fen) {
             var variant_fen_id = stripFen(m.variant_fen);
-            this.write_token('<span class="gameMove' + m.variant_fullmove + '"><a href="#" class="fen" data-fen="' + m.variant_fen + '" id="' + variant_fen_id + '"> ' + figurinizeMove(m.san) + ' </a></span>');
+            this.write_token('<span class="gameMove' + m.variant_fullmove + moveClass + '"><a href="#" class="fen" data-fen="' + m.variant_fen + '" id="' + variant_fen_id + '"> ' + figurinizeMove(m.san) + ' </a></span>');
             return;
         }
         var old_fen = board.fen();
@@ -1091,7 +1100,7 @@ function WebExporter(columns) {
         } else {
             display_move = formatPgnWindowMove(out_move, tmp_board);
         }
-        this.write_token('<span class="gameMove' + (board.fullmove_number) + '"><a href="#" class="fen" data-fen="' + fen + '" id="' + stripped_fen + '"> ' + figurinizeMove(display_move) + ' </a></span>');
+        this.write_token('<span class="gameMove' + (board.fullmove_number) + moveClass + '"><a href="#" class="fen" data-fen="' + fen + '" id="' + stripped_fen + '"> ' + figurinizeMove(display_move) + ' </a></span>');
     };
 
     this.put_result = function (result) {
@@ -1240,8 +1249,8 @@ function exportGame(root_node, exporter, include_comments, include_variations, _
         var move_turn = main_variation.move.variant_turn || _board.turn();
         var move_number = main_variation.move.variant_fullmove || _board.fullmove_number;
         var startsWithBlack = !root_node.previous && move_turn === 'b';
-        exporter.put_fullmove_number(move_turn, move_number, _after_variation || startsWithBlack, startsWithBlack);
-        exporter.put_move(_board, main_variation.move);
+        exporter.put_fullmove_number(move_turn, move_number, _after_variation || startsWithBlack, startsWithBlack, main_variation);
+        exporter.put_move(_board, main_variation.move, main_variation);
         if (include_comments) {
             exporter.put_nags(main_variation.nags);
             // append comment
@@ -1260,9 +1269,9 @@ function exportGame(root_node, exporter, include_comments, include_variations, _
             if (include_comments && variation.starting_comment) {
                 exporter.put_starting_comment(variation.starting_comment);
             }
-            exporter.put_fullmove_number(_board.turn(), _board.fullmove_number, true);
+            exporter.put_fullmove_number(_board.turn(), _board.fullmove_number, true, false, variation);
 
-            exporter.put_move(_board, variation.move);
+            exporter.put_move(_board, variation.move, variation);
 
             if (include_comments) {
                 // Append NAGs.
@@ -1286,6 +1295,9 @@ function exportGame(root_node, exporter, include_comments, include_variations, _
     // The mainline is continued last.
     if (root_node.variations && root_node.variations.length > 0) {
         main_variation = root_node.variations[0];
+        if (main_variation.liveStart && exporter.put_live_start) {
+            exporter.put_live_start();
+        }
 
         // Recursively append the next moves.
         var variant_move = Boolean(main_variation.move.variant_fen);
@@ -1396,15 +1408,18 @@ function updateCurrentPosition(move, tmpGame) {
             if (move.san === currentPosition.variations[i].move.san) {
                 currentPosition = currentPosition.variations[i];
                 foundMove = true;
+                break;
             }
         }
     }
     if (!foundMove) {
         var __ret = addNewMove({ 'move': move }, currentPosition, tmpGame.fen());
         currentPosition = __ret.node;
-        var exporter = new WebExporter();
-        exportGame(gameHistory, exporter, true, true, undefined, false);
-        writeVariationTree(pgnEl, exporter.toString(), gameHistory);
+        if (webExploreMode) {
+            currentPosition.explore = true;
+            gameHistory.hasExploreMoves = true;
+        }
+        refreshPgnMoveWindow();
     }
 }
 
@@ -1777,6 +1792,7 @@ function loadGame(pgn_lines, options) {
     gameHistory.previous = null;
     currentPosition = {};
     var current_position = currentPosition;
+    current_position.historyPrefixPlies = options.historyPrefixPlies;
     gameHistory = current_position;
 
     var game_body_regex = /(%.*?[\n\r])|(\{[\s\S]*?\})|(\$[0-9]+)|(\()|(\))|(\*|1-0|0-1|1\/2-1\/2)|([NBKRQ]?[a-h]?[1-8]?[\-x]?[a-h][1-8](?:=?[nbrqNBRQ])?[\+]?|--|O-O(?:-O)?|0-0(?:-0)?)|([\?!]{1,2})/g;
@@ -1937,6 +1953,9 @@ function loadGame(pgn_lines, options) {
             }
 
             var __ret = addNewMove({ 'move': move }, variation_stack[last_variation_stack_index], board_stack[last_board_stack_index].fen(), props);
+            if (__ret.node.is_mainline && __ret.node.half_move_num === options.historyPrefixPlies) {
+                __ret.node.liveStart = true;
+            }
             variation_stack[last_variation_stack_index] = __ret.node;
         }
     }
@@ -2014,6 +2033,7 @@ function applyVariantHistory(history) {
 }
 
 function loadDgtGame(data, options) {
+    options = Object.assign({}, options, { historyPrefixPlies: data.history_prefix_plies });
     loadGame(data.pgn.split("\n"), options);
     applyVariantHistory(data.variant_history);
 }
@@ -2804,11 +2824,15 @@ function analyze(position_update) {
 }
 
 function updateDGTPosition(data) {
-    // Explore owns the displayed tree once a browser move has been made.
-    // Sync/Explore OFF fetches the latest live PGN; background board updates
-    // must not discard the disposable variation or move its selected node.
     if (webExploreMode && webExploreMovesActive) {
-        return;
+        // A confirmed eboard move replaces the temporary line. Reconnects
+        // can repeat the last move, so compare against the original live tip.
+        var live = fenHash.last || gameHistory;
+        var boardMove = (window._picoSystemInfo || {}).has_board && livePgnTreeActive &&
+            (data.play === 'user' || data.play === 'review' || data.play === 'computer');
+        if (!boardMove || !data.pgn || !data.fen || fenWithoutEnPassant(data.fen) === fenWithoutEnPassant(live.fen)) {
+            return;
+        }
     }
     setLivePgnTreeActive(true);
     var preserveExplore = webExploreMode;
@@ -2824,7 +2848,9 @@ function updateDGTPosition(data) {
         }
         return;
     }
-    if (data.pgn && !isSameGameAsPgn(data.pgn)) {
+    // Even identical PGN text can contain browser-only nodes that need replacing.
+    if (data.pgn && (gameHistory.hasExploreMoves || gameHistory.historyPrefixPlies !== data.history_prefix_plies
+            || !isSameGameAsPgn(data.pgn))) {
         loadDgtGame(data, { historyMerged: data.history_merged });
     }
     if (!goToPosition(data.fen, { preserveExplore: preserveExplore })) {

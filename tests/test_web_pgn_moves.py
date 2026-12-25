@@ -9,13 +9,18 @@ import unittest
 
 @unittest.skipUnless(shutil.which("node"), "Node.js is required for browser JavaScript tests")
 class TestWebPgnMoves(unittest.TestCase):
-    def test_explore_moves_remain_in_pgn_across_backend_refresh(self):
+    def test_explore_survives_refresh_until_confirmed_eboard_move(self):
         root = Path(__file__).parents[1]
         app = (root / "web/picoweb/static/js/app.js").read_text()
         functions = []
         for name in ("createPositionGamePointer", "createGamePointer", "toColor",
                      "startWebExploreFromGame", "updateCurrentPosition", "addNewMove",
                      "WebExporter", "exportGame", "stripFen", "updateDGTPosition",
+                     "refreshPgnMoveWindow", "fenWithoutEnPassant",
+                     "loadGame", "loadDgtGame", "applyVariantHistory", "setHeaders",
+                     "escapeHtml", "getWebGameHeader", "isDefinitiveResult",
+                     "goToPosition", "findPositionByFen", "syncWebExploreFromCurrentPosition",
+                     "startWebExploreFromCurrentPosition",
                      "setWebExploreMode", "syncToCurrentPicoLivePosition"):
             start = app.index("function " + name + "(")
             end = app.index("\n}", start) + 2
@@ -26,7 +31,9 @@ class TestWebPgnMoves(unittest.TestCase):
         program = (root / "web/picoweb/static/js/chess960.min.js").read_text()
         program += "\n" + "\n".join(functions) + r"""
 var assert = require('assert');
-var chessGameType = 0, setupBoardFen = new Chess().fen();
+var chessGameType = 0, START_FEN = new Chess().fen(), setupBoardFen = START_FEN;
+var computerside = 'w', webHistoryMerged = false;
+var window = {_picoSystemInfo: {has_board: true}}, livePgnTreeActive = true;
 var gameHistory = {fen: setupBoardFen, variations: []};
 var currentPosition = gameHistory;
 var fenHash = {first: gameHistory, last: gameHistory};
@@ -43,18 +50,29 @@ function formatPgnWindowMove(move) {return move.san;}
 function figurinizeMove(move) {return move;}
 function writeVariationTree(dom, moves) {rendered = moves;}
 async function getMove(game, from, to) {return game.move({from: from, to: to});}
-function setLivePgnTreeActive() {}
-function isSameGameAsPgn() {return false;}
-function loadDgtGame(data) {reloads++; rendered = data.pgn; webExploreMovesActive = false;}
-function goToPosition() {return true;}
+function setLivePgnTreeActive(active) {livePgnTreeActive = active;}
+function bindPgnFenLinks() {}
+function stopAnalysis() {}
+function saymove() {}
+function shouldAutoExploreLoadedFinishedPgn() {return false;}
+function isSameGameAsPgn() {return true;}
+var loadServerPgn = loadDgtGame;
+loadDgtGame = function (data, options) {
+    reloads++;
+    loadServerPgn(data, options);
+};
 (async function () {
     // Physical board stays at its root while browser Explore plays a line.
     await onSnapEnd('e2', 'e4');
+    assert(rendered.indexOf('>Explore<') >= 0);
+    assert(rendered.indexOf('>Explore<') < rendered.indexOf('1. '));
     await onSnapEnd('e7', 'e5');
     await onSnapEnd('g1', 'f3');
     assert(rendered.includes(' e4 '));
     assert(rendered.includes(' e5 '));
     assert(rendered.includes(' Nf3 '));
+    assert.equal((rendered.match(/>Explore</g) || []).length, 1);
+    assert.equal((rendered.match(/ exploreMove/g) || []).length, 3);
     assert.strictEqual(fenHash.last, gameHistory);
     var explored = currentPosition, localPgn = rendered;
     ['reload', 'review', 'user'].forEach(play => {
@@ -64,16 +82,55 @@ function goToPosition() {return true;}
         assert.equal(webExploreGame.fen(), explored.fen);
     });
     assert.equal(reloads, 0);
-    // Explore OFF releases the tree so the normal live sync can replace it.
+    // A web-only game still leaves the selected Explore line alone.
+    var e4 = gameHistory.variations[0];
+    var confirmed = {play: 'user', fen: e4.fen, pgn: '1. e4 *', move: 'e2e4'};
+    window._picoSystemInfo.has_board = false;
+    updateDGTPosition(confirmed);
+    assert.equal(rendered, localPgn);
+    assert.equal(reloads, 0);
+
+    // One physical move replaces the entire temporary line, including e5 and Nf3.
+    window._picoSystemInfo.has_board = true;
+    updateDGTPosition(confirmed);
+    assert.equal(reloads, 1);
+    assert.equal((rendered.match(/ e4 /g) || []).length, 1);
+    assert(!rendered.includes('Explore'));
+    assert(!rendered.includes(' e5 '));
+    assert(!rendered.includes(' Nf3 '));
+    assert.equal(currentPosition.fen, e4.fen);
+    assert.equal(webExploreGame.fen(), e4.fen);
+    assert(webExploreMode);
+    assert(!webExploreMovesActive);
+
+    // An identical move still needs a fresh tree to remove the Explore label.
+    await onSnapEnd('e7', 'e5');
+    assert(rendered.includes('>Explore</span> 1... '), rendered);
+    var e5 = currentPosition;
+    updateDGTPosition(confirmed);
+    assert.strictEqual(currentPosition, e5);
+    assert.equal(reloads, 1);
+    updateDGTPosition({play: 'computer', fen: e5.fen, move: 'e7e5', pgn: '1. e4 e5 *'});
+    assert.equal((rendered.match(/ e5 /g) || []).length, 1);
+    assert(!rendered.includes('Explore'));
+    assert.equal(reloads, 2);
+    assert(webExploreMode);
+
+    // An analysis board move can also diverge from the local line.
+    await onSnapEnd('g1', 'f3');
+    var board = new Chess(e5.fen);
+    board.move('Bc4');
+    updateDGTPosition({play: 'review', fen: board.fen(), move: 'f1c4', pgn: '1. e4 e5 2. Bc4 *'});
+    assert(rendered.includes(' Bc4 '), rendered);
+    assert(!rendered.includes(' Nf3 '));
+    assert.equal(webExploreGame.fen(), board.fen());
+    assert.equal(reloads, 3);
+
+    await onSnapEnd('g8', 'f6');
     setWebExploreMode(false, false);
     updateDGTPosition({play: 'reload', fen: setupBoardFen, pgn: '*'});
-    assert.strictEqual(currentPosition, gameHistory);
-    assert.equal(rendered, '*');
-    assert.equal(reloads, 1);
-    // Eboard auto-Explore still follows live updates before any browser move.
-    webExploreMode = true;
-    updateDGTPosition({play: 'reload', fen: setupBoardFen, pgn: '*'});
-    assert.equal(reloads, 2);
+    assert(!rendered.includes('data-fen='));
+    assert.equal(reloads, 4);
 })().catch(error => {console.error(error); process.exitCode = 1;});
 """
         subprocess.run(["node", "-e", program], capture_output=True, text=True,
@@ -277,6 +334,9 @@ function exportLine(fen, moves) {
             nags: [],
             half_move_num: index + 1
         };
+        // The HTML move list can have both boundaries after White's move.
+        node.liveStart = index === 0;
+        node.explore = index > 0;
         parent.variations = [node];
         parent = node;
     });

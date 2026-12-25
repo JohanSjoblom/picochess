@@ -109,6 +109,7 @@ def project_message(shared, message):
         root_ply = combined.board().ply()
         result["mistakes"] = []
         last_index = combined.end().ply() - root_ply
+        result["history_prefix_plies"] = live.board().ply() - root_ply
         for item in message.get("mistakes", []):
             item = dict(item)
             if item.get("halfmove"):

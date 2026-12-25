@@ -96,6 +96,7 @@ cleanup() {
     return "$result"
 }
 
+save_bt_state
 isolate_bt
 n=0
 for board in $BOARDS; do

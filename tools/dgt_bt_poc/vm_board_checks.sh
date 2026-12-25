@@ -21,12 +21,21 @@ restore_bt() {
     trap - HUP INT TERM
 }
 
-isolate_bt() {
+save_bt_state() {
     bt_state=$(systemctl show -p ActiveState --value "$bt_unit") || exit 1
     case "$bt_state" in
-        active|inactive) ;;
+        active) ;;
+        inactive)
+            # PicoChess can start the emulator through Wants= before USB isolation.
+            # Cover early exits until isolate_bt installs its own cleanup trap.
+            trap 'systemctl stop "$bt_unit" || exit 1' EXIT
+            trap 'exit 1' HUP INT TERM
+            ;;
         *) echo "Unexpected $bt_unit state: $bt_state" >&2; exit 1 ;;
     esac
+}
+
+isolate_bt() {
     # The unit in /etc takes precedence over a runtime mask. A runtime drop-in
     # applies to that unit and skips every start while the file itself exists.
     mkdir -p "${bt_guard%/*}" || exit 1

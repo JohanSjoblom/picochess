@@ -48,7 +48,7 @@ Once the command prints the executable path, register the server:
 ```bash
 claude mcp add --scope local \
   --env FILE_WATCHER_ENABLED=false \
-  --env ADDITIONAL_EXCLUDE_PATTERNS=books,gamesdb,tablebases,mame_emulation,mame,logs,rlogs,release-assets,tmp,uploads,rodent3,rodent4,lc0_weights \
+  --env ADDITIONAL_EXCLUDE_PATTERNS=books,gamesdb,tablebases,mame_emulation,mame,logs,rlogs,release-assets,tmp,uploads,rodent3,rodent4,lc0_weights,.mypy_cache \
   --transport stdio code-index \
   -- "$(command -v code-index-mcp)" --project-path "$PWD"
 claude mcp get code-index
@@ -69,7 +69,7 @@ Once the install succeeds, register the server from the same PowerShell window:
 ```powershell
 claude mcp add --scope local `
   --env "FILE_WATCHER_ENABLED=false" `
-  --env "ADDITIONAL_EXCLUDE_PATTERNS=books,gamesdb,tablebases,mame_emulation,mame,logs,rlogs,release-assets,tmp,uploads,rodent3,rodent4,lc0_weights" `
+  --env "ADDITIONAL_EXCLUDE_PATTERNS=books,gamesdb,tablebases,mame_emulation,mame,logs,rlogs,release-assets,tmp,uploads,rodent3,rodent4,lc0_weights,.mypy_cache" `
   --transport stdio code-index `
   -- "$codeIndex\Scripts\code-index-mcp.exe" --project-path "$PWD"
 claude mcp get code-index

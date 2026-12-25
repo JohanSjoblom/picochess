@@ -12,4 +12,4 @@ tool_timeout_sec = 180
 
 [mcp_servers.code-index.env]
 FILE_WATCHER_ENABLED = "false"
-ADDITIONAL_EXCLUDE_PATTERNS = "books,gamesdb,tablebases,mame_emulation,mame,logs,rlogs,release-assets,tmp,uploads,rodent3,rodent4,lc0_weights"
+ADDITIONAL_EXCLUDE_PATTERNS = "books,gamesdb,tablebases,mame_emulation,mame,logs,rlogs,release-assets,tmp,uploads,rodent3,rodent4,lc0_weights,.mypy_cache"

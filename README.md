@@ -370,6 +370,7 @@ the world of Harry Potter, reflecting the evolution of the project.
 | [v4.2.2](https://github.com/JohanSjoblom/picochess/releases/tag/v4.2.2) | **Weasley** | Inspired by Ron's passion for wizard chess and the introduction of chess variants. |
 | [v4.3.5](https://github.com/JohanSjoblom/picochess/releases/tag/v4.3.5) | **Marauder** | Inspired by the Marauder's Map and the introduction of modern touch-based menu navigation alongside the clock menu. |
 | [v4.4.1](https://github.com/JohanSjoblom/picochess/releases/tag/v4.4.1) | **Dobby** | Freedom to run PicoChess on Pi, Linux, Windows and Mac, with new MAME emulations on Linux and experimental native Windows and macOS support. |
+| [v4.4.2](https://github.com/JohanSjoblom/picochess/releases/tag/v4.4.2) | **Dobby** | Security fixes, improved e-board and clock support, and an experimental Event API for local observers. |
 | v4.5.0 (upcoming) | **Protego** | A protective spell symbolizing the focus on cybersecurity, stability improvements and bug fixes. |
 
 From humble beginnings towards a secure, modern and platform-independent chess

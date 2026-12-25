@@ -57,6 +57,13 @@ cleanup() {
 }
 scenario() (
     trap - EXIT
+    save_bt_state
+    # Simulate the Bluetooth phase starting the emulator through Wants=.
+    echo active > "$tmp/state"
+    case "$1" in
+        bt_only) exit 0 ;;
+        bt_failure) exit 1 ;;
+    esac
     isolate_bt
     case "$1" in
         failure) exit 1 ;;
@@ -65,9 +72,12 @@ scenario() (
     esac
 )
 for initial in active inactive; do
-    for mode in normal failure leak; do
+    for mode in bt_only bt_failure normal failure leak; do
         echo "$initial" > "$tmp/state"
-        if [ "$mode" = normal ]; then expected=pass; else expected=fail; fi
+        case "$mode" in
+            bt_only|normal) expected=pass ;;
+            *) expected=fail ;;
+        esac
         expect scenario "$mode" 2>"$tmp/errors" || { cat "$tmp/errors" >&2; exit 1; }
         if [ "$mode" = leak ]; then grep -q 'expected .* to be inactive' "$tmp/errors" || exit 1; fi
         [ ! -e "$bt_guard" ] && [ "$(cat "$tmp/state")" = "$initial" ] || exit 1

@@ -94,6 +94,7 @@ cleanup() {
     return "$result"
 }
 
+save_bt_state
 set_ini log-level debug
 
 if [ "$MODE" != usb ]; then

@@ -2825,12 +2825,12 @@ function analyze(position_update) {
 
 function updateDGTPosition(data) {
     if (webExploreMode && webExploreMovesActive) {
-        // A confirmed eboard move replaces the temporary line. Reconnects
-        // can repeat the last move, so compare against the original live tip.
+        // Takebacks arrive as reloads. Compare with the live position so a
+        // same-position reload or reconnect keeps the temporary line.
         var live = fenHash.last || gameHistory;
-        var boardMove = (window._picoSystemInfo || {}).has_board && livePgnTreeActive &&
-            (data.play === 'user' || data.play === 'review' || data.play === 'computer');
-        if (!boardMove || !data.pgn || !data.fen || fenWithoutEnPassant(data.fen) === fenWithoutEnPassant(live.fen)) {
+        var boardUpdate = (window._picoSystemInfo || {}).has_board && livePgnTreeActive &&
+            ['user', 'review', 'computer', 'reload'].includes(data.play);
+        if (!boardUpdate || !data.pgn || !data.fen || fenWithoutEnPassant(data.fen) === fenWithoutEnPassant(live.fen)) {
             return;
         }
     }

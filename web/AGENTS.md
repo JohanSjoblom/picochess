@@ -335,7 +335,7 @@ explicitly requires it.
   in NOEBOARD. Sync and reconnect must not replay a confirmed arrow.
 - Avoid rebuilding a complex Explore state machine. Prefer preserving current
   user intent, explicit user toggles, and the small set of defensive OFF resets.
-- Mark browser-created Explore moves in the HTML move list. A confirmed move
+- Mark browser-created Explore moves in the HTML move list. A confirmed move or takeback
   on a physical eboard syncs the live tree immediately, discarding the local
   line while preserving Explore ON. Repeated positions and background refreshes
   preserve the line. Keep the labels out of PGN exports and Set Pos prefixes.

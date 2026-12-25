@@ -59,6 +59,7 @@ The protocol part runs anywhere PicoChess's Python dependencies are installed:
 ```bash
 python dgt_bt_board.py --self-test
 python ble_eboard.py --self-test
+sh test_vm_board_checks.sh
 python harness.py --pty-emulator --exit-after-connect
 ```
 
@@ -131,9 +132,11 @@ sudo sh vm_service_test.sh all
   processes or devices.
 - **U1–U3 (USB):** the BT board is stopped so it cannot take over. Then: connect,
   cable pulled and plugged back while PicoChess runs, and a service restart.
+  U2 requires a new `/dev/ttyACM*` connection and a version on that same
+  connection after replugging.
 
 The script ends with `summary: N failure(s)`, exits nonzero if any check
-failed and starts the BT board again. It keeps the logs of each step in
+failed and restores the previous BT board state. It keeps the logs of each step in
 `/opt/picochess/logs/vm_service_test/<run>/<step>/`.
 
 To run the USB board by hand:
@@ -158,8 +161,8 @@ sudo sh vm_ble_test.sh all
 `vm_ble_test.sh` takes `chesslink`, `chessnut`, `ichessone` or `all` (default).
 For each board, step `L<n>` checks that PicoChess connects over BLE, that
 `e2e4` made on the board arrives as the user's move, and that the LEDs for the
-engine's reply reach the board. It prints which `bluepy-helper` ran and as
-which user. Afterwards it restores `board-type` and the DGT_BT board and checks
+engine's reply light up after the move in the same emulator session. It prints
+which `bluepy-helper` ran and as which user. Afterwards it restores `board-type` and the DGT_BT board and checks
 that PicoChess connects to it again. Logs per step, including the board's, are kept in
 `/opt/picochess/logs/vm_ble_test/<run>/<step>/`.
 
@@ -177,7 +180,10 @@ The test works around three properties of the virtual setup:
   drops the links, restarts `bluetoothd` and removes its record of the address.
   It does the same at the end; PicoChess then pairs the DGT_BT board again.
 - **One controller.** `picochess.service` starts the DGT_BT board through
-  `Wants=`, so the script masks it with `--runtime` while the BLE boards run.
+  `Wants=`. Both USB and BLE tests install a temporary systemd drop-in that
+  blocks starts while the test runs. They check the board is inactive after
+  each PicoChess restart and remove the drop-in on exit or interruption.
+  Run one VM test at a time.
 
 To run one board by hand, stop the DGT_BT board first (see above), then:
 

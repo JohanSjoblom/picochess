@@ -574,6 +574,10 @@ class ContinuousAnalysis:
         """Internal function for continuous analysis in the background."""
         debug_once_limit = True
         debug_once_game = True
+        # A book-only engine may end infinite analysis naturally without info.
+        # Do not keep starting the identical search until the position changes
+        # (or this analyser is explicitly stopped and restarted).
+        no_info_position: tuple[int, str] | None = None
         self.limit_reached = False  # True when depth limit reached for position
         while self._running:
             try:
@@ -583,6 +587,10 @@ class ContinuousAnalysis:
                         debug_once_game = False  # dont flood log
                     await asyncio.sleep(self.delay * 2)
                     continue
+                if no_info_position == (self.game_id, self.game.fen()):
+                    await asyncio.sleep(max(0.05, self.delay * 2))
+                    continue
+                no_info_position = None
                 # important to check limit AND that game is still same - bug fix 13.4.2025
                 if self.limit_reached and self.current_game_id == self.game_id and self.get_fen() == self.game.fen():
                     if debug_once_limit:
@@ -598,7 +606,10 @@ class ContinuousAnalysis:
                     self._analysis_data = None
                 debug_once_limit = True  # ok to debug once more after coming here again
                 debug_once_game = True
-                await self._analyse_forever(self.limit, self.multipv)
+                analysed_position = (self.current_game_id, self.current_game.fen())
+                if await self._analyse_forever(self.limit, self.multipv):
+                    no_info_position = analysed_position
+                    logger.debug("%s analysis ended without info; waiting for a changed position", self.whoami)
             except asyncio.CancelledError:
                 logger.debug("%s cancelled", self.whoami)
                 # same situation as in stop
@@ -627,8 +638,8 @@ class ContinuousAnalysis:
                 logger.debug("%s ran out of information", self.whoami)
                 await asyncio.sleep(self.delay * 2)  # maybe it helps to wait some extra?
 
-    async def _analyse_forever(self, limit: Limit | None, multipv: int | None) -> None:
-        """Analyse forever if no limit sent, yielding the lease while pre-empted."""
+    async def _analyse_forever(self, limit: Limit | None, multipv: int | None) -> bool | None:
+        """Analyse while yielding the lease; true means natural completion without info."""
         self._waiting_for_lease = True
         try:
             await self.engine_lease.acquire(owner="continuous")
@@ -694,7 +705,9 @@ class ContinuousAnalysis:
                 return
             interrupt_task = self.loop.create_task(self._stop_when_preempted(analysis)) if self.loop else None
             try:
+                saw_info = False
                 async for info in analysis:
+                    saw_info = True
                     if self.engine_lease.interrupt_requested("continuous"):
                         _already_stopped = True
                         if not await self._safe_stop(analysis):
@@ -731,6 +744,10 @@ class ContinuousAnalysis:
                                     self.limit_reached = True
                                     return  # limit reached
                     await asyncio.sleep(self.delay)  # save cpu
+                # Natural completion; do not mistake an explicit stop or lease
+                # preemption for an engine that cannot analyse this position.
+                _already_stopped = True
+                return not saw_info and self._running and not self.engine_lease.interrupt_requested("continuous")
             finally:
                 if self._active_analysis is analysis:
                     self._active_analysis = None
@@ -2749,6 +2766,11 @@ class UciEngine(object):
                 raise chess.engine.EngineTerminatedError("engine not available")
             await asyncio.wait_for(self.engine.ping(), timeout=timeout)
             # Engine alive ⇒ interpret as resignation
+            logger.warning(
+                "%s returned bestmove 0000 in non-terminal position %s; responsive engine interpreted as resignation",
+                self.whoami,
+                game.fen(),
+            )
             return "0-1" if game.turn == chess.WHITE else "1-0"
 
         except (asyncio.TimeoutError, chess.engine.EngineTerminatedError, OSError):

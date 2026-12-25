@@ -134,6 +134,36 @@ class TestClientAndServer(unittest.TestCase):
         self.assertEqual(0, second.off(1))
         self.assertEqual(0, first.configure())
 
+    def test_request_waits_for_a_slow_clock_call_to_finish(self):
+        self.assertLess(service.BUSY_WAIT, service.CLIENT_TIMEOUT)
+        com = FakeCom()
+        entered = threading.Event()
+        release = threading.Event()
+
+        def slow_init():
+            entered.set()
+            release.wait()
+            com.calls.append(("init", ()))
+            return 0
+
+        com.init = slow_init
+        self.start_server(com)
+        self.addCleanup(release.set)
+        slow = service.DgtPiComClient(self.path, timeout=0.2)
+        self.addCleanup(slow.close_locked)
+        self.assertEqual(-1, slow.init())
+        self.assertTrue(entered.is_set())
+
+        # Like the off call at shutdown: sent while the library is busy, it still runs.
+        timer = threading.Timer(0.2, release.set)
+        timer.start()
+        self.addCleanup(timer.join)
+        client = service.DgtPiComClient(self.path)
+        self.addCleanup(client.close_locked)
+        self.assertEqual(0, client.off(1))
+        self.assertEqual(["init", "configure", "off"], [c[0] for c in com.calls])
+
+    @mock.patch.object(service, "BUSY_WAIT", 0.05)  # below the short client timeout used here
     def test_hung_clock_call_does_not_queue_later_requests(self):
         com = FakeCom()
         entered = threading.Event()
@@ -157,7 +187,7 @@ class TestClientAndServer(unittest.TestCase):
         self.addCleanup(probe.close_locked)
         self.assertEqual({"res": -1, "error": "clock busy"}, probe._call("get_time"))
 
-        # Repeated reconnects while the library is stuck must fail promptly.
+        # Repeated reconnects while the library is stuck must not leave calls behind.
         for _ in range(20):
             self.assertEqual(-1, client.set_text("stale", 0, 0, 0))
             client.close_locked()

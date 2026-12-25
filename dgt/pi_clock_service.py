@@ -49,6 +49,8 @@ SETUP_RETRY = 0.5  # seconds between set-up attempts of a clock that does not an
 MAX_REQUEST = 1024
 MAX_TEXT = 32  # the clock shows 11 characters; longer text is a caller error
 MAX_CONNECTIONS = 4  # PicoChess shares one connection, with room for reconnects during a stuck call
+CLIENT_TIMEOUT = 2.0  # seconds PicoChess waits for a reply
+BUSY_WAIT = 1.5  # seconds a request waits for a running clock call; keep below CLIENT_TIMEOUT
 
 
 def _byte(value):
@@ -198,7 +200,7 @@ class DgtPiComClient:
     reconnects.
     """
 
-    def __init__(self, path=SOCKET_PATH, timeout=2.0):
+    def __init__(self, path=SOCKET_PATH, timeout=CLIENT_TIMEOUT):
         self.path = path
         self.timeout = timeout
         self.lock = threading.Lock()
@@ -331,14 +333,14 @@ class _Handler(socketserver.StreamRequestHandler):
                 while line and not line.endswith(b"\n"):
                     line = self.rfile.readline(MAX_REQUEST + 1)
                 reply = {"res": -1, "error": "request too long"}
-            elif self.server.com_lock.acquire(blocking=False):
+            elif self.server.com_lock.acquire(timeout=BUSY_WAIT):
                 try:
                     reply = handle_request(self.server.com, line, self.server.state)
                 finally:
                     self.server.com_lock.release()
             else:
-                # The driver serializes its calls. Never queue another clock
-                # operation behind a library call that may be stuck.
+                # The library call may be stuck. Give up while the client still
+                # waits, so no command runs after its caller has moved on.
                 reply = {"res": -1, "error": "clock busy"}
             self.wfile.write(json.dumps(reply).encode() + b"\n")
 

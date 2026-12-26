@@ -944,7 +944,8 @@ class PicoTutor:
             pv_key = t[0]
             effective_depth = self._effective_deep_depth(self.board.turn, pv_key)
             self.best_history[self.board.turn].append((*t, effective_depth))
-            self.pv_best_move[self.board.turn] = self.best_info[self.board.turn][0]["pv"]
+            best_pv = self.best_moves[self.board.turn][0][0]
+            self.pv_best_move[self.board.turn] = self.best_info[self.board.turn][best_pv]["pv"]
             self.pv_user_move[self.board.turn] = self.best_info[self.board.turn][pv_key]["pv"]
         else:
             logger.debug("did not find user move %s in best moves", user_move.uci())
@@ -1107,11 +1108,10 @@ class PicoTutor:
             # because turn is after the move being scored
             score_turn = chess.WHITE if turn == chess.BLACK else chess.BLACK
             move, score, mate = PicoTutor.get_score(info, score_turn)
-            if move != chess.Move.null():
+            # Keep unscored hints in the snapshot, but only rank moves with a score.
+            if move != chess.Move.null() and score is not None:
                 moves.append((pv_key, move, score, mate))
-                # put an score: int here for sorting best moves
-                if score is not None:
-                    best_score = max(best_score, score)
+                best_score = max(best_score, score)
             pv_key = pv_key + 1
         return best_score
 

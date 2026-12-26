@@ -607,9 +607,13 @@ class ContinuousAnalysis:
                         self._bestmove = None
                 debug_once_limit = True  # ok to debug once more after coming here again
                 debug_once_game = True
+                previous_data = self._analysis_data
                 best = await self._analyse_forever(self.limit, self.multipv)
                 if best is not None:
-                    self._bestmove = best.move
+                    # Each search has its own MultiPV list. A silent retry leaves
+                    # the previous list in place, so keep its move with it.
+                    if self._analysis_data is not previous_data or (previous_data is None and not self._bestmove):
+                        self._bestmove = best.move
                     attempts += 1
                     if attempts < MAX_ANALYSIS_ATTEMPTS:
                         await asyncio.sleep(self.delay * 2)  # lease already released

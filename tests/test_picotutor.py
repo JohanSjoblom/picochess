@@ -515,6 +515,41 @@ class TestPicotutor(unittest.TestCase):
         self.assertEqual([variation["moves"][0] for variation in variations], ["g1f3", "e2e4", "d2d4"])
         self.assertEqual(len(variations), 3)
 
+    def _tutor_with_lines(self, lines):
+        tutor = PicoTutor(self.uci_shell)
+        tutor.coach_on = True
+        tutor.best_engine = AsyncMock()
+        tutor.obvious_engine = AsyncMock()
+        tutor.best_engine.get_analysis.return_value = {"info": lines}
+        tutor.obvious_engine.get_analysis.return_value = {"info": lines}
+        return tutor
+
+    def test_scoreless_move_is_available_as_a_hint_only(self):
+        move = chess.Move.from_uci("e2e4")
+        tutor = self._tutor_with_lines([{"pv": [move], "depth": 0}])
+
+        self.assertEqual(asyncio.run(tutor.get_pos_analysis()), (move, None, 0, []))
+        self.assertEqual(tutor.best_moves[chess.BLACK], [])
+        self.assertEqual(tutor.obvious_moves[chess.BLACK], [])
+
+    def test_mixed_multipv_ranks_only_scored_lines_and_keeps_original_indices(self):
+        hint, equal, best = map(chess.Move.from_uci, ("e2e4", "d2d4", "g1f3"))
+        tutor = self._tutor_with_lines([
+            {"pv": [hint], "depth": 0},
+            {"pv": [equal], "depth": 12, "score": chess.engine.PovScore(chess.engine.Cp(0), chess.WHITE)},
+            {"pv": [best], "depth": 14, "score": chess.engine.PovScore(chess.engine.Cp(30), chess.WHITE)},
+        ])
+        tutor.board.push(equal)
+        asyncio.run(tutor.eval_legal_moves(chess.BLACK))
+        tutor.eval_user_move(equal)
+
+        expected = [(2, best, 30, 0), (1, equal, 0, 0)]
+        self.assertEqual(tutor.best_moves[chess.BLACK], expected)
+        self.assertEqual(tutor.obvious_moves[chess.BLACK], expected)
+        self.assertNotIn(hint, tutor.alt_best_moves[chess.BLACK])
+        self.assertEqual(tutor.pv_best_move[chess.BLACK], [best])
+        self.assertEqual(tutor.pv_user_move[chess.BLACK], [equal])
+
     def test_get_pos_analysis_reports_score_and_mate_for_side_to_move(self):
         tutor = PicoTutor.__new__(PicoTutor)
         tutor.board = chess.Board()

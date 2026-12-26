@@ -105,8 +105,18 @@ Keep these rules intact when changing `uci/engine.py`:
   `multipv=1` as equivalent.
 - `ContinuousAnalysis` stores the latest received `InfoDict` list in
   `_analysis_data` while its background task consumes engine analysis output.
+- For an unchanged game and position, allow one retry after a watching search
+  finishes naturally, regardless of the info received. Release the lease before
+  waiting and retain the first snapshot if the retry is silent. Stops and
+  preemption do not count as completions. Reaching the requested depth still
+  ends the search without a retry. Only a real depth limit sets `limit_reached`.
 - `ContinuousAnalysis.get_analysis()` returns a deep-copied snapshot of that
-  cached data, together with the FEN and game id for the analysed position.
+  cached data, the final best move if available, the FEN and the game id.
+- `UciEngine.get_analysis()` normalises the copy for MainLoop and PicoTutor.
+  Preserve reported depths. Fill missing depths from PV1's depth or, if absent,
+  its length in plies. With no PV, a legal final move can supply a one-move
+  line with depth zero if no depth was reported. Never infer a score or book
+  origin. Keep these fallbacks out of the raw cache and depth-limit checks.
 - `UciEngine.get_analysis(game)` should return cached analyser data only when
   analysis is allowed, the analyser is running, and the analyser FEN matches the
   caller's board. For stale or unavailable analysis it should return an empty

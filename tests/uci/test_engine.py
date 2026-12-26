@@ -1953,6 +1953,7 @@ class TestBestmove0000(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     def _engine_with_live_protocol():
         engine = object.__new__(UciEngine)
+        engine.whoami = "test engine"
         engine.engine = Mock()
         engine.engine.returncode.done.return_value = False
         engine.engine.ping = AsyncMock()
@@ -2043,7 +2044,9 @@ class TestBestmove0000(unittest.IsolatedAsyncioTestCase):
         board = chess.Board()
         engine = self._engine_with_live_protocol()
 
-        self.assertEqual("0-1", await engine.handle_bestmove_0000(board))
+        with self.assertLogs("uci.engine", level="WARNING") as logs:
+            self.assertEqual("0-1", await engine.handle_bestmove_0000(board))
+        self.assertIn("bestmove 0000", logs.output[0])
         engine.engine.ping.assert_awaited_once()
 
     async def test_dead_engine_still_returns_unknown_result(self):

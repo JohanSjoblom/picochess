@@ -42,6 +42,7 @@ from uci.architecture import local_engine_directory
 from uci.rating import Rating, Result
 from utilities import write_picochess_ini
 
+MAX_ANALYSIS_ATTEMPTS = 2  # Allow one retry after a naturally completed watching search.
 FLOAT_ANALYSIS_WAIT = 0.1  # save CPU in ContinuousAnalysis
 
 # Safe math operations allowed in UCI_Elo expressions (e.g. "max(auto, 800)")
@@ -452,7 +453,8 @@ class ContinuousAnalysis:
         self._waiting_for_lease = False  # True while the task only waits for the engine lease
         self.lock = asyncio.Lock()
         self.engine: UciProtocol = engine
-        self.set_game_id(1)  # initial game identifier
+        self.game_id = self.current_game_id = 1
+        self._bestmove: chess.Move | None = None
         self.engine_lease = engine_lease
         self._recover_engine_cb = recover_engine_cb
         if not self.engine:
@@ -460,8 +462,8 @@ class ContinuousAnalysis:
 
     def set_game_id(self, game_id: int):
         """Set the current game identifier."""
+        # current_game_id belongs to the cached search until the worker switches.
         self.game_id = game_id
-        self.current_game_id = game_id
 
     def is_limit_reached(self) -> bool:
         """return True if limit was reached for position being analysed"""
@@ -555,6 +557,7 @@ class ContinuousAnalysis:
         """Clear stale analyser state and try to restart the engine after protocol errors."""
         reason = f"continuous analysis protocol failure: {type(exc).__name__}: {exc}"
         self._failure_reason = reason
+        self._bestmove = None
         self.limit_reached = False
         async with self.lock:
             self._analysis_data = None
@@ -572,6 +575,7 @@ class ContinuousAnalysis:
 
     async def _watching_analyse(self):
         """Internal function for continuous analysis in the background."""
+        attempts = 0
         debug_once_limit = True
         debug_once_game = True
         self.limit_reached = False  # True when depth limit reached for position
@@ -583,10 +587,12 @@ class ContinuousAnalysis:
                         debug_once_game = False  # dont flood log
                     await asyncio.sleep(self.delay * 2)
                     continue
-                # important to check limit AND that game is still same - bug fix 13.4.2025
-                if self.limit_reached and self.current_game_id == self.game_id and self.get_fen() == self.game.fen():
+                same_position = self.current_game_id == self.game_id and self.get_fen() == self.game.fen()
+                if not same_position:
+                    attempts = 0
+                elif self.limit_reached or attempts >= MAX_ANALYSIS_ATTEMPTS:
                     if debug_once_limit:
-                        logger.debug("%s analysis limited", self.whoami)
+                        logger.debug("%s analysis waiting after %d natural completions", self.whoami, attempts)
                         debug_once_limit = False  # dont flood log
                     await asyncio.sleep(self.delay * 2)
                     continue
@@ -595,10 +601,18 @@ class ContinuousAnalysis:
                     self.current_game = self.game.copy()  # position
                     self.limit_reached = False
                     self.current_game_id = self.game_id  # new id for each game
-                    self._analysis_data = None
+                    # Keep the first result visible if the retry sends no info.
+                    if not attempts:
+                        self._analysis_data = None
+                        self._bestmove = None
                 debug_once_limit = True  # ok to debug once more after coming here again
                 debug_once_game = True
-                await self._analyse_forever(self.limit, self.multipv)
+                best = await self._analyse_forever(self.limit, self.multipv)
+                if best is not None:
+                    self._bestmove = best.move
+                    attempts += 1
+                    if attempts < MAX_ANALYSIS_ATTEMPTS:
+                        await asyncio.sleep(self.delay * 2)  # lease already released
             except asyncio.CancelledError:
                 logger.debug("%s cancelled", self.whoami)
                 # same situation as in stop
@@ -627,8 +641,8 @@ class ContinuousAnalysis:
                 logger.debug("%s ran out of information", self.whoami)
                 await asyncio.sleep(self.delay * 2)  # maybe it helps to wait some extra?
 
-    async def _analyse_forever(self, limit: Limit | None, multipv: int | None) -> None:
-        """Analyse forever if no limit sent, yielding the lease while pre-empted."""
+    async def _analyse_forever(self, limit: Limit | None, multipv: int | None) -> chess.engine.BestMove | None:
+        """Return a result only when the engine ends the search on its own."""
         self._waiting_for_lease = True
         try:
             await self.engine_lease.acquire(owner="continuous")
@@ -648,7 +662,7 @@ class ContinuousAnalysis:
             # stop() may win the scheduling race before the readiness command
             # is created. In that case there is nothing to synchronize.
             if not self._running:
-                return
+                return None
 
             # A python-chess ping remains the active protocol command after a
             # short timeout. Keep the lease until readyok completes it, or
@@ -660,7 +674,7 @@ class ContinuousAnalysis:
                     recovery_reason = (
                         f"continuous analysis readiness ping timed out after {ENGINE_READY_DEADLINE:.1f}s"
                     )
-                    return
+                    return None
                 ready = await self._wait_for_engine_ready(
                     timeout=min(ENGINE_READY_POLL_TIMEOUT, remaining)
                 )
@@ -673,7 +687,7 @@ class ContinuousAnalysis:
             # delayed. The ping is complete now, so hand over without starting
             # another ContinuousAnalysis command first.
             if not self._running or self.engine_lease.interrupt_requested("continuous"):
-                return
+                return None
 
             self._analysis_started_ts = self.loop.time() if self.loop else None
             # Avoid `with await engine.analysis() as analysis` because the context-manager
@@ -682,16 +696,16 @@ class ContinuousAnalysis:
             # We manage cleanup ourselves in the outer finally instead.
             current_game = self.current_game
             if current_game is None:
-                return
+                return None
             analysis = await self.engine.analysis(
-                board=current_game, limit=limit, multipv=multipv, game=self.game_id
+                board=current_game, limit=limit, multipv=multipv, game=self.current_game_id
             )
             self._active_analysis = analysis
             if not self._running or self.engine_lease.interrupt_requested("continuous"):
                 _already_stopped = True
                 if not await self._safe_stop(analysis):
                     recovery_reason = "continuous analysis stop timed out before first info"
-                return
+                return None
             interrupt_task = self.loop.create_task(self._stop_when_preempted(analysis)) if self.loop else None
             try:
                 async for info in analysis:
@@ -699,7 +713,7 @@ class ContinuousAnalysis:
                         _already_stopped = True
                         if not await self._safe_stop(analysis):
                             recovery_reason = "continuous analysis stop timed out after preemption"
-                        return
+                        return None
 
                     async with self.lock:
                         if (
@@ -714,7 +728,7 @@ class ContinuousAnalysis:
                             _already_stopped = True
                             if not await self._safe_stop(analysis):
                                 recovery_reason = "continuous analysis stop timed out while switching position"
-                            return  # quit analysis
+                            return None  # quit analysis
                         updated = self._update_analysis_data(analysis)  # update to latest
                     if updated:
                         #  self._analysis data got a value
@@ -729,8 +743,19 @@ class ContinuousAnalysis:
                             if depth is not None and limit.depth is not None:
                                 if depth >= limit.depth:
                                     self.limit_reached = True
-                                    return  # limit reached
+                                    return None  # limit reached
                     await asyncio.sleep(self.delay)  # save cpu
+                _already_stopped = True
+                best = await analysis.wait()
+                if (
+                    self._running
+                    and not self.engine_lease.interrupt_requested("continuous")
+                    and self.current_game_id == self.game_id
+                    and self.game is not None
+                    and current_game.fen() == self.game.fen()
+                ):
+                    return best
+                return None
             finally:
                 if self._active_analysis is analysis:
                     self._active_analysis = None
@@ -787,6 +812,7 @@ class ContinuousAnalysis:
         # lock is on when we come here
         result = False
         if analysis.multipv:
+            self._bestmove = None
             self._analysis_data = analysis.multipv
             result = True
         return result
@@ -811,6 +837,8 @@ class ContinuousAnalysis:
                 logger.error("%s ContinuousAnalysis cannot start without engine", self.whoami)
             else:
                 self.game = game.copy()  # remember this game position
+                self._analysis_data = None
+                self._bestmove = None
                 self.limit_reached = False  # True when limit reached for position
                 self.limit = limit
                 self.multipv = multipv
@@ -935,15 +963,13 @@ class ContinuousAnalysis:
         return self.current_game.fen() if self.current_game else ""
 
     async def get_analysis(self) -> dict:
-        """:return: deepcopied first low and latest best lists of InfoDict
-        key 'low': first low limited shallow list of InfoDict (multipv)
-        key 'best': a deep list of InfoDict (multipv)
-        """
+        """Return a raw snapshot of the watching search and its final move."""
         # due to the nature of the async analysis update it
         # continues to update it all the time, deepcopy needed
         async with self.lock:
             result = {
                 "info": copy.deepcopy(self._analysis_data),
+                "bestmove": copy.copy(self._bestmove),
                 "fen": copy.deepcopy(self.current_game.fen()) if self.current_game else "",
                 "game": self.current_game_id,
             }
@@ -2327,6 +2353,26 @@ class UciEngine(object):
             logger.debug("get_thinking_analysis called but engine not thinking or playing engine missing")
         return result
 
+    @staticmethod
+    def _normalise_analysis(result: dict, game: chess.Board) -> None:
+        """Fill gaps in a private snapshot, preserving reported depths and scores."""
+        bestmove = result.pop("bestmove", None)
+        lines = result.get("info") or []
+        if not lines:
+            lines = [{}]
+        first = lines[0]
+        depth = first.get("depth")
+        if depth is None and first.get("pv"):
+            depth = len(first["pv"])
+        if not first.get("pv") and bestmove and game.is_legal(bestmove):
+            first["pv"] = [bestmove]
+            if depth is None:
+                depth = 0
+        if depth is not None:
+            for line in lines:
+                line.setdefault("depth", depth)
+        result["info"] = lines if first else []
+
     async def get_analysis(self, game: chess.Board) -> dict:
         """get analysis info from engine - returns dict with info and fen
         key 'info': list of InfoDict (multipv)
@@ -2338,7 +2384,10 @@ class UciEngine(object):
             return result
         if self.analyser and self.analyser.is_running():
             if self.analyser.get_fen() == game.fen():
-                result = await self.analyser.get_analysis()
+                snapshot = await self.analyser.get_analysis()
+                if snapshot["game"] == self.game_id and snapshot["fen"] == game.fen():
+                    self._normalise_analysis(snapshot, game)
+                    result = snapshot
             else:
                 logger.debug("analysis for old position")
                 logger.debug("current new position is %s", game.fen())
@@ -2748,7 +2797,11 @@ class UciEngine(object):
             if not self.engine:
                 raise chess.engine.EngineTerminatedError("engine not available")
             await asyncio.wait_for(self.engine.ping(), timeout=timeout)
-            # Engine alive ⇒ interpret as resignation
+            logger.warning(
+                "%s returned bestmove 0000 in non-terminal position %s; responsive engine interpreted as resignation",
+                self.whoami,
+                game.fen(),
+            )
             return "0-1" if game.turn == chess.WHITE else "1-0"
 
         except (asyncio.TimeoutError, chess.engine.EngineTerminatedError, OSError):

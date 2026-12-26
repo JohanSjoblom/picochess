@@ -39,7 +39,7 @@ for command in sys.stdin:
             searches += 1
             if searches < len(sys.argv) - 1 and sys.argv[searches + 1]:
                 emit(sys.argv[searches + 1])
-            emit("bestmove e2e4")
+            emit("bestmove e2e4" if searches == 1 else "bestmove d2d4")
     elif command == "stop" and active:
         emit("bestmove e7e5")
         active = False
@@ -122,6 +122,21 @@ class TestAnalysisCompletion(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(info["depth"], 8)
         self.assertEqual(len(info["pv"]), 2)
         self.assertEqual(info["score"].white().score(), 35)
+
+    async def test_silent_retry_keeps_score_with_its_own_bestmove(self):
+        await self.start_engine("info depth 8 score cp 35")
+        await self.wait_count(2)
+        info = (await self.engine.get_analysis(self.game))["info"][0]
+        self.assertEqual(info["pv"], [chess.Move.from_uci("e2e4")])
+        self.assertEqual(info["score"].white().score(), 35)
+        self.assertEqual(info["depth"], 8)
+
+    async def test_retry_with_new_score_uses_its_own_bestmove(self):
+        await self.start_engine("info depth 8 score cp 35", "info depth 9 score cp 45")
+        await self.wait_count(2)
+        info = (await self.engine.get_analysis(self.game))["info"][0]
+        self.assertEqual(info["pv"], [chess.Move.from_uci("d2d4")])
+        self.assertEqual(info["score"].white().score(), 45)
 
     async def test_retry_supplies_pv_without_depth(self):
         await self.start_engine("", "info pv e2e4 e7e5 g1f3")

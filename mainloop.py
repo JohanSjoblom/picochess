@@ -1185,6 +1185,10 @@ class MainLoop:
                 return
 
             analysis = await self.state.picotutor.get_pos_analysis()
+            if analysis is not None:
+                t_best_move, t_best_score, t_best_mate, t_alt_best_moves = analysis
+                if t_best_score is None and not (t_best_move and self.state.game.is_legal(t_best_move)):
+                    analysis = None
             if analysis is None:
                 # Tutor has no analysis for this position yet (or is disabled): answer the
                 # request after "Analysis" and give the clock back at once, without a delay.
@@ -1193,7 +1197,6 @@ class MainLoop:
                     await DisplayMsg.show(Message.PICOTUTOR_MSG(eval_str="NOEVAL"))
                     await self._end_pico_coach(claimed_position_mode)
                 return
-            t_best_move, t_best_score, t_best_mate, t_alt_best_moves = analysis
             logger.debug(
                 "call_pico_coach analysis result: best_move=%s best_score=%s best_mate=%s alt_moves=%d",
                 t_best_move,
@@ -1204,12 +1207,16 @@ class MainLoop:
             if not await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
                 return
 
-            tutor_str = "POS" + str(t_best_score)
-            msg = Message.PICOTUTOR_MSG(eval_str=tutor_str, score=t_best_score)
-            await DisplayMsg.show(msg)
-            await asyncio.sleep(5)
-            if not await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
-                return
+            if t_best_score is None:
+                # Announce the hint via the normal BEST move path without a numeric evaluation.
+                t_alt_best_moves = [t_best_move]
+            else:
+                tutor_str = "POS" + str(t_best_score)
+                msg = Message.PICOTUTOR_MSG(eval_str=tutor_str, score=t_best_score)
+                await DisplayMsg.show(msg)
+                await asyncio.sleep(5)
+                if not await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
+                    return
 
             if t_best_mate:
                 l_mate = int(t_best_mate)

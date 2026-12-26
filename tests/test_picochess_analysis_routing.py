@@ -2571,6 +2571,26 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(self.controller.state.error_fen)
         self.controller.state.start_clock.assert_awaited_once_with()
 
+    async def test_coach_announces_scoreless_move_without_position_score(self):
+        move = chess.Move.from_uci("e2e4")
+        self.controller.state.picotutor.get_pos_analysis.return_value = (move, None, 0, [])
+        await self.controller.call_pico_coach()
+
+        messages = [c.args[0] for c in self.show.await_args_list if isinstance(c.args[0], Message.PICOTUTOR_MSG)]
+        self.assertEqual([msg.eval_str for msg in messages], ["ANALYSIS", "BESTe4"])
+        self.assertEqual(messages[-1].game.peek(), move)
+        self.assertEqual(self.board, chess.Board())
+        self.controller.state.start_clock.assert_awaited_once_with()
+
+    async def test_coach_rejects_illegal_scoreless_move(self):
+        move = chess.Move.from_uci("e2e5")
+        self.controller.state.picotutor.get_pos_analysis.return_value = (move, None, 0, [])
+        await self.controller.call_pico_coach()
+
+        messages = [c.args[0] for c in self.show.await_args_list if isinstance(c.args[0], Message.PICOTUTOR_MSG)]
+        self.assertEqual([msg.eval_str for msg in messages], ["ANALYSIS", "NOEVAL"])
+        self.controller.state.start_clock.assert_awaited_once_with()
+
     async def test_coach_announces_mate_for_the_side_that_has_it(self):
         # get_pos_analysis scores for the side to move, which is the user during Coach
         for mate, expected in ((2, "USRMATE_2"), (-2, "PICMATE_2")):

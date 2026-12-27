@@ -1470,7 +1470,6 @@ function exports.startplugin()
   end
   exports._reset_subscription = emu.add_machine_reset_notifier(initialize_interface)
 
-  local mute_supported = true
   local artwork_update
   do
     local chunk = loadfile(plugin_path .. "/artwork_board.lua")
@@ -1485,17 +1484,17 @@ function exports.startplugin()
   end
   emu.register_periodic(function()
     if quitting or not initialize_interface() then return end
-    -- Some Android MAME builds expose a sound property that throws on
-    -- machines without audio. Sound is optional; the UCI mailbox is not.
-    if mute_supported then
-      mute_supported = pcall(function()
-        local sound = manager.machine.sound
-        if sound then
-          local silent = not manager.machine.video.throttled
-          if sound.system_mute ~= silent then sound.system_mute = silent end
-        end
-      end)
-    end
+    -- The sound property can throw: on machines without audio, and also on the
+    -- first call, before MAME has created its sound manager. Keep trying, or
+    -- unthrottled key presses are heard as sped-up sound.
+    -- Sound is optional; the UCI mailbox is not.
+    pcall(function()
+      local sound = manager.machine.sound
+      if sound then
+        local silent = not manager.machine.video.throttled
+        if sound.system_mute ~= silent then sound.system_mute = silent end
+      end
+    end)
     if artwork_update then
       local ok, err = pcall(artwork_update, manager.machine, board)
       if not ok then

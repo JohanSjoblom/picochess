@@ -40,6 +40,30 @@ class TestDgtBoardShutdown(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(board.stop_requested.is_set())
         board._process_incoming_board_forever.assert_called_once_with()
 
+    async def test_status_check_does_not_probe_ports_before_board_is_started(self):
+        # NOEBOARD mode creates the board but never runs it.
+        board = DgtBoard(None, False, False, False, asyncio.get_running_loop())
+        board.version_timer = Mock()
+        board.version_timer.is_running.return_value = False
+
+        self.assertFalse(board.is_connected())
+
+        board.version_timer.start.assert_not_called()
+        self.assertFalse(board.handshake_pending)
+
+    async def test_status_check_keeps_reconnecting_a_started_board(self):
+        board = DgtBoard(None, False, False, False, asyncio.get_running_loop())
+        board.version_timer = Mock()
+        board.version_timer.is_running.return_value = False
+        board._process_incoming_board_forever = Mock()
+        board.run()
+        await board.incoming_board_task
+
+        self.assertFalse(board.is_connected())
+
+        board.version_timer.start.assert_called_once_with()
+        self.assertTrue(board.handshake_pending)
+
     async def test_stop_tolerates_serial_connection_already_being_closed(self):
         loop = asyncio.get_running_loop()
         board = DgtBoard("/dev/test", False, False, False, loop)

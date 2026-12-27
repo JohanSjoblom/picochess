@@ -129,6 +129,18 @@ final class RetroEmbeddedAssets {
             }
             if(pack!=null&&!pack.directory&&!dependencies.isEmpty())
                 localizeArchive(new File(dest,machine+".zip"),dest,machine);
+            chessPieces(art,dest);
+        }
+
+        // MAME's internal layouts draw their pieces from chess/*.svg in the art path.
+        // No external layout refers to them, so they are not found as a dependency.
+        void chessPieces(RetroFolders.Node art,File dest)throws IOException{
+            File zip=new File(dest,"chess.zip");
+            if(zip.isFile())return;
+            RetroFolders.Node pack=get(art,"chess.zip"), loose=get(art,"chess");
+            if(pack!=null&&!pack.directory)copy(pack.uri,zip,ARCHIVE_MAX);
+            else if(loose!=null&&loose.directory)
+                copyLoose(loose,new File(dest,"chess"),"chess",new LinkedHashSet<>(),0);
         }
 
         // MAME does not resolve a parent-directory path out of an artwork ZIP.

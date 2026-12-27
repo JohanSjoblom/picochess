@@ -1071,7 +1071,10 @@ class DgtBoard(EBoard):
         # Keep the connected flag in sync with the serial handle so callers get a
         # reliable answer even after a drop on the RevII / BT link.
         if self.serial is None:
-            self._on_disconnect()
+            # A board that was never started (NOEBOARD mode) must not begin probing
+            # serial ports just because someone asked for its status.
+            if self.incoming_board_task is not None:
+                self._on_disconnect()
         else:
             is_open = getattr(self.serial, "is_open", None)
             if is_open is False:  # pyserial 3.x exposes is_open

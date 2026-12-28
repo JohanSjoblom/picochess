@@ -32,11 +32,32 @@ async def open_oex(launcher, id, launch=None, timeout=5):
 
 
 
+def create_artwork_capture(launcher, provider):
+    """Optional OEX view; discovery is not part of the UCI launch contract."""
+    if provider is not None:
+        try:
+            if (getattr(launcher, "viewerNeedsTelemetry", lambda _: True)(provider)
+                    and getattr(launcher, "viewerLevelConfig", lambda _: None)(provider)):
+                from android_uci_artwork import UciArtwork
+                return UciArtwork()
+        except Exception:
+            log.warning("Optional UCI artwork capture unavailable")
+    return None
+
+
+def create_heritage_view(launcher,provider):
+    try:
+        return bool(provider is not None and getattr(launcher,"viewerIsHeritage",lambda _:False)(provider))
+    except Exception:
+        return False
+
+
 class AndroidTransport:
-    def __init__(self, process, protocol):
+    def __init__(self, process, protocol, artwork=None):
         self._loop = asyncio.get_running_loop()
         self._process = process
         self._protocol = protocol
+        self._artwork = artwork
         self._returncode = None
         self._closed = False
         self._writes = asyncio.Queue(maxsize=64)
@@ -49,6 +70,16 @@ class AndroidTransport:
         protocol.connection_made(self)
         self._tasks.append(self._loop.create_task(self._supervise()))
 
+    def _capture(self, direction, payload):
+        if self._artwork is not None:
+            try:
+                self._artwork.feed(direction, payload)
+            except Exception:
+                # A failed optional viewer must never stop engine I/O, even
+                # on a display-less installation. Do not log engine payload.
+                self._artwork = None
+                log.warning("Optional UCI artwork capture disabled")
+
     def get_pipe_transport(self, fd):
         return self if fd == 0 else None
 
@@ -57,6 +88,7 @@ class AndroidTransport:
             return
         try:
             self._writes.put_nowait(bytes(data))
+            self._capture("in", bytes(data))
         except asyncio.QueueFull:
             self._failure = RuntimeError("UCI input queue overflow")
             self.kill()
@@ -94,6 +126,8 @@ class AndroidTransport:
                     return
                 # JNI's 'byte' is signed; normalize payload bytes before python-chess framing.
                 payload = bytes((n & 255 for n in data))
+                if fd == 1:
+                    self._capture("out", payload)
                 self._protocol.pipe_data_received(fd, payload)
         except Exception as exc:
             self._failure = exc
@@ -139,7 +173,7 @@ async def probe_oex(launcher, id):
         raise OexProbeError(message(launcher, 'Android did not start this OEX engine within 5 seconds.', 'Android hat diese OEX-Engine nicht innerhalb von 5 Sekunden gestartet.')) from exc
     except Exception as exc:
         raise OexProbeError(message(launcher, "Android could not execute this package's OEX binary.", 'Android konnte das OEX-Programm aus diesem Paket nicht ausführen.')) from exc
-    return await _probe_process(process, launcher)
+    return await _probe_process(process, launcher, provider_id=id)
 
 
 async def probe_stockfish(launcher, path):
@@ -147,7 +181,7 @@ async def probe_stockfish(launcher, path):
     return await _probe_process(process, launcher, check_depth=False)
 
 
-async def _probe_process(process, launcher, check_depth=True):
+async def _probe_process(process, launcher, check_depth=True, provider_id=None):
     from uci.engine import CooperativeUciProtocol
     from android_levels import capabilities, levels
     protocol = CooperativeUciProtocol()
@@ -163,6 +197,24 @@ async def _probe_process(process, launcher, check_depth=True):
             except Exception as exc:
                 raise OexProbeError(message(launcher, f'Engine stopped or broke its UCI pipe before {response}.', f'Die Engine wurde vor {response} beendet oder hat ihre UCI-Verbindung unterbrochen.')) from exc
         caps = capabilities(protocol.options)
+        if provider_id:
+            from provider_presets import read_signed_presets, catalog_revision
+            def signed_caps():
+                # This very process must match the installed executable when
+                # recording the install stamp; an update during probe is not cached.
+                revision = str(process.engineRevision())
+                installation = catalog_revision(launcher, provider_id)
+                if str(launcher.engineRevision(provider_id)) != revision:
+                    raise ValueError("package changed during probe")
+                data = read_signed_presets(launcher, provider_id, revision, protocol) or {}
+                if (str(launcher.engineRevision(provider_id)) != revision
+                        or catalog_revision(launcher, provider_id) != installation):
+                    raise ValueError("package changed during probe")
+                return dict(data, catalog_revision=installation)
+            try:
+                caps.update(await asyncio.wait_for(asyncio.to_thread(signed_caps),5))
+            except Exception:
+                log.info("Provider presets unavailable; retaining normal generated levels")
         engine_name = protocol.id.get("name")
         if isinstance(engine_name, str) and engine_name.strip():
             caps["uci_name"] = engine_name[:160]
@@ -238,7 +290,7 @@ async def configure_bundled_syzygy(protocol, directory):
         await protocol.ping()
 
 
-def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None):
+def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None, dos=None, pgn=None):
     from uci.engine import UciEngine, CooperativeUciProtocol, PlayingContinuousAnalysis
 
     allowed = {str(Path(x).resolve()) for x in allowed_files}
@@ -250,7 +302,7 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None)
     original_force_kill = UciEngine._force_kill_transport
 
     async def force_kill(self):
-        if getattr(self, "_android_retro_transport", False):
+        if getattr(self, "_android_retro_transport", False) or getattr(self, "_android_dos_transport", False) or getattr(self, "_android_pgn_transport", False):
             if self.transport:
                 self.transport.kill()
                 await self._wait_for_transport_exit(3.0)
@@ -260,10 +312,18 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None)
     async def open_local(self):
         file = str(Path(self.file).resolve())
         rid = retro.launch_id_for(file) if retro else None
+        did = dos.launch_id_for(file) if dos else None
+        pid = pgn.launch_id_for(file) if pgn else None
+        self._android_pgn_transport = bool(pid)
+        self._android_dos_transport = bool(did)
         id = oex_imports.launch_id_for(file) if oex_imports else None
         self._android_retro_transport = bool(rid)
         self._android_retro_artwork_available = False
-        if rid:
+        if pid:
+            process = pgn.open()
+        elif did:
+            process = dos.open(did)
+        elif rid:
             menu = retro.menu
             artwork = bool(menu.get_engine_rdisplay()) if menu is not None else False
             sound = bool(menu.get_engine_rsound()) if menu is not None else False
@@ -279,22 +339,23 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None)
             raise PermissionError("Engine not in Android's installed catalog")
         revision = getattr(process, "engineRevision", None)
         self._android_executable_revision = str(revision()) if revision else None
-        if rid:
+        if rid or did or pid:
             from chess.engine import UciProtocol
             self.engine = UciProtocol()
         else:
             self.engine = CooperativeUciProtocol()
             self.engine.output_label = self.whoami
             self.engine.discard_stopped_info = self.whoami == "best picotutor"
-        self.transport = AndroidTransport(process, self.engine)
+        self._android_heritage_view = create_heritage_view(launcher,id)
+        self.transport = AndroidTransport(process, self.engine, create_artwork_capture(launcher, id))
         try:
-            await asyncio.wait_for(self.engine.initialize(), 82 if rid else 10)
+            await asyncio.wait_for(self.engine.initialize(), 82 if rid else (100 if did == "gambit-dos-original" else (45 if did else 10)))
             if rid:
                 self._android_retro_artwork_available = bool(process.hasArtworkView())
             if id is not None:
                 from android_engine_view import install_own_book
                 install_own_book(self, oex_imports, id)
-            if not rid and id is None and file in allowed:
+            if not rid and not did and id is None and file in allowed:
                 await asyncio.wait_for(configure_bundled_syzygy(self.engine, syzygy_path), 5)
         except BaseException:
             self.transport.close()

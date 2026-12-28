@@ -197,22 +197,21 @@ public final class RetroUciProcess {
         }
     }
     private void copyInterfaces(File target)throws IOException{
-        java.util.regex.Pattern ref=java.util.regex.Pattern.compile(
-            "load_interface\\(\"([a-z0-9_]{1,48})\"\\)");
-        Deque<String> pending=new ArrayDeque<>();Set<String> seen=new HashSet<>();
-        pending.add(entry.machine);
-        while(!pending.isEmpty()){
-            String name=pending.remove();
-            if(!seen.add(name))continue;
-            if(seen.size()>40)throw new IOException("Too many Retro interface dependencies");
-            File dest=new File(target,name+".lua");
-            asset("picochessbridge/interfaces/"+name+".lua",dest);
-            if(dest.length()>196608)throw new IOException("Retro Lua interface is too large");
-            byte[] bytes=new byte[(int)dest.length()];
-            try(DataInputStream in=new DataInputStream(new FileInputStream(dest))){in.readFully(bytes);}
-            java.util.regex.Matcher m=ref.matcher(new String(bytes,StandardCharsets.UTF_8));
-            while(m.find())pending.add(m.group(1));
+        // Original plugin already chooses the actual driver or its MAME parent.
+        // Stage the same complete 292-module interface set as the iOS 0.289 runtime;
+        // load_interface() resolves its transitive dependencies itself.
+        String path="retro/picochessbridge/interfaces";
+        String[] files=folders.context.getAssets().list(path);
+        if(files==null||files.length==0||files.length>512)throw new IOException("Invalid Retro interface set");
+        long total=0;
+        for(String name:files){
+            if(!name.matches("[a-z0-9_]{1,48}\\.lua"))throw new IOException("Invalid Retro interface filename");
+            File dest=new File(target,name);
+            asset("picochessbridge/interfaces/"+name,dest);
+            total+=dest.length();
+            if(dest.length()>196608||total>(16L<<20))throw new IOException("Retro Lua interfaces exceed bounds");
         }
+
     }
 
     private final class Mailbox implements AutoCloseable {
@@ -228,25 +227,38 @@ public final class RetroUciProcess {
             session=directory(control,"session");
             try {
                 heartbeat();
-                RetroEmbeddedAssets.Paths files=RetroEmbeddedAssets.stage(folders,entry.machine,
+                RetroEmbeddedAssets.Paths files=RetroEmbeddedAssets.stage(folders,entry.driver,entry.artworkMachine,
                     entry.embeddedRoms,entry.embeddedArtwork,session,artwork);
                 File plugins=directory(session,"plugins");
+                boolean robotLayout="robotadv".equals(entry.driver)&&artwork;
+                if(robotLayout){
+                    File layoutPlugin=directory(plugins,"layout");
+                    asset("layout/init.lua",new File(layoutPlugin,"init.lua"));
+                    asset("layout/plugin.json",new File(layoutPlugin,"plugin.json"));
+                }
                 File plugin=directory(plugins,"picochessbridge");
                 asset("boot.lua",new File(plugins,"boot.lua"));
                 asset("picochessbridge/init.lua",new File(plugin,"init.lua"));
                 asset("picochessbridge/artwork_board.lua",new File(plugin,"artwork_board.lua"));
+                if("robotadv".equals(entry.driver)&&artwork&&sound)
+                    asset("picochessbridge/novag_mechanical.lua",new File(plugin,"novag_mechanical.lua"));
                 asset("picochessbridge/plugin.json",new File(plugin,"plugin.json"));
                 copyInterfaces(directory(plugin,"interfaces"));
                 File own=directory(folders.context.getFilesDir(),"mame-state");
                 File resources=RetroEmbeddedSupport.ensure(folders.context,own);
                 // Do not let a headless launch serialize over the saved artwork view.
                 File cfg=directory(own,artwork?"cfg":"cfg-headless"), nvram=directory(own,"nvram");
+                // Module/slot variants sharing a physical driver must not share saved BIOS/slot state.
+                if(!entry.machine.equals(entry.driver)||!entry.launchArgs.isEmpty()){
+                    cfg=directory(directory(cfg,"variants"),entry.machine);
+                    nvram=directory(directory(nvram,"variants"),entry.machine);
+                }
                 if (artwork) {
-                    File choice=new File(cfg,entry.machine+".pico-artwork-choice");
+                    File choice=new File(cfg,entry.driver+".pico-artwork-choice");
                     try (OutputStream out=new FileOutputStream(new File(plugin,"view-choice-path"))) {
                         out.write(choice.getAbsolutePath().getBytes(StandardCharsets.UTF_8));
                     }
-                    if (!choice.exists() && !hasSavedArtworkView(new File(cfg,entry.machine+".cfg")))
+                    if (!choice.exists() && !hasSavedArtworkView(new File(cfg,entry.driver+".cfg")))
                         new File(plugin,"prefer-realistic-artwork").createNewFile();
                 }
                 File sta=directory(own,"sta"),snap=directory(own,"snap");
@@ -257,8 +269,8 @@ public final class RetroUciProcess {
                 }
                 for(String dir:new String[]{"diff","comments","input","memcard","scores","samples","hash","language","cheat"})
                     directory(own,dir);
-                cli="-skip_gameinfo -plugins -plugin picochessbridge"+(sound?"":" -sound none")+
-                    (artwork?"":" -video none")+
+                cli=String.join(" ",entry.launchArgs)+" -skip_gameinfo -plugins -plugin picochessbridge"+(robotLayout?",layout":"")+(sound?"":" -sound none")+
+                    (artwork || "smondialb".equals(entry.driver) ? "" : " -video none")+
                     " -pluginspath "+cliPath(plugins.getAbsolutePath())+
                     " -rompath "+cliPath(files.roms.getAbsolutePath())+
                     " -artpath "+cliPath(files.artwork.getAbsolutePath())+
@@ -281,7 +293,7 @@ public final class RetroUciProcess {
         private void event(String action){
             Intent i=new Intent(action).setPackage(folders.context.getPackageName())
                 .putExtra("secret",secret).putExtra("ticket",ticket)
-                .putExtra("machine",entry.machine).putExtra("cli",cli)
+                .putExtra("machine",entry.driver).putExtra("cli",cli)
                 .putExtra("artwork",artwork).putExtra("sound",sound);
             folders.context.sendBroadcast(i);
         }

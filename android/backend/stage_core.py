@@ -135,6 +135,7 @@ def main():
     parser.add_argument("--resource-dir", type=Path, help="Optional installed ObookSrv resource, never user PGNs/config")
     parser.add_argument("--games-archive", type=Path, help="Optional verified local official Games archive")
     parser.add_argument("--books-archive", type=Path, help="Optional local copy of the exact official archive")
+    parser.add_argument("--voice-packs", type=Path, help="Optional local folder with commentators/, nicole-clips/, moves/ and narrator_text_index.json")
     parser.add_argument("--pristine-web", action="store_true", help="Skip the small Android-only WebAudio patch")
     a = parser.parse_args()
     sha = git(a.repo, "rev-parse", a.commit+"^{commit}").decode().strip()
@@ -228,6 +229,7 @@ def main():
                         js = js.replace(endpoint, "const GAMES_SERVER_PREFIX = navigator.userAgent.includes('PicoChessAndroid/')"
                                         " ? '/android/games' : 'http://' + SERVER_NAME + ':7778';")
                         contents = js.encode("utf-8")
+                    contents = narrator.dialogue(info.name, contents)
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "web/picoweb/templates/clock.html" and not a.pristine_web:
@@ -300,10 +302,13 @@ def main():
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name in ("picotalker.py", "picotutor.py"):
                     contents = narrator.patch(info.name, inner.extractfile(info).read())
+                    if info.name == "picotalker.py":
+                        contents = narrator.dialogue(info.name, contents)
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "web/picoweb/templates/settings.html" and not a.pristine_web:
                     contents = select_popup.patch(narrator.settings_template(inner.extractfile(info).read()).decode("utf-8")).encode("utf-8")
+                    contents = narrator.dialogue(info.name, contents)
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "mainloop.py":
@@ -389,6 +394,7 @@ def main():
                         b'                msg.android_restore_at_start = getattr(event, "android_restore_at_start", False)\n'
                         b"            # Schedule cleanup of old objects"
                     ))
+                    contents = narrator.dialogue(info.name, contents)
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "server.py":
@@ -436,6 +442,8 @@ def main():
                             b"        from html import escape\n"
                             b"        text = f'<span class=\"pico-clock-move\">{escape(text)}</span>'\n" + send)
                         contents = before + start + move_body + end + after
+                    if not a.pristine_web:
+                        contents = narrator.dialogue(info.name, contents)
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
                 else:
@@ -446,7 +454,25 @@ def main():
             i = tarfile.TarInfo(name)
             i.size = len(data)
             out.addfile(i, io.BytesIO(data))
+        extra = {}
+        move_voices = {}
+        if a.voice_packs:
+            for path in sorted(a.voice_packs.rglob("*")):
+                name = path.relative_to(a.voice_packs).as_posix()
+                if path.is_symlink() or (path.is_file() and path.suffix not in (".ogg", ".mp3", ".json")):
+                    raise ValueError(f"Unexpected file in voice packs: {name}")
+                if path.is_file() and name.startswith("moves/"):
+                    # moves/<language>/<voice>/*.ogg are spoken move announcements.
+                    _, lang, voice, clip = name.split("/")
+                    if lang not in ("de", "en") or f"{lang}/{voice}" in VOICE_DIRS:
+                        raise ValueError(f"Unexpected move voice: {name}")
+                    move_voices.setdefault((lang, voice), []).append(clip)
+                    extra[f"talker/voices/{lang}/{voice}/{clip}"] = path.read_bytes()
+                elif path.is_file():
+                    extra[name if name == "narrator_text_index.json" else "narrator-assets/" + name] = path.read_bytes()
         for name, body in narrator.assets():
+            add_bytes(name, extra.pop(name, body))
+        for name, body in extra.items():
             add_bytes(name, body)
         add_bytes("UPSTREAM-COMMIT.txt", (sha+"\n").encode())
         original = git(a.repo, "show", f"{sha}:voices-example.ini").decode("utf-8")
@@ -456,7 +482,12 @@ def main():
             if h.startswith("[["): voice = h[2:-2]
             elif h.startswith("["):
                 lang, voice = h[1:-1], ""
-                if lang in ("de", "en"): filtered.append(line)
+                if lang in ("de", "en"):
+                    filtered.append(line)
+                    for pack_lang, name in sorted(move_voices):
+                        if pack_lang == lang:
+                            label = name.removesuffix("_moves").replace("_", " ").title()
+                            filtered.append(f"    [[{name}]]\n        small = {label[:6]}\n        medium = {label[:8]}\n        large = {label[:11]}\n")
                 continue
             if f"{lang}/{voice}" in VOICE_DIRS: filtered.append(line)
         add_bytes("talker/voices/voices.ini", "".join(filtered).encode())

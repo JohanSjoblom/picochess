@@ -30,6 +30,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -64,7 +66,9 @@ public final class MainActivity extends Activity {
     private boolean launchOnStart=true;
     private String failure;
     private ServiceConnection coreConnection;
-    private static final int PICK_ROMS=7102,PICK_ARTWORK=7104;
+    private static final int PICK_ROMS=7102,PICK_ARTWORK=7104,PICK_DOS_FILE=7106;
+    private ValueCallback<Uri[]> dosFileCallback;
+    private boolean pickingDos;
     private final Handler externalTimer=new Handler(Looper.getMainLooper());
     private boolean front, pickingRetro;
     private String retroTicket;
@@ -340,6 +344,22 @@ public final class MainActivity extends Activity {
             // Original move announcements are locally generated and selected by
             // the user. No arbitrary remote page shares this WebView.
             web.getSettings().setMediaPlaybackRequiresUserGesture(false);
+            web.setWebChromeClient(new WebChromeClient(){
+                @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
+                    if(view!=web||!front||view.getUrl()==null||!local(Uri.parse(view.getUrl()),bound)||dosFileCallback!=null)return false;
+                    boolean zip=false;
+                    for(String type:params.getAcceptTypes()) if(".zip".equalsIgnoreCase(type)||"application/zip".equalsIgnoreCase(type))zip=true;
+                    if(!zip||params.isCaptureEnabled()||params.getMode()!=FileChooserParams.MODE_OPEN)return false;
+                    // Read one document selected by the user into the authenticated private
+                    // backend, not content:// access for general WebView JavaScript.
+                    dosFileCallback=callback;pickingDos=true;
+                    Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                    picker.addCategory(Intent.CATEGORY_OPENABLE);picker.setType("*/*");
+                    picker.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});
+                    try{startActivityForResult(picker,PICK_DOS_FILE);return true;}
+                    catch(RuntimeException bad){dosFileCallback=null;pickingDos=false;callback.onReceiveValue(null);return true;}
+                }
+            });
             web.setWebViewClient(new WebViewClient(){
                 @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest req){
                     Uri target=req.getUrl();
@@ -371,6 +391,7 @@ public final class MainActivity extends Activity {
                 }
                 @Override public void onPageFinished(WebView view,String url){
                     if(view==web&&local(Uri.parse(url),bound)){
+                        view.evaluateJavascript("if(!window.picoAndroidDOS&&!document.getElementById('picoDosLauncherSource')){let s=document.createElement('script');s.id='picoDosLauncherSource';s.src='/android/dos/ui/launcher.js';document.head.append(s)}",null);
                         updateArtworkButton();
                         if(sessionUiPaused)view.evaluateJavascript("window.picoAndroidSetSessionPaused?.(true)",null);
                     }
@@ -663,12 +684,13 @@ public final class MainActivity extends Activity {
     private void showEngineArtwork(){
         if(retroArtworkAvailable&&embeddedMame!=null)embeddedMame.show(true);
         else if(retroTicket==null&&engineViewFeed!=null&&engineViewFeed.available())engineViewFeed.show();
+        else if(web!=null)web.evaluateJavascript("if(window.picoAndroidDOS?.available()) window.picoAndroidDOS.show()",null);
     }
 
     private void updateArtworkButton(){
         boolean available=retroTicket!=null?retroArtworkAvailable:(engineViewFeed!=null&&engineViewFeed.available());
-        if(web!=null)web.evaluateJavascript("window.picoAndroidArtworkAvailable="+available+
-            ";if(window.picoSetArtworkAvailable)window.picoSetArtworkAvailable(window.picoAndroidArtworkAvailable);",null);
+        if(web!=null)web.evaluateJavascript("window.picoAndroidArtworkAvailable=("+available+"||!!window.picoAndroidDOS?.available());"+
+            "if(window.picoSetArtworkAvailable)window.picoSetArtworkAvailable(window.picoAndroidArtworkAvailable);",null);
     }
 
     private void closeEmbeddedMame(){
@@ -681,6 +703,16 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==PICK_DOS_FILE){
+            ValueCallback<Uri[]> callback=dosFileCallback;dosFileCallback=null;pickingDos=false;
+            if(callback!=null)callback.onReceiveValue(null); // no URI is exposed to page JavaScript
+            Uri uri=data==null?null:data.getData();
+            if(resultCode==RESULT_OK&&uri!=null&&"content".equals(uri.getScheme())&&started&&port>0&&cookieToken!=null){
+                final int currentPort=port;final String currentToken=cookieToken;
+                new Thread(()->importDosDocument(uri,currentPort,currentToken),"pico-private-dos-import").start();
+            }
+            return;
+        }
         if(requestCode==PICK_ROMS||requestCode==PICK_ARTWORK){
             pickingRetro=false;
             if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null){
@@ -691,6 +723,35 @@ public final class MainActivity extends Activity {
             }
             if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('picoRetroFoldersChanged'))",null);
         }
+    }
+
+    private void importDosDocument(Uri uri,int targetPort,String token){
+        HttpURLConnection conn=null; String error=null;
+        try (InputStream input=getContentResolver().openInputStream(uri)) {
+            if(input==null)throw new IOException("Private DOS ZIP could not be opened");
+            if(!token.equals(cookieToken)||targetPort!=port)throw new IOException("PicoChess session changed");
+            String origin="http://"+HOST+":"+targetPort;
+            conn=(HttpURLConnection)new URL(origin+"/android/dos/import").openConnection(Proxy.NO_PROXY);
+            conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(5000);conn.setReadTimeout(20000);
+            conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setChunkedStreamingMode(65536);
+            conn.setRequestProperty("Cookie","pico_session="+token);conn.setRequestProperty("Origin",origin);
+            conn.setRequestProperty("Content-Type","application/zip");
+            try(java.io.OutputStream out=conn.getOutputStream()){
+                byte[] buffer=new byte[65536];int n;long size=0;
+                while((n=input.read(buffer))!=-1){
+                    size+=n;if(size>48L*1024*1024)throw new IOException("Private DOS ZIP is too large");
+                    out.write(buffer,0,n);
+                }
+            }
+            if(conn.getResponseCode()!=200)throw new IOException("Private DOS ZIP rejected; check the supported original edition");
+        }catch(Exception e){error=e.getMessage()==null?"Private DOS ZIP import failed":e.getMessage();}
+        finally{if(conn!=null)conn.disconnect();}
+        final String result=error;
+        runOnUiThread(()->{
+            if(web==null||!started||!token.equals(cookieToken)||targetPort!=port)return;
+            if(result==null)web.evaluateJavascript("window.picoAndroidDOS?.refreshImport()",null);
+            else Toast.makeText(this,result,Toast.LENGTH_LONG).show();
+        });
     }
 
     /** Hide the empty BOOX-specific System UI strip without hiding navigation. */
@@ -728,6 +789,8 @@ public final class MainActivity extends Activity {
     private void stopCore(){
         ++generation;
         ++sessionSequence;
+        if(dosFileCallback!=null){dosFileCallback.onReceiveValue(null);dosFileCallback=null;}
+        pickingDos=false;
         sessionBackground=false;sessionUiPaused=false;
         stopService(new Intent(this,PicoSessionService.class));
         if(engineViewFeed!=null){engineViewFeed.close();engineViewFeed=null;}
@@ -749,6 +812,14 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed(){
+        if(web!=null){
+            WebView current=web;
+            current.evaluateJavascript("(()=>{if(window.picoAndroidDOS?.report().shown){window.picoAndroidDOS.hide();return true}return false})()",handled->{
+                if(current==web&&!"true".equals(handled))normalBack();
+            });
+        }else normalBack();
+    }
+    private void normalBack(){
         if(engineViewFeed!=null&&engineViewFeed.showing()){engineViewFeed.hide();return;}
         if(embeddedMame!=null&&embeddedMame.isShowing()){embeddedMame.show(false);return;}
         if(web!=null&&web.canGoBack()){web.goBack();return;}
@@ -843,6 +914,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause(){
         resumed=false;
+        if(web!=null)web.evaluateJavascript("window.picoAndroidDOS?.setPaused(true)",null);
         externalTimer.removeCallbacks(boardRestartPoll);
         super.onPause();
     }
@@ -850,6 +922,7 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         resumed=true;
+        if(web!=null)web.evaluateJavascript("window.picoAndroidDOS?.setPaused(false)",null);
         hideEmptyBooxStatusBar();
         if(boardBridge!=null)boardBridge.foreground();
         if(dgtBridge!=null)dgtBridge.foreground();
@@ -888,12 +961,12 @@ public final class MainActivity extends Activity {
         if(millenniumBridge!=null&&!boardPermission)millenniumBridge.background(preserve);
         if(certaboBridge!=null&&!boardPermission)certaboBridge.background(preserve);
         if(evoBridge!=null)evoBridge.background(preserve||boardPermission);
-        if(preserve&&!pickingRetro&&!boardPermission){
+        if(preserve&&!pickingRetro&&!pickingDos&&!boardPermission){
             sessionBackground=true;
             backgroundAt=System.currentTimeMillis();
             suspendWebSession();
             requestSessionState(true,0);
-        }else if(!preserve&&started&&!isChangingConfigurations()&&!pickingRetro&&!boardPermission){
+        }else if(!preserve&&started&&!isChangingConfigurations()&&!pickingRetro&&!pickingDos&&!boardPermission){
             stopCore();
             if(!isFinishing())launchOnStart=true;
         }

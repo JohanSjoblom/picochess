@@ -13,8 +13,11 @@ with ZipFile(apk) as z:
     for name in ("lib/arm64-v8a/libpico_stockfish.so","lib/arm64-v8a/libpico_stockfish_classic.so","lib/arm64-v8a/libpico_scid.so","lib/arm64-v8a/libpython3.11.so",
                  "assets/chaquopy/app.imy","assets/picochess-core.payload", "assets/stockfish16-classical-source.payload",
                  "lib/arm64-v8a/libMAME4droid.so","lib/arm64-v8a/libmame4droid-jni.so",
-                 "assets/retro/mame-support.zip","assets/retro/picochessbridge/artwork_board.lua"):
+                 "assets/retro/mame-support.zip","assets/retro/launch-profiles.json","assets/retro/picochessbridge/artwork_board.lua"):
         if name not in names:raise SystemExit("Fehlt in der APK: "+name)
+    retro=json.loads(z.read("assets/retro/launch-profiles.json"))
+    if retro.get("schema")!=2 or retro.get("mame")!="0.289" or len(retro.get("profiles",{}))!=433:
+        raise SystemExit("Vollständiger originaler Retro-Katalog fehlt.")
     def private_retro_path(name):
         return bool({"roms", "artwork", "artworks"} & set(name.lower().split("/")))
     if any(private_retro_path(n) for n in names):
@@ -23,7 +26,7 @@ with ZipFile(apk) as z:
         if any(private_retro_path(n) for n in support.namelist()):
             raise SystemExit("ROMs oder Artworks im eingebetteten MAME-Paket.")
     with ZipFile(BytesIO(z.read("assets/chaquopy/app.imy"))) as code:
-        for module in ("android_certabo_board", "android_millennium_board", "android_narrator"):
+        for module in ("android_certabo_board", "android_millennium_board", "android_narrator", "android_pgn", "android_pgn_assets", "android_pgn_audio_sync"):
             if not any(n in code.namelist() for n in (module+".py", module+".pyc")):
                 raise SystemExit("Android-Brettadapter fehlt in der APK: "+module)
     if z.testzip():raise SystemExit("APK/ZIP CRC stimmt nicht.")
@@ -31,7 +34,7 @@ with ZipFile(apk) as z:
         wanted={"picochess.py","server.py","web/picoweb/templates/clock.html",
                 "web/picoweb/static/js/app.js","talker/voices/voices.ini",
                 "books/h-varied.bin","obooksrv/opening.data","GAMES-SOURCE.txt",
-                "piconarrator.py","narrator_opening.py","narrator_board_motifs.py",
+                "piconarrator.py","narrator_opening.py","narrator_board_motifs.py","commentator_bank.py","commentator_audio.py",
                 "gamesdb/get_games.tcl","gamesdb/pico_android_games.tcl","gamesdb/tcl8.6/init.tcl",
                 "gamesdb/games.sg4","gamesdb/games.si4","gamesdb/games.sn4"}
         commit=None
@@ -40,9 +43,17 @@ with ZipFile(apk) as z:
         source=None
         narrator_files={}
         narrator_banks={}
+        voice_packs=False
         for m in t:
             if m.name.startswith("narrator-assets/"):
                 parts=m.name.split("/")
+                # Optional packs from stage_core.py --voice-packs.
+                if parts[1]=="commentators" or parts[1:]==["nicole-clips","dialogue-manifest.json"]:
+                    if (".." in parts or m.name in narrator_files or not m.isfile() or
+                        not m.name.endswith((".ogg",".mp3",".json")) or not 1<=m.size<=2_000_000):
+                        raise SystemExit("Ungültiger Eintrag im Stimmenpaket: "+m.name)
+                    voice_packs=True
+                    continue
                 if (len(parts)!=3 or parts[1] not in ("nicole-clips","clips") or
                     m.name in narrator_files or not m.isfile() or not 1<=m.size<=1_000_000):
                     raise SystemExit("Ungültiger Narrator-Archiveintrag: "+m.name)
@@ -68,12 +79,14 @@ with ZipFile(apk) as z:
                 book_sizes[name]=m.size
         if set(narrator_banks)!={"nicole-clips","clips"}:
             raise SystemExit("Narrator-Indizes fehlen.")
-        if set(narrator_banks["nicole-clips"])!=set(narrator_banks["clips"]):
+        if not set(narrator_banks["clips"])<=set(narrator_banks["nicole-clips"]):
             raise SystemExit("Narrator-Motivlisten stimmen nicht überein.")
         narrator_expected={f"narrator-assets/{voice}/{row['file']}"
                            for voice,bank in narrator_banks.items()
                            for rows in bank.values() for row in rows}
-        if narrator_expected!=narrator_files.keys() or len(narrator_expected)<400:
+        missing=narrator_expected-narrator_files.keys()
+        surplus=narrator_files.keys()-narrator_expected
+        if missing or (surplus and not voice_packs) or len(narrator_expected)<400:
             raise SystemExit("Narrator-Clips stimmen nicht mit den Indizes überein.")
         if wanted or not commit:raise SystemExit("Ungültiges Originalarchiv: "+str(wanted))
         names=set(re.findall(r"^\[([^\[\]\n]+)\]\s*$", catalog or "", re.M))

@@ -1,7 +1,6 @@
 package de.molli.picochess.original;
 
 import android.app.Activity;
-import android.content.Context;
 import android.os.Handler;
 import android.widget.FrameLayout;
 import java.io.ByteArrayOutputStream;
@@ -28,7 +27,7 @@ final class EngineViewFeed {
     private final OexCatalog catalog;
     private final Runnable tick=this::poll;
     private boolean closed, sessionPaused, polling;
-    private Context packageContext;
+    private OexCatalog.ViewerAssets packageAssets;
     private String current="";
     private String resolved="";
     private JSONObject last;
@@ -40,14 +39,16 @@ final class EngineViewFeed {
         this.origin="http://127.0.0.1:"+port;
         timer.post(tick);
     }
-    boolean available(){return !closed&&packageContext!=null;}
+    boolean available(){return !closed&&packageAssets!=null;}
     boolean showing(){return !closed&&view!=null&&view.showing();}
-    void hide(){if(view!=null)view.show(false);}
+    void hide(){if(view!=null)try{view.show(false);}catch(RuntimeException optionalFailure){disableViewer();}}
     void show(){
         if(!available())return;
-        if(view==null)view=new ExternalEngineView(host,parent,packageContext,this::hide,this::destroyView,this::setOwnBook,this::gameAction);
-        else view.show(true);
-        if(last!=null)view.snapshot(last);
+        try {
+            if(view==null)view=new ExternalEngineView(host,parent,packageAssets,this::hide,this::disableViewer,this::setOwnBook,this::gameAction,this::heritageMove);
+            else view.show(true);
+            if(last!=null)view.snapshot(last);
+        } catch(RuntimeException optionalFailure) { disableViewer(); }
     }
     boolean toggle(String provider){
         if(!available()||!current.equals(provider))return false;
@@ -56,53 +57,107 @@ final class EngineViewFeed {
         return true;
     }
     private void destroyView(){
-        if(view!=null){view.close();view=null;}
+        ExternalEngineView previous=view;view=null;
+        if(previous!=null)try{previous.close();}catch(RuntimeException ignored){}
+    }
+    private void disableViewer(){
+        // A missing asset, WebView crash or rendering failure affects the
+        // optional overlay only. The PicoChess board and UCI stay active.
+        destroyView(); packageAssets=null; last=null; changed.run();
     }
     void setSessionPaused(boolean value){
         if(closed||sessionPaused==value)return;
         sessionPaused=value;
         timer.removeCallbacks(tick);
-        if(view!=null)view.setSessionPaused(value);
+        if(view!=null)try{view.setSessionPaused(value);}catch(RuntimeException optionalFailure){disableViewer();}
         if(!value&&!polling)timer.post(tick);
     }
     private void poll(){
         if(closed||sessionPaused||polling)return;
         polling=true;
-        final boolean wasVisible=showing();
+        final boolean wasVisible=showing()&&available();
         final String oldId=resolved;
         worker.execute(()->{
             JSONObject response=read();
             String id=response==null?"":response.optString("provider","");
             // Only resolve on a changed identity or after a fresh core launch.
-            Context candidate=!id.isEmpty()&&!id.equals(oldId)?catalog.viewerContext(id):null;
+            OexCatalog.ViewerAssets candidate=resolveOptionalViewer(id,oldId);
             timer.post(()-> {
                 polling=false;
                 if(closed||sessionPaused)return;
                 if(response!=null){
+                    // Like the MAME artwork: a newly loaded engine brings its
+                    // own artwork to the front, once per load.
+                    boolean bringToFront=false;
                     if(!id.equals(current)){
                         destroyView();
                         current=id;
                         resolved=id;
-                        packageContext=candidate;
+                        packageAssets=candidate;
+                        bringToFront=candidate!=null;
                         changed.run();
                     }
                     if(available()){
                         response.remove("provider");
                         response.remove("available");
-                        last=response;
-                        if(view!=null)view.snapshot(response);
+                        // Heritage receives only the explicitly filtered
+                        // canonical board projection, never telemetry/options.
+                        last=packageAssets.root.readOnly?response.optJSONObject("heritageBoard"):response;
+                        if(view!=null)try{view.snapshot(last==null?new JSONObject():last);}catch(RuntimeException optionalFailure){disableViewer();}
+                        if(bringToFront)show();
                     } else last=null;
                 }
                 if(!sessionPaused)timer.postDelayed(tick,wasVisible?250:1250);
             });
         });
     }
+    private OexCatalog.ViewerAssets resolveOptionalViewer(String id,String oldId){
+        try {
+            return !id.isEmpty()&&!id.equals(oldId)?catalog.viewerAssets(id):null;
+        }catch(RuntimeException ignored){return null;}
+    }
+    private void heritageMove(JSONObject request){
+        ExternalEngineView owner=view;
+        String provider=current;
+        if(owner==null)return;
+        if(sessionPaused||!available()||!packageAssets.root.readOnly||!showing()||last==null
+                ||!"no-eboard".equals(last.optString("inputMode"))||!last.optBoolean("yourMove")
+                ||!last.isNull("pendingMove")||!last.optString("session").equals(request.optString("session"))
+                ||last.optLong("generation",-1)!=request.optLong("generation",-2)
+                ||!last.optString("fen").equals(request.optString("fen"))){
+            owner.heritageMoveResult(false);return;
+        }
+        // Verify against the last filtered legal list as well; the backend
+        // re-reads current state and consumes a one-use input lease.
+        org.json.JSONArray legal=last.optJSONArray("legalMoves");
+        boolean found=false;
+        if(legal!=null)for(int n=0;n<legal.length();n++)
+            if(request.optString("move").equals(legal.optString(n))){found=true;break;}
+        if(!found){owner.heritageMoveResult(false);return;}
+        worker.execute(()->{
+            HttpURLConnection conn=null;boolean accepted=false;
+            try{
+                JSONObject input=new JSONObject().put("provider",provider).put("heritageMove",request);
+                byte[] payload=input.toString().getBytes(StandardCharsets.UTF_8);
+                conn=(HttpURLConnection)new URL(origin+"/android/engine-view/state").openConnection(Proxy.NO_PROXY);
+                conn.setRequestProperty("Cookie","pico_session="+secret);
+                conn.setConnectTimeout(700);conn.setReadTimeout(700);conn.setInstanceFollowRedirects(false);
+                conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setRequestProperty("Content-Type","application/json");
+                conn.setFixedLengthStreamingMode(payload.length);
+                try(java.io.OutputStream out=conn.getOutputStream()){out.write(payload);}
+                accepted=conn.getResponseCode()==200;
+            }catch(Exception ignored){}
+            finally{if(conn!=null)conn.disconnect();}
+            final boolean result=accepted;
+            timer.post(()->{if(!closed&&view==owner&&provider.equals(current))try{owner.heritageMoveResult(result);}catch(RuntimeException ignored){}});
+        });
+    }
     private void gameAction(String action){
-        if(sessionPaused||!available()||!showing()||last==null||!last.has("userBlack"))return;
+        if(sessionPaused||!available()||packageAssets.root.readOnly||!showing()||last==null||!last.has("userBlack"))return;
         sendCommand("gameAction",action);
     }
     private void setOwnBook(boolean enabled){
-        if(sessionPaused||!available()||!showing()||last==null||!last.has("ownBook"))return;
+        if(sessionPaused||!available()||packageAssets.root.readOnly||!showing()||last==null||!last.has("ownBook"))return;
         sendCommand("ownBook",enabled);
     }
     private void sendCommand(String key,Object value){

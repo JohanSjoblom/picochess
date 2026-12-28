@@ -2,7 +2,7 @@
 
 Dirk Mollmann's Android developer snapshot, originally version 0.1.132
 (versionCode 133), imported for development on branch `666-android`. The
-current snapshot is 0.1.134 (versionCode 135). Its pinned PicoChess
+current source is 0.1.167 (versionCode 171), see [0.1.167 update](#01167-update). Its pinned PicoChess
 4.4.1 core is commit `22952c90f9c893bbf44c055992be5ee399e2a23b`, which
 was also the branch HEAD at import time.
 
@@ -136,6 +136,31 @@ Before an official Android release:
 The source was imported from `PicoChess Android - Randy Developer Package.zip`
 (SHA-256 `7a76ac531cd937541479064f6a10ec9ed5f5baffca2a915fbc82a3dc5b526ff6`).
 The complete original ZIP remains the baseline for reproducing the import.
+
+### 0.1.167 update
+
+This replaces the 0.1.145 source. It adds the artwork galleries for OEX
+engines, provider level presets, the DOS engine bridge, the PGN Replay & Guess
+engine 1.2, more Narrator voices, the Danny & Nicole and Yasser & John
+duos with short dialogues, Narrator text output, per-clip loudness, 433 Retro launch profiles and Novag Robot
+support. The build uses our verified Stockfish 19 when supplied and otherwise
+downloads the official Stockfish 18, so an engine is always built in.
+
+Not in the repository, but part of the APK: `dos-browser.payload` (js-dos and
+Pyodide runtime), the Novag Robot sounds, native libraries, the staged core and
+the voice recordings. DOS programs, ROMs and engine packages are never
+included; users import their own. The app starts without the DOS runtime, the
+Novag sounds and the extra voices.
+
+The Narrator changes to core files are in `packaging/narrator/dialogue.patch`.
+`backend/stage_core.py` applies it when the core is packed; the core files in
+this repository stay unchanged. `narrator_text_index.json` only holds the texts
+written for the generated Nicole and HAL clips, no transcripts of recordings.
+Additional voices can be built in with `backend/stage_core.py --voice-packs`.
+
+The PGN engine 1.2 is an Android-only difference from the PicoChess core: it
+adds time marks that keep the moves in step with the audio. The core still
+uses its own version in `engines/pgn_engine`, which is unchanged.
 
 ### 0.1.134 update
 

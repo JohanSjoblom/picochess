@@ -17,10 +17,10 @@ final class RetroEmbeddedAssets {
         Paths(File r,File a){roms=r; artwork=a;}
     }
 
-    static Paths stage(RetroFolders folders, String machine, Map<String,Uri> sources,
+    static Paths stage(RetroFolders folders, String machine,String artworkMachine, Map<String,Uri> sources,
             RetroFolders.Node art, File session, boolean artworkEnabled) throws IOException {
         if(!machine.matches("[a-z0-9_]{1,48}"))throw new IOException("Invalid Retro machine");
-        if(sources==null||!(sources.containsKey(machine+".zip")||sources.containsKey(machine+".7z")))
+        if(sources==null||sources.isEmpty())
             throw new IOException("Choose a readable ROM folder in Retro setup");
         File roms=new File(session,"roms"), artwork=new File(session,"artwork");
         mkdir(roms); mkdir(artwork);
@@ -31,7 +31,14 @@ final class RetroEmbeddedAssets {
         }
         if(artworkEnabled&&art!=null){
             long start=android.os.SystemClock.elapsedRealtime();
-            s.artwork(art,artwork,machine);
+            // The validated original artwork can be supplied under its original
+            // profile/parent name; MAME looks for the actual driver's name.
+            String source=s.get(art,artworkMachine+".zip")!=null||s.get(art,artworkMachine)!=null?artworkMachine:machine;
+            s.artwork(art,artwork,source);
+            if(!source.equals(machine))for(String suffix:new String[]{".zip",""}){
+                File from=new File(artwork,source+suffix);
+                if(from.exists()&&!from.renameTo(new File(artwork,machine+suffix)))throw new IOException("Cannot stage variant artwork");
+            }
             android.util.Log.i("PicoRetroArtwork",machine+" prepared in "+
                 (android.os.SystemClock.elapsedRealtime()-start)+" ms");
         }
@@ -84,6 +91,7 @@ final class RetroEmbeddedAssets {
             if(pack!=null&&!pack.directory){
                 File zip=new File(dest,machine+".zip");
                 copy(pack.uri,zip,ARCHIVE_MAX);
+                if("robotadv".equals(machine))NovagLayoutCompat.patchExactKnownLayout(folders.context,dest);
                 try(ZipFile z=new ZipFile(zip)){
                     Enumeration<? extends ZipEntry> it=z.entries();
                     int checked=0;

@@ -112,7 +112,12 @@ final class OexCatalog {
         for(Entry e:scan(parts[1]))if(e.id.equals(id))return e;
         return null;
     }
-    Context viewerContext(String id) {
+    static final class ViewerAssets {
+        final Context context;
+        final ViewerAssetRoot root;
+        ViewerAssets(Context context,ViewerAssetRoot root){this.context=context;this.root=root;}
+    }
+    ViewerAssets viewerAssets(String id) {
         Entry entry=find(id);
         if(entry==null||entry.executable==null)return null;
         // A provider may opt in from its own engine record. Do not execute code
@@ -126,10 +131,13 @@ final class OexCatalog {
                 int count=0;
                 for(int t=xml.getEventType();t!=XmlPullParser.END_DOCUMENT&&count++<4096;t=xml.next()){
                     if(t==XmlPullParser.START_TAG&&"engine".equalsIgnoreCase(xml.getName())&&
-                            entry.executable.getName().equals(xml.getAttributeValue(null,"filename"))&&
-                            "web-v1".equals(xml.getAttributeValue(null,"viewer"))){
-                        try(java.io.InputStream in=owner.getAssets().open("pico-engine-view/index.html")){
-                            return in.read()>=0?owner:null;
+                            entry.executable.getName().equals(xml.getAttributeValue(null,"filename"))){
+                        ViewerAssetRoot root=ViewerAssetRoot.resolve(entry.executable.getName(),xml.getAttributeValue(null,"viewer"));
+                        if(root==null)return null;
+                        // Never fall back to another engine's interactive artwork when a
+                        // specifically requested heritage asset is absent.
+                        try(java.io.InputStream in=owner.getAssets().open(root.prefix+"index.html")){
+                            return in.read()>=0?new ViewerAssets(owner,root):null;
                         }
                     }
                 }
@@ -138,10 +146,10 @@ final class OexCatalog {
         return null;
     }
     String viewerLevelConfig(String id) {
-        Context owner=viewerContext(id);
+        ViewerAssets owner=viewerAssets(id);
         if(owner==null)return null;
         String executable=id.substring(id.lastIndexOf(':')+1);
-        try(InputStream in=owner.getAssets().open("pico-engine-view/"+executable+".uci")){
+        try(InputStream in=owner.context.getAssets().open(owner.root.prefix+executable+".uci")){
             ByteArrayOutputStream out=new ByteArrayOutputStream();
             byte[] buf=new byte[512];
             for(int n;(n=in.read(buf))!=-1;){
@@ -150,6 +158,32 @@ final class OexCatalog {
             }
             return new String(out.toByteArray(),StandardCharsets.UTF_8);
         }catch(IOException ignored){return null;}
+    }
+    boolean viewerIsHeritage(String id) {
+        ViewerAssets owner=viewerAssets(id);
+        return owner!=null&&owner.root.readOnly;
+    }
+    boolean viewerNeedsTelemetry(String id) {
+        ViewerAssets owner=viewerAssets(id);
+        return owner!=null&&!owner.root.readOnly;
+    }
+    // Signed provider metadata; unlike viewer assets, no artwork opt-in needed.
+    String providerPresetConfig(String id) {
+        Entry entry=find(id);
+        if(entry==null||entry.executable==null||entry.error!=null)return null;
+        if(manager.checkSignatures(context.getPackageName(),entry.pkg)!=PackageManager.SIGNATURE_MATCH)return null;
+        try {
+            Context owner=context.createPackageContext(entry.pkg,0);
+            try(InputStream in=owner.getAssets().open("pico-engine-presets/"+entry.executable.getName()+".json")){
+                ByteArrayOutputStream out=new ByteArrayOutputStream();
+                byte[] buf=new byte[1024];
+                for(int n;(n=in.read(buf))!=-1;){
+                    if(out.size()+n>65536)return null;
+                    out.write(buf,0,n);
+                }
+                return new String(out.toByteArray(),StandardCharsets.UTF_8);
+            }
+        } catch(Exception ignored) {return null;}
     }
     static String elfAbi(File file) {
         try(FileInputStream in=new FileInputStream(file)){

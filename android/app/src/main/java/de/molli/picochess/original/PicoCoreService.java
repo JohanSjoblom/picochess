@@ -56,6 +56,17 @@ public final class PicoCoreService extends Service {
             }
             // renameTo on the app's private filesystem is atomic; both are siblings.
             if (!temp.renameTo(assets)) throw new IOException("PicoChess payload could not be finalized");
+            // Optional host-only DOS runtime. Original game bytes are never in the APK.
+            File dos = new File(dir, "dos-browser.zip");
+            File dosTemp = new File(dir, "dos-browser.tmp");
+            try (InputStream src = getAssets().open("dos-browser.payload"); OutputStream dst = new FileOutputStream(dosTemp)) {
+                byte[] buf = new byte[65536]; int n;
+                while ((n = src.read(buf)) >= 0) dst.write(buf, 0, n);
+                if (!dosTemp.renameTo(dos)) throw new IOException("Private DOS runtime could not be finalized");
+            } catch (IOException optionalDosFailure) {
+                dosTemp.delete(); dos.delete();
+                Log.w(TAG, "Optional private DOS runtime unavailable", optionalDosFailure);
+            }
             File stockfish = new File(getApplicationInfo().nativeLibraryDir, "libpico_stockfish.so");
             engineLauncher = new AndroidUciProcess.Launcher(this, stockfish, dir, token);
             if (stopping) return;

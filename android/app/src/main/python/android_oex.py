@@ -51,6 +51,8 @@ def engine_display_names(id, package_label, uci_name=None):
 
 class Imports:
     def __init__(self, base: Path, engine_dir: Path, launcher):
+        from android_custom_levels import CustomLevels
+        self.provider_custom_store = CustomLevels(base)
         self.filename = base / "oex-imported.json"
         self.caps_file = base / "oex-levels.json"
         self.view_book_file = base / "oex-ownbook.json"
@@ -72,6 +74,9 @@ class Imports:
         self.engine_dir = engine_dir
         self.launcher = launcher
         self.imports = self._load()
+        self.board_shortcuts = {}
+        self._normalize_historical_categories(base)
+        self._canonicalize_auto_board_shortcuts(base)
         self.discovered = {}
         self._viewer_levels = {}
         self.lock = None
@@ -79,6 +84,8 @@ class Imports:
         self.active_engine_file = lambda: ""
         self.engine_options = None
         self.retro = None
+        self.dos = None
+        self.pgn = None
 
     def _load(self):
         try:
@@ -108,6 +115,79 @@ class Imports:
             except BaseException:
                 saved.unlink(missing_ok=True)
                 raise
+
+    def _normalize_historical_categories(self, base):
+        """One verified migration; preserve the pre-existing physical A–H
+        identities if the old Giraffe row occupied one of these slots."""
+        marker=base / "oex-group-hierarchy-v2.json"
+        from provider_presets import _GIRAFFE_RECLASS, legacy_giraffe_reclassification
+        ident,_=_GIRAFFE_RECLASS
+        try:
+            if marker.exists():
+                saved=json.loads(marker.read_text())
+                raw=saved.get("board_shortcuts",{})
+                if isinstance(raw,dict):
+                    self.board_shortcuts={int(k):v for k,v in raw.items() if isinstance(k,str) and k in "01234567" and len(k)==1 and isinstance(v,str) and 0<len(v)<=256}
+                if not saved.get("pending",False):return
+            if self.imports.get(ident)=="modern":
+                verified=legacy_giraffe_reclassification(self.launcher,self.imports)
+                if verified is None:return
+                if not self.board_shortcuts:
+                    import configparser
+                    cfg=configparser.ConfigParser(interpolation=None);cfg.read(self.engine_dir/"engines.ini",encoding="utf-8")
+                    previous=list(cfg.sections())+[alias_for(k) for k,v in self.imports.items() if v=="modern"]
+                    gid=alias_for(verified)
+                    if gid in previous[:8]:self.board_shortcuts={i:pid for i,pid in enumerate(previous[:8])}
+                # Journal the identities before changing the import category.
+                self._save({"schema":2,"board_shortcuts":self.board_shortcuts,"pending":True},marker)
+                latest=dict(self.imports);latest[verified]="special"
+                self._save(latest);self.imports=latest
+            self._save({"schema":2,"board_shortcuts":self.board_shortcuts},marker)
+        except Exception:
+            log.warning("OEX historical group migration deferred")
+
+    def _canonicalize_auto_board_shortcuts(self, base):
+        """Retire only a provable automatic v2 Giraffe migration, no user edits.
+        Keep old journal byte-for-byte; v3 is a reversible activation marker.
+        Do not switch until all new canonical OEX identities are imported and
+        their current same-signer metadata hashes independently match.
+        """
+        if not self.board_shortcuts:return
+        from provider_presets import STANDARD_ENGINES, _STANDARD_TRUSTED, _GIRAFFE_RECLASS, signed_manifest, PREVIOUS_C_PATRICIA
+        legacy=base / "oex-group-hierarchy-v2.json"
+        marker=base / "oex-standard-shortcuts-v3.json"
+        try:
+            raw=legacy.read_bytes()
+            saved=json.loads(raw)
+            if saved.get("schema")!=2 or saved.get("pending",False):return
+            old={str(i):pid for i,pid in self.board_shortcuts.items()}
+            if saved.get("board_shortcuts")!=old or len(old)!=8:return
+            digest=hashlib.sha256(raw).hexdigest()
+            # Exact original v2 implementation had only the two built-in
+            # Stockfish rows, then insertion-order modern imports; it moved
+            # Giraffe to Special but intentionally kept its insertion order.
+            historical=["a-stockf","a-stockf16c"]+[alias_for(k) for k,v in self.imports.items() if v=="modern" or k==_GIRAFFE_RECLASS[0]]
+            canonical={str(i):ident if not ident.startswith("oex:") else alias_for(ident) for i,ident in enumerate(STANDARD_ENGINES.values())}
+            recorded_marker={"schema":3,"legacy_sha256":digest,"previous":old,"canonical":canonical}
+            if marker.exists():
+                # Accept the exact prior automatic C=Patricia marker as well.
+                # The saved original v2 journal, previous map and digest must match.
+                prior_canonical=dict(canonical); prior_canonical["2"]=alias_for(PREVIOUS_C_PATRICIA)
+                prior={**recorded_marker, "canonical":prior_canonical}
+                if json.loads(marker.read_text()) in (recorded_marker,prior):
+                    self.board_shortcuts={}
+                return
+            if old!={str(i):pid for i,pid in enumerate(historical[:8])}:return
+            if alias_for(_GIRAFFE_RECLASS[0]) not in old.values():return
+            for ident in STANDARD_ENGINES.values():
+                if not ident.startswith("oex:"):continue
+                if self.imports.get(ident)!="modern":return
+                manifest=signed_manifest(self.launcher,ident)
+                if manifest is None or (ident,hashlib.sha256(manifest.encode("utf-8")).hexdigest()) not in _STANDARD_TRUSTED:return
+            self._save(recorded_marker,marker)
+            self.board_shortcuts={}
+        except (OSError,ValueError,TypeError,AttributeError):
+            log.warning("Canonical A–H migration deferred; saved shortcuts retained")
 
     def scan(self):
         language = web_language.get()
@@ -162,12 +242,40 @@ class Imports:
     def overlay_for(self, id, level="Default"):
         if id not in self._viewer_levels:
             read_config = getattr(self.launcher, "viewerLevelConfig", None)
-            self._viewer_levels[id] = overlay_levels(read_config(id)) if read_config else {}
+            try:
+                self._viewer_levels[id] = overlay_levels(read_config(id)) if read_config else {}
+            except Exception:
+                # The optional viewer metadata must not prevent engine play.
+                self._viewer_levels[id] = {}
         return overlay_level_value(self._viewer_levels[id], level)
 
     def effective_levels(self, id, caps):
         generated = levels(caps)
+        from provider_presets import PROVIDER_MARKER, MAX_PROVIDER_LEVELS, FAIRY14, ARASAN_STANDARD, _STANDARD_TRUSTED
+        from android_custom_levels import _namekey, _canonical_name
+        try:
+            reserved = self.provider_custom_store.reserved_custom_names(alias_for(id))
+            taken = {_namekey(n) for n in reserved} | {"default"}
+            raw = caps.get("provider_levels", ())
+            if id == FAIRY14 and caps.get("provider_signature") and isinstance(raw, (tuple,list)) and len(raw)==20:
+                generated = {}  # all original variant levels explicitly set Variant + UCI_Variant
+            elif (id == ARASAN_STANDARD and caps.get("provider_signature") and (id,caps.get("provider_hash")) in _STANDARD_TRUSTED
+                  and isinstance(raw,(tuple,list)) and list(raw)==["Auto",*[f"Elo@{r}" for r in range(1000,3500,100)],"Elo@3450"]):
+                generated={}  # new exact Randy profiles; no pre-existing Default for this identity
+            for name in raw[:MAX_PROVIDER_LEVELS] if isinstance(raw, (tuple,list)) else ():
+                if isinstance(name,str) and _canonical_name(name) == name and _namekey(name) not in taken:
+                    # Exact provider presets supersede only generic generated alternatives.
+                    for old_name in tuple(generated):
+                        if _namekey(old_name) == _namekey(name):
+                            generated.pop(old_name)
+                    generated[name] = {PROVIDER_MARKER: name}
+                    taken.add(_namekey(name))
+        except Exception:
+            log.info("Provider preset catalogue unavailable")
         for level, options in generated.items():
+            if PROVIDER_MARKER in options:
+                continue
+
             value = self.overlay_for(id, level)
             if value is not None:
                 options["Overlay"] = value
@@ -184,8 +292,10 @@ class Imports:
         display = Dgt.DISPLAY_TEXT(web_text=escape(web), large_text=web[:11], medium_text=web[:8],
                                    small_text=web[:6], wait=True, beep=False, maxtime=0,
                                    devs={"ser", "i2c", "web"})
+        from provider_presets import group_for_catalog
+        group = group_for_catalog(self.imports.get(id), id, caps)
         return {"profile_id": profile, "file": str(self.engine_dir / profile), "name": label,
-                "elo": "", "manufacturer": "", "level_dict": self.effective_levels(id, caps), "text": display}
+                "elo": "", "manufacturer": group, "level_dict": self.effective_levels(id, caps), "text": display}
 
     @staticmethod
     def _index_catalogs(provider):
@@ -208,6 +318,8 @@ class Imports:
 
     def _reindex(self, provider, previous):
         from dgt.menu import MenuState
+        # Keep the actual catalog indexes: the original A–H board shortcuts
+        # map through installed_engines, not the presentation order.
         provider.installed_engines = provider.modern_engines + provider.retro_engines + provider.favorite_engines
         provider._rebuild_profile_index()
         provider.set_starred_ids(provider.starred_profile_ids)
@@ -296,8 +408,11 @@ class Imports:
                 for catalog in (provider.modern_engines, provider.favorite_engines):
                     catalog[:] = [e for e in catalog if e["profile_id"] != profile]
                 if action == "move":
+                    refreshed = self.entry(id)
                     if entry is None:
-                        entry = self.entry(id)
+                        entry = refreshed
+                    elif refreshed is not None:
+                        entry["manufacturer"] = refreshed["manufacturer"]
                     if entry is not None:
                         target = provider.modern_engines if category == "modern" else provider.favorite_engines
                         target.append(entry)
@@ -311,6 +426,76 @@ class Imports:
         from uci.read import read_engine_ini
         from dgt.menu import DgtMenu
         original = provider.init
+        original_groups = provider.get_engine_groups
+
+        def presentation_groups(cls, catalog):
+            # Original core already uses these index lists in both DGT and
+            # web menus. Never reorder the underlying catalog rows.
+            groups = original_groups(catalog)
+            if cls.engine_menu_sort == "manufacturer":
+                return groups  # explicit user request, original alphabetical mode
+            from provider_presets import GROUP_ORDER, MODERN_GROUP_ORDER, STANDARD_ENGINES, canonical_group
+            order = (MODERN_GROUP_ORDER if catalog is cls.modern_engines else
+                     GROUP_ORDER if catalog is cls.favorite_engines else None)
+            if order is not None:
+                # Special display alias maps back to its stable canonical order.
+                def order_key(g):
+                    value=canonical_group(g["manufacturer"]) if catalog is cls.favorite_engines else g["manufacturer"]
+                    return order.index(value) if value in order else len(order)
+                groups.sort(key=order_key)
+                if catalog is cls.modern_engines:
+                    exact=[ident if not ident.startswith("oex:") else alias_for(ident) for ident in STANDARD_ENGINES.values()]
+                    for g in groups:
+                        if g["manufacturer"] == MODERN_GROUP_ORDER[0]:
+                            g["engine_indexes"].sort(key=lambda i: exact.index(catalog[i]["profile_id"]) if catalog[i]["profile_id"] in exact else len(exact))
+            elif catalog is cls.retro_engines:
+                groups.sort(key=lambda g: g["manufacturer"].casefold())
+                for g in groups:
+                    g["engine_indexes"].sort(key=lambda i: (str(catalog[i].get("name","")).casefold(), i))
+            return groups
+
+        provider.get_engine_groups = classmethod(presentation_groups)
+
+        # Only existing installations with a sanctioned migration need this
+        # board shortcut alias. The ordinary GUI/engine-ready setter must
+        # continue to take the real current catalog index unchanged.
+        from provider_presets import STANDARD_ENGINES, ARASAN_STANDARD, PREVIOUS_C_PATRICIA, _STANDARD_TRUSTED
+        canonical_shortcuts={i:ident if not ident.startswith("oex:") else alias_for(ident) for i,ident in enumerate(STANDARD_ENGINES.values())}
+        # Never overwrite pre-existing shortcut journal: existing installations explicitly retain their prior map.
+        if self.board_shortcuts or canonical_shortcuts:
+            from contextvars import ContextVar
+            from dgt.display import DgtDisplay
+            from dgt.util import flip_board_fen
+            mapping=tuple("rnbqkbnr/pppppppp/"+(str(i) if i else "")+"q"+(str(7-i) if i<7 else "")+"/8/8/8/PPPPPPPP/RNBQKBNR" for i in range(8))
+            slot_context=ContextVar("android_board_shortcut_slot",default=None)
+            original_fen=DgtDisplay._process_fen
+            original_index=DgtMenu.set_engine_index
+            async def process_fen(display, message):
+                fen=message.fen
+                if message.raw and display.dgtmenu.get_flip_board():fen=flip_board_fen(fen)
+                slot=mapping.index(fen) if fen in mapping else None
+                token=slot_context.set(slot)
+                try:return await original_fen(display,message)
+                finally:slot_context.reset(token)
+            def set_engine_index(menu,index):
+                slot=slot_context.get()
+                if slot is not None and index==slot:
+                    slot_context.set(None)  # consume only this exact queen gesture
+                    pid=(self.board_shortcuts or canonical_shortcuts).get(slot)
+                    if not self.board_shortcuts and slot==2 and (
+                            self.imports.get(ARASAN_STANDARD)!="modern" or
+                            (ARASAN_STANDARD,self.caps.get(ARASAN_STANDARD,{}).get("provider_hash")) not in _STANDARD_TRUSTED or
+                            not any(e.get("profile_id")==pid for e in provider.installed_engines)):
+                        # Keep former automatic C usable while the new signed
+                        # package is absent, unimported or not yet probed.
+                        pid=alias_for(PREVIOUS_C_PATRICIA)
+                    if pid:
+                        target=next((i for i,e in enumerate(provider.installed_engines) if e.get("profile_id")==pid),None)
+                        if target is None:raise IndexError("preserved board shortcut unavailable")
+                        index=target
+                return original_index(menu,index)
+            DgtDisplay._process_fen=process_fen
+            DgtMenu.set_engine_index=set_engine_index
 
         def guard(name, catalog, back):
             fn = getattr(DgtMenu, name)
@@ -338,12 +523,20 @@ class Imports:
             cls.modern_engines = list(cls.modern_engines)
             cls.retro_engines = read_engine_ini(filename="retro.ini")
             cls.favorite_engines = read_engine_ini(filename="favorites.ini")
+            from provider_presets import display_special_group
+            # INI remains unchanged. Alias only the in-memory presentation row.
+            for entry in cls.favorite_engines:
+                if "manufacturer" in entry:entry["manufacturer"]=display_special_group(entry["manufacturer"])
             cls.installed_engines = cls.modern_engines + cls.retro_engines + cls.favorite_engines
             cls._rebuild_profile_index()
             for id in self.imports:
                 self.publish(id)
             if self.retro is not None:
                 self.retro.publish(self.retro.status)
+            if self.dos is not None:
+                self.dos.publish(self)
+            if self.pgn is not None:
+                self.pgn.publish(self)
             cls.set_starred_ids(engine_favorites)
 
         provider.init = classmethod(init)
@@ -394,21 +587,40 @@ class Imports:
                 for name, opts in existing["level_dict"].items():
                     if name not in generated and isinstance(opts, dict) and set(opts) == {MARKER}:
                         generated[name] = opts
-            existing["level_dict"] = generated
+            # Preserve the selected level by its name when freshly discovered
+            # provider presets change the sorted catalogue; never restart a game.
+            self.provider_custom_store._publish(existing, generated, menu=self.menu, provider=EngineProvider)
             refreshed = self.entry(id)
             if refreshed is not None:
                 existing["name"], existing["text"] = refreshed["name"], refreshed["text"]
+                if existing.get("manufacturer","") != refreshed["manufacturer"]:
+                    previous = self._selection(EngineProvider)
+                    existing["manufacturer"] = refreshed["manufacturer"]
+                    self._reindex(EngineProvider, previous)
+            if self.engine_options is not None:
+                self.engine_options.publish_saved()
 
     async def migrate(self):
         from android_uci import probe_oex
+        from provider_presets import provider_catalog_changed
         for id in self.imports.copy():
             entry = self.discovered.get(id)
-            if id in self.caps or not entry or entry["error"]:
+            if not entry or entry["error"]:
                 continue
             try:
-                self.record_caps(id, await probe_oex(self.launcher, id))
+                if id in self.caps and not await asyncio.wait_for(asyncio.to_thread(
+                        provider_catalog_changed, self.launcher, id, self.caps[id]), 5):
+                    continue
+                # Upgrade/repack with new signed metadata also refreshes old
+                # imported records; do not require removal or re-import.
+                refreshed = await probe_oex(self.launcher, id)
+                if id in self.imports:
+                    self._viewer_levels.pop(id, None)
+                    self.record_caps(id, refreshed)
             except Exception:
-                log.warning("Existing OEX profile retained with Default level: %s", id)
+                # A stale provider marker can never launch (hash and live
+                # schema are verified), retain existing generated/user levels.
+                log.warning("Existing OEX profile retained after refresh failure: %s", id)
 
     def start_migration(self):
         if self.migration is None:

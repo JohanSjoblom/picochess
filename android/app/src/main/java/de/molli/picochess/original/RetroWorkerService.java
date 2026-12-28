@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** One disposable native MAME runtime per private Android process. */
 public final class RetroWorkerService extends Service {
-    static final int READY=1, SURFACE=2, SIZE=3, ACK=4, CLOSED=5, FRAME=6, STOP=7, SESSION_PAUSE=8;
+    static final int READY=1, SURFACE=2, SIZE=3, ACK=4, CLOSED=5, FRAME=6, STOP=7, SESSION_PAUSE=8, ARTWORK_VISIBLE=9;
     private static final String TAG="PicoRetroWorker";
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbound=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
@@ -27,6 +27,11 @@ public final class RetroWorkerService extends Service {
     private volatile Messenger client;
     private volatile boolean initialized, ending, nativeRunning;
     private volatile boolean sessionPaused;
+    private boolean artworkVisible,surfaceAvailable;
+    private NovagMechanicalAudio novagAudio;
+    private void refreshNovag(){
+        if(novagAudio!=null)novagAudio.setEnabled(artworkVisible&&surfaceAvailable&&usableGeneration==surfaceGeneration&&!sessionPaused&&!ending);
+    }
     private final RetroSessionTime sessionTime=new RetroSessionTime();
     private String ticket;
     private File control;
@@ -56,6 +61,10 @@ public final class RetroWorkerService extends Service {
         File work=new File(control,"session");
         if(!work.isDirectory())return null;
         boolean artwork=intent.getBooleanExtra("artwork",false);
+        if("robotadv".equals(machine)&&artwork&&intent.getBooleanExtra("sound",false)){
+            try{novagAudio=new NovagMechanicalAudio(this,ui,work);}
+            catch(IOException|RuntimeException e){Log.w(TAG,"Optional Novag audio unavailable",e);}
+        }
         if(artwork){
             startupAck=new RetroStartupAcknowledge(SystemClock.elapsedRealtime());
             graphics=new HandlerThread("pico-retro-egl");
@@ -74,7 +83,8 @@ public final class RetroWorkerService extends Service {
             case SURFACE:
                 Surface next=msg.getData().getParcelable("surface");
                 int w=msg.arg1,h=msg.arg2;
-                long generation=++surfaceGeneration;
+                surfaceAvailable=next!=null&&next.isValid();
+                long generation=++surfaceGeneration;refreshNovag();
                 checkStartupAcknowledgement(false);
                 if(gl!=null)gl.post(()->setSurface(next,w,h,generation));
                 else if(next!=null)next.release();
@@ -86,9 +96,10 @@ public final class RetroWorkerService extends Service {
                 checkStartupAcknowledgement(true);
                 break;
             case SESSION_PAUSE:
-                sessionPaused=msg.arg1!=0;
+                sessionPaused=msg.arg1!=0;refreshNovag();
                 if(initialized&&nativeRunning)applySessionPause(sessionPaused);
                 break;
+            case ARTWORK_VISIBLE: artworkVisible=msg.arg1!=0;refreshNovag();break;
             case STOP: endProcess(); break;
             default: break;
         }
@@ -115,8 +126,8 @@ public final class RetroWorkerService extends Service {
         try {
             String lib=getApplicationInfo().nativeLibraryDir;
             if(!new File(lib,"libMAME4droid.so").isFile())throw new IOException("Missing embedded MAME");
-            String rom=machine+(new File(work,"roms/"+machine+".7z").isFile()
-                &&!new File(work,"roms/"+machine+".zip").isFile()?".7z":".zip");
+            // The pinned donor ROM_NAME is argv[1], not an archive pathname:
+            // a cartridge-only driver may have no machine-named ZIP at all.
             Emulator.setAudioEnabled(sound);
             Emulator.renderCallback=artwork?this::requestFrame:null;
             Emulator.videoCallback=artwork?()->send(FRAME,Emulator.artworkFrame):null;
@@ -126,7 +137,7 @@ public final class RetroWorkerService extends Service {
             Emulator.setValue(3,0,0);
             Emulator.setValueStr(3,0,"1.41.2 PicoChess");
             Emulator.setValueStr(7,0,"English");
-            Emulator.setValueStr(2,0,rom);
+            Emulator.setValueStr(2,0,machine);
             Emulator.setValueStr(6,0,machine);
             Emulator.setValueStr(5,0,cli);
             initialized=true;
@@ -183,6 +194,7 @@ public final class RetroWorkerService extends Service {
 
     private void endProcess(){
         if(ending)return;
+        if(novagAudio!=null){novagAudio.close();novagAudio=null;}
         ui.removeCallbacks(startupTick);
         if(initialized && startupAck!=null && startupAck.shouldRelease(SystemClock.elapsedRealtime(),false,true))
             Emulator.setKeyData(KeyEvent.KEYCODE_ENTER,2,(char)13);
@@ -241,7 +253,7 @@ public final class RetroWorkerService extends Service {
             if(swapped && drawingGeneration==surfaceGeneration && usableGeneration!=drawingGeneration
                     && Emulator.artworkFrame!=0 && Emulator.frames>0){
                 usableGeneration=drawingGeneration;
-                ui.post(() -> checkStartupAcknowledgement(false));
+                ui.post(() -> {refreshNovag();checkStartupAcknowledgement(false);});
             }
         }
     }

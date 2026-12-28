@@ -33,6 +33,9 @@ def overlay_level_value(settings, name):
 def install_gesture(main_loop, imports, launcher):
     toggle_viewer = getattr(launcher, "toggleOexArtwork", None)
     toggle_retro = getattr(launcher, "toggleRetroArtwork", None)
+    if hasattr(main_loop,"process_main_events"):
+        from android_heritage_move import install_dispatch_guard
+        install_dispatch_guard(main_loop,provider_for,imports)
     if toggle_viewer is None and toggle_retro is None:
         return
 
@@ -148,7 +151,19 @@ def game_event(state, engine, action):
     return False
 
 
-def snapshot(daemon, imports):
+def artwork_telemetry(engine):
+    """Never make the canonical board/view state depend on optional telemetry."""
+    transport = getattr(engine, "transport", None)
+    capture = getattr(transport, "_artwork", None)
+    if capture is not None:
+        try:
+            return {"uciArtwork": capture.snapshot()}
+        except Exception:
+            transport._artwork = None
+    return {}
+
+
+def snapshot(daemon, imports, heritage_gate=None):
     engine_id = provider_for(daemon, imports)
     if not engine_id:
         return {"available": False}
@@ -170,24 +185,43 @@ def snapshot(daemon, imports):
     book_state = {} if own_book is None else {"ownBook": own_book}
     black = playing_side(state)
     controls = {} if black is None else {"userBlack": black}
+    heritage={}
+    if heritage_gate is not None:
+        try:
+            board=heritage_gate.snapshot(daemon,engine_id,clocks)
+            if board is not None:heritage["heritageBoard"]=board
+        except Exception:
+            pass  # the optional card never interferes with normal view or game
     return {"available": True, "provider": engine_id, "fen": game.fen(),
+            "gameOver": game.is_game_over(), **artwork_telemetry(daemon.engine), **heritage,
             "initialFen": game.root().fen(), "moves": moves,
             "lastMove": moves[-1] if moves else "",
             "generation": getattr(state, "game_generation", 0), **clocks, **book_state, **controls, **_lamp_state(state, daemon.engine)}
 
 def routes(app, daemon_getter, imports):
     from tornado.web import RequestHandler
+    from android_heritage_move import HeritageMoveGate
+    heritage_gate=HeritageMoveGate()
     class ViewerState(RequestHandler):
         def set_default_headers(self):
             self.set_header("Cache-Control", "no-store")
         def get(self):
-            self.write(snapshot(daemon_getter(), imports))
+            self.write(snapshot(daemon_getter(), imports, heritage_gate))
         async def post(self):
             if len(self.request.body) > 1024:
                 self.set_status(400)
                 return
             try:
                 payload = json.loads(self.request.body)
+                if isinstance(payload,dict) and set(payload)=={"provider","heritageMove"}:
+                    daemon=daemon_getter()
+                    provider=provider_for(daemon,imports)
+                    event=None if payload["provider"]!=provider else heritage_gate.prepare(daemon,provider,payload["heritageMove"])
+                    if event is None:
+                        self.set_status(409);return
+                    from utilities import Observable
+                    await Observable.fire(event)
+                    self.write({"accepted":True});return
                 if isinstance(payload, dict) and set(payload) == {"provider", "gameAction"}:
                     event = game_action(daemon_getter(), imports, payload["provider"], payload["gameAction"])
                     if event is False:

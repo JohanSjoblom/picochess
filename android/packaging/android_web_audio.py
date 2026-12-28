@@ -56,6 +56,16 @@ function analyze(position_update) {
         if source.count(old)!=1:
             raise SystemExit("Audioport: unerwartete Upstream-Änderung in app.js, bitte prüfen.")
         source=source.replace(old,new)
+    # Tag-specific cancellation: never flush ordinary move audio.
+    def checked(old,new):
+        nonlocal source
+        if source.count(old)!=1:raise SystemExit("Narrator audio queue anchor changed: "+old[:70])
+        source=source.replace(old,new,1)
+    checked('var backendAudioElement = null;','var backendAudioElement = null;\nvar backendNarratorId = null;')
+    checked('    backendAudioPlaying = true;\n    backendAudioElement = new Audio(', '    backendAudioPlaying = true;\n    backendNarratorId = clip.narrator_id || null;\n    backendAudioElement = new Audio(')
+    checked('    backendAudioElement.onended = function () {\n        backendAudioPlaying = false;\n        backendAudioElement = null;\n        playNextBackendAudio();\n    };\n    backendAudioElement.onerror = function () {\n        backendAudioPlaying = false;\n        backendAudioElement = null;\n        playNextBackendAudio();\n    };','    var element = backendAudioElement;\n    function done() {\n        if (backendAudioElement !== element) return;\n        backendAudioPlaying = false;\n        backendAudioElement = null;\n        backendNarratorId = null;\n        playNextBackendAudio();\n    }\n    element.onended = done;\n    element.onerror = done;')
+    checked('            backendAudioPlaying = false;\n            backendAudioElement = null;\n        });','            done();\n        });')
+    checked('function queueBackendAudio(clip) {','function cancelBackendNarrator(id) {\n    if (!id) return;\n    backendAudioQueue = backendAudioQueue.filter(function (c) { return !c || c.narrator_id !== id; });\n    if (backendNarratorId !== id || !backendAudioElement) return;\n    var element = backendAudioElement;\n    backendAudioElement = null;\n    backendNarratorId = null;\n    backendAudioPlaying = false;\n    element.onended = element.onerror = null;\n    element.pause();\n    element.src = "";\n    playNextBackendAudio();\n}\nfunction queueBackendAudio(clip) {\n    if (clip && clip.narrator_cancel) { cancelBackendNarrator(clip.narrator_cancel); return; }')
     path.write_text(source)
 if __name__=="__main__":
     p=argparse.ArgumentParser()

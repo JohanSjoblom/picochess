@@ -280,6 +280,10 @@ class CustomLevels:
     def profile_ids(self):
         return tuple(self._read())
 
+    def reserved_custom_names(self, profile):
+        # Even stale custom levels remain editable; upgrades must not steal names.
+        return tuple(self._read().get(profile, {}))
+
     def _valid(self, schema, record):
         if schema.revision != record["revision"] or schema.signature != record["signature"]:
             return False

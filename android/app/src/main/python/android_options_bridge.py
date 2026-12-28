@@ -114,6 +114,27 @@ class EngineOptionsBridge:
         startup = engine_type.startup
         async def validated_startup(engine, options, rating=None):
             opts = dict(options or {})
+            from provider_presets import PROVIDER_MARKER, resolve_provider_preset
+            if PROVIDER_MARKER in opts:
+                try:
+                    if set(opts)!={PROVIDER_MARKER}:
+                        raise ValueError("mixed provider preset")
+                    _, id = self.engine_id(engine.get_file())
+                    if not id.startswith("oex:"):
+                        raise ValueError("not OEX")
+                    revision = getattr(engine, "_android_executable_revision", None)
+                    caps = self.imports.caps.get(id,{})
+                    if not revision or caps.get("provider_revision") != revision:
+                        raise ValueError("provider revised")
+                    selected = await asyncio.wait_for(asyncio.to_thread(resolve_provider_preset,
+                        self.launcher,id,revision,engine.engine,opts[PROVIDER_MARKER],caps), 5)
+                    overlay = self.imports.overlay_for(id, opts[PROVIDER_MARKER])
+                    opts = dict(selected)
+                    if overlay is not None:
+                        opts["Overlay"] = overlay
+                except Exception:
+                    log.info("Provider preset not applied")
+                    return False
             if MARKER in opts:
                 try:
                     profile, id = self.engine_id(engine.get_file())

@@ -97,6 +97,8 @@ def _listen(web_app, port, token, ready, imports=None, games=None, session=None)
         imports.start_migration()
         if imports.retro is not None:
             imports.retro.routes(web_app)
+        if getattr(imports,"dos",None) is not None:
+            imports.dos.routes(web_app, lambda: _DAEMON)
         if imports.engine_options is not None:
             imports.engine_options.routes(web_app)
     if games is not None:
@@ -124,7 +126,7 @@ async def _main(picochess, launcher, stockfish, profile):
     with _LOCK:
         _LOOP, _TASK = asyncio.get_running_loop(), asyncio.current_task()
     try:
-        from android_levels import levels
+        from android_levels import stockfish19_levels
         from android_uci import probe_stockfish
         try:
             caps = await probe_stockfish(launcher, stockfish)
@@ -134,7 +136,7 @@ async def _main(picochess, launcher, stockfish, profile):
             caps = {}
         cfg = __import__("configparser").ConfigParser()
         cfg.optionxform = str
-        defaults = levels(caps, stockfish=True)
+        defaults = stockfish19_levels(caps)
         default = defaults.pop("Default")
         cfg.read_dict({**defaults, "Default": default})
         with profile.open("w", encoding="utf-8") as file:
@@ -210,7 +212,9 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
             executable.unlink()
         if not executable.exists():
             executable.symlink_to(stockfish)
-        catalogue = "[a-stockf]\nname = Stockfish\nweb = Stockfish\nelo = 3000\nlarge = stockf\nmedium = stockf\nsmall = stockf\n"
+        # Builds without the verified Stockfish 19 contain the official Stockfish 18.
+        primary = "Stockfish 19" if stockfish.stat().st_size == 100523448 else "Stockfish"
+        catalogue = f"; Manufacturer: Standard Engines (A–H)\n\n[a-stockf]\nname = {primary}\nweb = {primary}\nelo = 3000\nlarge = stockf\nmedium = stockf\nsmall = stockf\n"
         classic_name = launcher.bundledClassicPath() if hasattr(launcher, "bundledClassicPath") else None
         classic = Path(str(classic_name)).resolve() if classic_name else None
         tutor = executable
@@ -220,7 +224,7 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
                 tutor.unlink()
             if not tutor.exists():
                 tutor.symlink_to(classic)
-            catalogue += ("\n[a-stockf16c]\nname = Stockfish 16 Classic\n"
+            catalogue += ("\n; Manufacturer: Other Modern Engines\n\n[a-stockf16c]\nname = Stockfish 16 Classic\n"
                           "web = Stockfish 16 Classic\nelo = \nlarge = SF16Classic\n"
                           "medium = SF16Clsc\nsmall = SF16C\n")
             (engine_dir / "a-stockf16c.uci").write_text("[Default]\n", encoding="utf-8")
@@ -228,6 +232,23 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
             classic = None
         (engine_dir / "engines.ini").write_text(catalogue, encoding="utf-8")
         imports = None
+        pgn = None
+        try:
+            from android_pgn import PgnBridge
+            pgn = PgnBridge(base, core, engine_dir, executable)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception('Optional PGN Replay setup unavailable')
+        dos = None
+        try:
+            from android_dos import DosBridge, prepare_assets
+            dos_assets = prepare_assets(base)
+            if dos_assets is not None:
+                dos = DosBridge(base,dos_assets)
+                dos.engine_dir = engine_dir
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Optional private DOS runtime unavailable")
         active_engine = executable
         retro_at_start = None
         saved_retro = False
@@ -235,6 +256,10 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
             from android_oex import Imports
             from configobj import ConfigObj
             imports = Imports(base, engine_dir, launcher)
+            imports.pgn = pgn
+            if dos is not None:
+                imports.dos = dos
+                dos.imports = imports
             try:
                 imports.scan()
             except Exception:
@@ -253,6 +278,8 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
             imports.install_provider()
             saved = ConfigObj(str(base / "picochess.ini"))
             active_engine = imports.preferred_engine(saved, executable)
+            if pgn is not None and pgn.launch_id_for(engine_dir / Path(str(saved.get("engine", ""))).name):
+                active_engine = engine_dir / "pgn_engine"
             if imports.retro is not None:
                 saved_path = str(saved.get("engine", ""))
                 machine = saved_machine(saved_path)
@@ -264,7 +291,7 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
             if classic is not None and Path(str(saved.get("engine", ""))).name == tutor.name:
                 active_engine = tutor
         install_uci(launcher, [p for p in (stockfish, classic) if p is not None], imports,
-                    syzygy_directory=base.parent / "pico-extra-syzygy")
+                    syzygy_directory=base.parent / "pico-extra-syzygy", dos=dos, pgn=pgn)
         if imports is not None and hasattr(launcher, "engineRevision"):
             from android_options_bridge import EngineOptionsBridge
             from uci.engine import UciEngine

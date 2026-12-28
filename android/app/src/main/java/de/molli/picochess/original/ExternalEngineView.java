@@ -13,6 +13,7 @@ import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -38,15 +39,16 @@ final class ExternalEngineView {
     private boolean loaded;
     private JSONObject last;
 
-    ExternalEngineView(Activity activity, FrameLayout parent, Context provider, Runnable back, Runnable broken, Consumer<Boolean> ownBook, Consumer<String> game) {
+    ExternalEngineView(Activity activity, FrameLayout parent, OexCatalog.ViewerAssets provider, Runnable back, Runnable broken, Consumer<Boolean> ownBook, Consumer<String> game, Consumer<JSONObject> heritageMove) {
         this.parent = parent;
-        final AssetManager assets = provider.getAssets();
+        final AssetManager assets = provider.context.getAssets();
+        final boolean readOnly = provider.root.readOnly;
         panel = new FrameLayout(activity);
         panel.setBackgroundColor(Color.BLACK);
         view = new WebView(activity);
         view.setBackgroundColor(Color.BLACK);
         view.getSettings().setJavaScriptEnabled(true);
-        view.getSettings().setDomStorageEnabled(true);
+        view.getSettings().setDomStorageEnabled(!readOnly);
         view.getSettings().setAllowFileAccess(false);
         view.getSettings().setAllowContentAccess(false);
         view.getSettings().setSupportMultipleWindows(false);
@@ -55,7 +57,12 @@ final class ExternalEngineView {
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest request) {
                 String target=request.getUrl().toString();
-                if(request.isForMainFrame() && request.hasGesture() && loaded && showing() &&
+                if(readOnly&&request.isForMainFrame()&&request.hasGesture()&&loaded&&showing()&&
+                        ENTRY.equals(w.getUrl())&&"GET".equals(request.getMethod())){
+                    JSONObject move=heritageMoveRequest(request.getUrl());
+                    if(move!=null){heritageMove.accept(move);return true;}
+                }
+                if(!readOnly && request.isForMainFrame() && request.hasGesture() && loaded && showing() &&
                         ENTRY.equals(w.getUrl()) && "GET".equals(request.getMethod())){
                     if(("https://"+HOST+"/pico-own-book/on").equals(target))ownBook.accept(true);
                     if(("https://"+HOST+"/pico-own-book/off").equals(target))ownBook.accept(false);
@@ -81,21 +88,30 @@ final class ExternalEngineView {
                 String mime = mime(path);
                 if (mime == null) return reject(403, "Blocked");
                 try {
-                    InputStream in = assets.open("pico-engine-view/" + path, AssetManager.ACCESS_STREAMING);
+                    InputStream in = assets.open(provider.root.prefix + path, AssetManager.ACCESS_STREAMING);
                     Map<String,String> headers = new HashMap<>();
                     headers.put("X-Content-Type-Options","nosniff");
-                    headers.put("Content-Security-Policy","default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'");
+                    headers.put("Content-Security-Policy", readOnly
+                        ? "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"
+                        : "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'");
                     return new WebResourceResponse(mime, mime.startsWith("text/")||mime.equals("application/json") ? "utf-8" : null, 200,"OK",headers,in);
                 } catch (IOException e) { return reject(404, "Not Found"); }
             }
             @Override public void onPageFinished(WebView w,String url) {
                 if (closed || !ENTRY.equals(url)) return;
                 loaded = true;
+                if(readOnly)installHeritageMoveCallback();
                 visibleSignal();
                 if (last != null) snapshot(last);
             }
+            @Override public void onReceivedError(WebView w,WebResourceRequest request,WebResourceError error) {
+                if(!closed&&request.isForMainFrame())broken.run();
+            }
+            @Override public void onReceivedHttpError(WebView w,WebResourceRequest request,WebResourceResponse error) {
+                if(!closed&&request.isForMainFrame())broken.run();
+            }
             @Override public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail detail) {
-                broken.run(); return true;
+                if(!closed)broken.run(); return true;
             }
         });
         panel.addView(view,new FrameLayout.LayoutParams(-1,-1));
@@ -122,7 +138,36 @@ final class ExternalEngineView {
         panel.addView(button,box);
         button.setOnClickListener(v -> back.run());
         parent.addView(panel,new FrameLayout.LayoutParams(-1,-1));
-        view.loadUrl(ENTRY);
+        try { view.loadUrl(ENTRY); }
+        catch(RuntimeException failure){
+            parent.removeView(panel);panel.removeView(view);view.destroy();throw failure;
+        }
+    }
+
+    /** Own-origin explicit user gesture, never a JS interface or a network call. */
+    static JSONObject heritageMoveRequest(Uri uri){
+        if(!"https".equals(uri.getScheme())||!HOST.equals(uri.getHost())||uri.getPort()!=-1
+                ||uri.getUserInfo()!=null||!"/pico-game/heritage-move".equals(uri.getPath())
+                ||uri.getFragment()!=null||uri.toString().length()>1024)return null;
+        try{
+            java.util.Set<String> keys=new java.util.HashSet<>(java.util.Arrays.asList("session","generation","fen","move"));
+            if(!keys.equals(uri.getQueryParameterNames()))return null;
+            for(String key:keys)if(uri.getQueryParameters(key).size()!=1)return null;
+            String session=uri.getQueryParameter("session"),generation=uri.getQueryParameter("generation");
+            String fen=uri.getQueryParameter("fen"),move=uri.getQueryParameter("move");
+            if(session==null||!session.matches("[A-Za-z0-9_-]{32}")||generation==null||!generation.matches("[0-9]{1,14}")
+                    ||fen==null||fen.length()>160||move==null||!move.matches("[a-h][1-8][a-h][1-8][qrbn]?"))return null;
+            return new JSONObject().put("session",session).put("generation",Long.parseLong(generation)).put("fen",fen).put("move",move);
+        }catch(Exception invalid){return null;}
+    }
+    private void installHeritageMoveCallback(){
+        // The gallery remains blocked unless explicitly bound by its trusted
+        // host. The one in-flight request is resolved by the authenticated
+        // backend acknowledgement; board position always comes from PicoChess.
+        view.evaluateJavascript("(function(){let pending=null;window.__picoHeritageAck=function(ok){if(pending){let p=pending;pending=null;p(!!ok);}};window.PicoHeritageGallery?.bindTrustedMoveHandler(req=>new Promise(resolve=>{if(pending){resolve(false);return;}pending=resolve;let q=new URLSearchParams({session:req.session,generation:String(req.generation),fen:req.fen,move:req.move});location.href='https://engine-view.invalid/pico-game/heritage-move?'+q.toString();setTimeout(()=>{if(pending===resolve){pending=null;resolve(false);}},3000);}));})()",null);
+    }
+    void heritageMoveResult(boolean accepted){
+        if(!closed&&loaded)view.evaluateJavascript("window.__picoHeritageAck?.("+accepted+")",null);
     }
 
     static String assetPath(Uri uri) {
@@ -142,6 +187,7 @@ final class ExternalEngineView {
         if (path.endsWith(".ogg")) return "audio/ogg";
         if (path.endsWith(".wav")) return "audio/wav";
         if (path.endsWith(".png")) return "image/png";
+        if (path.endsWith(".jpg")||path.endsWith(".jpeg")) return "image/jpeg";
         if (path.endsWith(".svg")) return "image/svg+xml";
         if (path.endsWith(".webp")) return "image/webp";
         return null;
@@ -181,10 +227,9 @@ final class ExternalEngineView {
     }
     void close(){
         if(closed)return;
-        show(false);
         closed=true;
         parent.removeView(panel);
         panel.removeView(view);
-        view.destroy();
+        try{view.destroy();}catch(RuntimeException ignored){}
     }
 }

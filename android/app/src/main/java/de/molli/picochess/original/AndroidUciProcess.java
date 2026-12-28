@@ -59,6 +59,15 @@ public final class AndroidUciProcess {
             return !stopped && retro!=null && retro.toggleArtwork();
         }
 
+        public String providerPresetConfig(String provider) {
+            return catalog.providerPresetConfig(provider);
+        }
+        public boolean viewerIsHeritage(String provider) {
+            return catalog.viewerIsHeritage(provider);
+        }
+        public boolean viewerNeedsTelemetry(String provider) {
+            return catalog.viewerNeedsTelemetry(provider);
+        }
         public String viewerLevelConfig(String provider) {
             return catalog.viewerLevelConfig(provider);
         }

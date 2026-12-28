@@ -45,15 +45,16 @@ final class RetroFolders {
     }
 
     static final class Entry {
-        final String machine, romName;
-        final Uri romUri;
+        final String machine, driver, artworkMachine;
+        final List<String> launchArgs;
         final Node root;
         final String artwork;
         final SortedSet<String> extraRomPaths;
         final Map<String,Uri> embeddedRoms;
         final Node embeddedArtwork;
-        Entry(String m,Node direct,Map<String,Uri> roms,Node art){
-            machine=m; romUri=direct.uri; romName=direct.name;
+        Entry(String m,String driver,List<String> args,String artName,Map<String,Uri> roms,Node art){
+            machine=m; this.driver=driver; launchArgs=Collections.unmodifiableList(new ArrayList<>(args));
+            artworkMachine=artName;
             root=null; artwork=null; extraRomPaths=Collections.emptySortedSet();
             embeddedRoms=Collections.unmodifiableMap(new LinkedHashMap<>(roms));
             embeddedArtwork=art;
@@ -64,11 +65,13 @@ final class RetroFolders {
         boolean installed,configured,hasArtworkFolder;
         String status="choose-roms", source="none";
         final Map<String,Entry> entries=new TreeMap<>();
+        final Map<String,List<String>> missing=new TreeMap<>();
         String json() throws JSONException {
             return new JSONObject().put("installed",installed).put("configured",configured)
                 .put("status",status).put("source",source).put("needsRomFolder",!configured)
                 .put("hasArtworkFolder",hasArtworkFolder)
-                .put("available",new JSONArray(entries.keySet())).toString();
+                .put("available",new JSONArray(entries.keySet())).put("missing",new JSONObject(missing))
+                .put("detail",configured?"Missing ROM files for "+missing.size()+" profiles":"").toString();
         }
     }
 
@@ -259,7 +262,7 @@ final class RetroFolders {
     }
 
     private JSONObject catalog()throws IOException,JSONException {
-        try(InputStream in=context.getAssets().open("retro/direct-roms.json")){
+        try(InputStream in=context.getAssets().open("retro/launch-profiles.json")){
             return new JSONObject(readBounded(in,131072));
         }
     }
@@ -298,6 +301,35 @@ final class RetroFolders {
         return null;
     }
 
+    private List<Map<String,Node>> softwareRoots(Map<String,Node> inside)throws IOException{
+        List<Map<String,Node>> roots=new ArrayList<>(); roots.add(inside);
+        for(String child:new String[]{"roms","software"}){
+            Node n=inside.get(child); if(n!=null&&n.directory)try{roots.add(children(n));}catch(IOException ignored){/* optional folder */}
+        }
+        return roots;
+    }
+
+    /** Fixed APK metadata only; never accept arbitrary user/ROM-supplied command switches. */
+    static List<String> variantArgs(JSONArray values)throws IOException,JSONException{
+        if(values.length()>5)throw new IOException("Too many Retro variant arguments");
+        Set<String> switches=new HashSet<>(Arrays.asList("-bios","-cart","-exp","-rom"));
+        List<String> args=new ArrayList<>();
+        boolean awaiting=false;
+        for(int i=0;i<values.length();i++){
+            String arg=values.getString(i);
+            if(arg.startsWith("-")){
+                if(awaiting||!switches.contains(arg))throw new IOException("Invalid Retro variant option");
+                awaiting=true;
+            }else{
+                if(!arg.matches("[A-Za-z0-9_,=+:-]{1,80}"))throw new IOException("Invalid Retro variant value");
+                awaiting=false;
+            }
+            args.add(arg);
+        }
+        if(awaiting)throw new IOException("Missing Retro variant value");
+        return args;
+    }
+
     Result scan() {
         Result result=new Result();
         result.installed=installed();
@@ -322,22 +354,58 @@ final class RetroFolders {
             if(legacyChild!=null&&legacyChild.directory){
                 try{importRoms(children(legacyChild),roms);}catch(IOException ignored){}
             }
-            JSONObject catalog=catalog();
+            JSONObject manifest=catalog();
+            if(manifest.getInt("schema")!=2)throw new IOException("Unknown Retro manifest schema");
+            JSONObject catalog=manifest.getJSONObject("profiles");
             Iterator<String> keys=catalog.keys();
+            Map<String,Map<String,Node>> nested=new HashMap<>();
+            List<Map<String,Node>> softRoots=softwareRoots(inside);
             while(keys.hasNext()){
                 String machine=keys.next();
-                Node direct=roms.get(machine);
-                if(direct==null)continue;
+                JSONObject profile=catalog.getJSONObject(machine);
+                String driver=profile.getString("driver");
+                String artName=profile.getString("artwork");
+                if(!machine.matches("[a-z0-9_]{1,48}")||!driver.matches("[a-z0-9_]{1,48}")||
+                   !artName.matches("[a-z0-9_]{1,48}"))throw new IOException("Invalid Retro profile ID");
+                List<String> args=variantArgs(profile.getJSONArray("args"));
                 Map<String,Uri> needed=new LinkedHashMap<>();
-                needed.put(direct.name.toLowerCase(Locale.ROOT),direct.uri);
-                JSONArray requirements=catalog.getJSONArray(machine);
-                boolean match=true;
+                List<String> missing=new ArrayList<>();
+                JSONArray requirements=profile.getJSONArray("roms");
+                JSONObject software=profile.getJSONObject("soft");
                 for(int i=0;i<requirements.length();i++){
-                    Node dep=roms.get(requirements.getString(i));
-                    if(dep==null){match=false;break;}
+                    String required=requirements.getString(i);
+                    if(!required.matches("[a-z0-9_]{1,48}"))throw new IOException("Invalid Retro archive ID");
+                    Node dep=roms.get(required);
+                    if(dep==null){
+                        JSONArray lists=software.optJSONArray(required);
+                        if(lists!=null)for(int n=0;n<lists.length()&&dep==null;n++){
+                            String list=lists.getString(n);
+                            if(!list.matches("[a-z0-9_]{1,48}"))throw new IOException("Invalid Retro software list");
+                            Map<String,Node> indexed=nested.get(list);
+                            if(indexed==null){
+                                indexed=new HashMap<>();
+                                // Exact selected folder, or its conventional roms/software children only.
+                                for(Map<String,Node> parent:softRoots){
+                                    Node folder=parent.get(list);
+                                    if(folder!=null&&folder.directory)try{importRoms(children(folder),indexed);}catch(IOException ignored){/* optional list folder */}
+                                }
+                                nested.put(list,indexed);
+                            }
+                            dep=indexed.get(required);
+                        }
+                    }
+                    if(dep==null){missing.add(required+".zip or .7z");continue;}
                     needed.put(dep.name.toLowerCase(Locale.ROOT),dep.uri);
                 }
-                if(match)result.entries.put(machine,new Entry(machine,direct,needed,art));
+                JSONArray optional=profile.getJSONArray("optional");
+                for(int i=0;i<optional.length();i++){
+                    String name=optional.getString(i);
+                    if(!name.matches("[a-z0-9_]{1,48}"))throw new IOException("Invalid Retro optional archive");
+                    Node dep=roms.get(name);
+                    if(dep!=null)needed.putIfAbsent(dep.name.toLowerCase(Locale.ROOT),dep.uri);
+                }
+                if(missing.isEmpty())result.entries.put(machine,new Entry(machine,driver,args,artName,needed,art));
+                else result.missing.put(machine,missing);
             }
             result.status=result.entries.isEmpty()?"no-matches":"ready";
         }catch(IOException|RuntimeException|JSONException e){

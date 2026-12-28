@@ -187,7 +187,7 @@ async def browser(base, token, state_dir, tmp):
         initial = jsonget(base,ENGINES,token)["engines"]
         boot_retro = os.getenv("PICO_VERIFY_RETRO_BOOT_AUDIO") == "1"
         boot_failure = os.getenv("PICO_VERIFY_RETRO_BOOT_FAILURE") == "1"
-        assert {(e["name"], e["category"]) for e in initial if e["category"]!="retro"} == {("Stockfish", "modern")}, initial
+        assert {(e["name"], e["category"]) for e in initial if e["category"]!="retro"} == {("Stockfish", "modern"), ("PGN Engine", "special")}, initial
         if boot_retro or boot_failure:
             from base64 import b64decode
             from tarfile import open as tar_open

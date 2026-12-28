@@ -16,7 +16,7 @@ class NarratorSettings(unittest.TestCase):
             ini = Path(work) / "picochess.ini"
             state = IniNarrator(work, root)
             self.assertEqual(json.loads(state.read_text()),
-                             {"narrator": False, "watcher_voice": True, "voice": "off", "frequency": "medium"})
+                             {"narrator": False, "watcher_voice": True, "voice": "off", "frequency": "medium", "long_comments": False})
             for voice in ("nicole", "hal", "off", "unknown"):
                 for watcher in (None, "off", "on", "ON", "invalid"):
                     with self.subTest(voice=voice, watcher=watcher):
@@ -28,14 +28,14 @@ class NarratorSettings(unittest.TestCase):
                         self.assertEqual(json.loads(state.read_text()),
                                          {"narrator": enabled,
                                           "watcher_voice": not enabled or watcher in ("on", "ON"),
-                                          "voice": voice if enabled else "off", "frequency": "medium"})
+                                          "voice": voice if enabled else "off", "frequency": "medium", "long_comments": False})
             ini.write_text("narrator-voice = nicole\n#narrator-watcher-voice = on\n", encoding="utf-8")
             state.refresh()
             self.assertFalse(json.loads(state.read_text())["watcher_voice"])
             for raw, expected in (("low", "low"), ("medium", "medium"), ("HIGH", "high"), ("invalid", "medium"), ("", "medium")):
                 ini.write_text(f"narrator-voice = nicole\nnarrator-watcher-voice = on\nnarrator-frequency = {raw}\n", encoding="utf-8")
                 state.refresh()
-                self.assertEqual(json.loads(state.read_text()), {"narrator": True, "watcher_voice": True, "voice": "nicole", "frequency": expected})
+                self.assertEqual(json.loads(state.read_text()), {"narrator": True, "watcher_voice": True, "voice": "nicole", "frequency": expected, "long_comments": False})
             ini.write_text("narrator-voice = nicole\n#narrator-frequency = high\n", encoding="utf-8")
             state.refresh()
             self.assertEqual(json.loads(state.read_text())["frequency"], "medium")
@@ -43,4 +43,4 @@ class NarratorSettings(unittest.TestCase):
             state.root = Path(work) / "missing"
             state.refresh()
             self.assertEqual(json.loads(state.read_text()),
-                             {"narrator": False, "watcher_voice": True, "voice": "off", "frequency": "medium"})
+                             {"narrator": False, "watcher_voice": True, "voice": "off", "frequency": "medium", "long_comments": False})

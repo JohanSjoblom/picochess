@@ -21,9 +21,12 @@ def settings_template(contents):
     anchor = '            if (normalized === "tutor-comment") {'
     entry = (
         '            if (normalized === "narrator-voice") {\n'
-        '                return ["off", "nicole", "hal"];\n'
+        '                return ["off", "nicole", "hal", "dmitri", "maurice", "yasser", "zugaddict", "danny"];\n'
         '            }\n'
         '            if (normalized === "narrator-watcher-voice") {\n'
+        '                return ["off", "on"];\n'
+        '            }\n'
+        '            if (normalized === "narrator-long-comments") {\n'
         '                return ["off", "on"];\n'
         '            }\n'
         '            if (normalized === "narrator-frequency") {\n'
@@ -36,8 +39,9 @@ def settings_template(contents):
 def settings_data(contents):
     line = '        self.write({"entries": payload})'
     extension = '''        for key, default, help_text in (
-                ("narrator-voice", "off", "On-device game commentary: Nicole or HAL. Watcher analysis must stay enabled."),
-                ("narrator-watcher-voice", "off", "Automatic Watcher announcements alongside Nicole or HAL: off (default) or on. Ignored when Narrator is off. Does not disable analysis or requested Coach advice."),
+                ("narrator-voice", "off", "On-device game commentary: Nicole, HAL, Dmitri, Maurice, Yasser, John or Danny. Watcher analysis must stay enabled."),
+                ("narrator-watcher-voice", "off", "Automatic Watcher announcements alongside Nicole, HAL, Dmitri, Maurice, Yasser, John or Danny: off (default) or on. Ignored when Narrator is off. Does not disable analysis or requested Coach advice."),
+                ("narrator-long-comments", "off", "Permit longer reviewed idle remarks; ordinary voice unchanged."),
                 ("narrator-frequency", "medium", "Narrator commentary frequency: low, medium (default), or high. Important chess events are still announced.")):
             row = next((row for row in payload if row["key"] == key), None)
             if row is None:
@@ -53,10 +57,42 @@ def settings_data(contents):
     return source.encode("utf-8")
 
 
+def dialogue(name, contents):
+    """Apply dialogue.patch to one finished core file; every hunk must match exactly once."""
+    text = contents.decode("utf-8")
+    section = None
+    hunks = []
+    for line in (HERE / "dialogue.patch").read_text(encoding="utf-8").splitlines(True):
+        if line.startswith("--- a/"):
+            section = line[6:].strip()
+        elif section != name or line.startswith("+++ b/"):
+            continue
+        elif line.startswith("@@"):
+            hunks.append(([], []))
+        else:
+            if line[0] in " -":
+                hunks[-1][0].append(line[1:])
+            if line[0] in " +":
+                hunks[-1][1].append(line[1:])
+    if not hunks:
+        raise ValueError(f"No Narrator dialogue changes for {name}")
+    for old, new in hunks:
+        text = seams.swap(text, "".join(old), "".join(new))
+    if name.endswith(".py"):
+        compile(text, name, "exec")
+    return text.encode("utf-8")
+
+
 def assets():
-    for name in ("piconarrator.py", "narrator_board_motifs.py", "narrator_opening.py"):
+    for name in ("piconarrator.py", "narrator_board_motifs.py", "narrator_opening.py", "commentator_bank.py", "commentator_audio.py",
+                 "dialogue_sequence.py", "narrator_material.py", "narrator_text.py"):
         body = (HERE / name).read_bytes()
         compile(body, name, "exec")
+        yield name, body
+    for name in ("nicole_duo_assets.json", "narrator_text_index.json", "narrator_gain.json"):
+        body = (HERE / name).read_bytes()
+        if json.loads(body).get("schema") != 1:
+            raise ValueError(f"Invalid Narrator data: {name}")
         yield name, body
     for folder in ("clips", "nicole-clips"):
         source = HERE / folder

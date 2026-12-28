@@ -1453,7 +1453,9 @@ function exports.startplugin()
   -- MAME variant has already fired its first reset before plugin startup.
   local function initialize_interface()
     if interface then return true end
-    local system = manager.machine and manager.machine.system
+    local machine = manager.machine
+    if not machine or machine.phase ~= "running" then return false end
+    local system = machine.system
     if not system or not system.name then return false end
     module = system.name
     interface = load_interface(module)
@@ -1470,6 +1472,27 @@ function exports.startplugin()
   end
   exports._reset_subscription = emu.add_machine_reset_notifier(initialize_interface)
 
+  -- Optional independent Novag mechanical audio. Missing/failed bridge never blocks UCI.
+  local mechanical_chunk=loadfile(plugin_path .. "/novag_mechanical.lua")
+  if mechanical_chunk then
+    local registered, registration_error=pcall(function()
+    local ok, factory=pcall(mechanical_chunk)
+    if ok and type(factory)=="function" then
+      local mechanical=factory(plugin_path .. "/../..")
+      exports._mechanical_frame=emu.add_machine_frame_notifier(function()
+        local ok,err=pcall(mechanical.frame,manager.machine)
+        if not ok then mechanical.clear() end
+      end)
+      exports._mechanical_stop=emu.add_machine_stop_notifier(mechanical.clear)
+      exports._mechanical_pause=emu.add_machine_pause_notifier(mechanical.clear)
+      exports._mechanical_reset=emu.add_machine_reset_notifier(mechanical.clear)
+      if emu.add_machine_post_load_notifier then
+        exports._mechanical_load=emu.add_machine_post_load_notifier(mechanical.clear)
+      end
+    end
+    end)
+    if not registered then emu.print_error("[NOVAG OPTIONAL AUDIO] "..tostring(registration_error)) end
+  end
   local artwork_update
   do
     local chunk = loadfile(plugin_path .. "/artwork_board.lua")

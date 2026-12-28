@@ -89,7 +89,7 @@ public final class EmbeddedMameView implements AutoCloseable {
         if(closed||msg.sendingUid!=activity.getApplicationInfo().uid||
                 !ticket.equals(msg.getData().getString("ticket")))return true;
         switch(msg.what){
-            case RetroWorkerService.READY: ready=true;publishSurface();sendSessionPause();refreshConfirm();break;
+            case RetroWorkerService.READY: ready=true;publishSurface();sendSessionPause();sendArtworkVisibility();refreshConfirm();break;
             case RetroWorkerService.FRAME:
                 frame=msg.getData().getLong("frame");
                 if(surface!=null)surface.requestLayout();
@@ -123,6 +123,10 @@ public final class EmbeddedMameView implements AutoCloseable {
         if(closed)return;
         sessionPaused=value;
         sendSessionPause();
+    }
+
+    private void sendArtworkVisibility(){
+        if(ready)send(RetroWorkerService.ARTWORK_VISIBLE,showing?1:0,0,null);
     }
 
     private void sendSessionPause(){
@@ -278,6 +282,7 @@ public final class EmbeddedMameView implements AutoCloseable {
             nextArtwork.setVisibility(View.GONE);
         }
         showing = visible;
+        sendArtworkVisibility();
         ui.removeCallbacks(syncConfirm);
         if (visible && surface != null) refreshConfirm();
     }

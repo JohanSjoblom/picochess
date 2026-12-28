@@ -31,13 +31,18 @@ final class RetroFolders {
     private static final String[] COLS={
         DocumentsContract.Document.COLUMN_DOCUMENT_ID,
         DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-        DocumentsContract.Document.COLUMN_MIME_TYPE
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+        DocumentsContract.Document.COLUMN_SIZE,
+        DocumentsContract.Document.COLUMN_LAST_MODIFIED
     };
+    /** ROM checksums by file, size and date: a menu refresh or engine start need not reread them. */
+    private static final Map<String,Set<Integer>> ROM_INDEX=new HashMap<>();
 
     static final class Node {
         final Uri tree,uri;
         final String id,name;
         final boolean directory;
+        String version;  // size and date where the provider reports both
         Node(Uri tree,String id,String name,boolean directory) {
             this.tree=tree; this.id=id; this.name=name; this.directory=directory;
             uri=DocumentsContract.buildDocumentUriUsingTree(tree,id);
@@ -230,8 +235,11 @@ final class RetroFolders {
             if(c==null)throw new IOException("Android cannot read the selected folder");
             while(c.moveToNext()){
                 String id=c.getString(0),name=c.getString(1);
-                if(id!=null&&name!=null)seen.putIfAbsent(name.toLowerCase(Locale.ROOT),
-                    new Node(parent.tree,id,name,DIR.equals(c.getString(2))));
+                if(id!=null&&name!=null){
+                    Node node=new Node(parent.tree,id,name,DIR.equals(c.getString(2)));
+                    if(!c.isNull(3)&&!c.isNull(4))node.version=c.getLong(3)+"/"+c.getLong(4);
+                    seen.putIfAbsent(name.toLowerCase(Locale.ROOT),node);
+                }
                 if(seen.size()>=30000)break;
             }
         }catch(RuntimeException e){throw new IOException("Android cannot read the selected folder",e);}
@@ -265,6 +273,54 @@ final class RetroFolders {
         try(InputStream in=context.getAssets().open("retro/launch-profiles.json")){
             return new JSONObject(readBounded(in,131072));
         }
+    }
+
+    /** Checksums a clone needs from its parent archive when it has no archive of its own. */
+    private JSONObject parentRoms()throws IOException,JSONException {
+        try(InputStream in=context.getAssets().open("retro/parent-roms.json")){
+            JSONObject index=new JSONObject(readBounded(in,65536));
+            if(index.getInt("schema")!=1)throw new IOException("Unknown Retro parent ROM schema");
+            return index.getJSONObject("profiles");
+        }
+    }
+
+    private Set<Integer> checksums(Node archive){
+        String key=archive.version==null?null:archive.uri+"|"+archive.version;
+        synchronized(ROM_INDEX){
+            Set<Integer> known=key==null?null:ROM_INDEX.get(key);
+            if(known!=null)return known;
+        }
+        Set<Integer> sums=Collections.emptySet();
+        // A 7z directory is compressed; such a clone still needs its own archive.
+        if(archive.name.toLowerCase(Locale.ROOT).endsWith(".zip")){
+            try(android.os.ParcelFileDescriptor file=resolver.openFileDescriptor(archive.uri,"r")){
+                if(file==null)return sums;
+                try(FileInputStream in=new FileInputStream(file.getFileDescriptor())){
+                    sums=RetroRomIndex.checksums(in.getChannel());
+                }
+            }catch(IOException|RuntimeException unreadable){
+                android.util.Log.w("PicoRetro","Cannot read the contents of "+archive.name);
+                return Collections.emptySet();
+            }
+        }
+        if(key!=null)synchronized(ROM_INDEX){
+            if(ROM_INDEX.size()>=1024)ROM_INDEX.clear();
+            ROM_INDEX.put(key,sums);
+        }
+        return sums;
+    }
+
+    /** MAME also looks for a clone's ROMs in its parent archive, by checksum. */
+    private boolean parentHas(JSONArray needed,JSONArray parents,Map<String,Node> roms)throws JSONException {
+        if(needed==null||needed.length()==0)return false;
+        Set<Integer> present=new HashSet<>();
+        for(int i=0;i<parents.length();i++){
+            Node parent=roms.get(parents.getString(i));
+            if(parent!=null)present.addAll(checksums(parent));
+        }
+        for(int i=0;i<needed.length();i++)
+            if(!present.contains((int)Long.parseLong(needed.getString(i),16)))return false;
+        return true;
     }
 
     private static String readBounded(InputStream in,int max)throws IOException{
@@ -357,6 +413,7 @@ final class RetroFolders {
             JSONObject manifest=catalog();
             if(manifest.getInt("schema")!=2)throw new IOException("Unknown Retro manifest schema");
             JSONObject catalog=manifest.getJSONObject("profiles");
+            JSONObject parentRoms=null;
             Iterator<String> keys=catalog.keys();
             Map<String,Map<String,Node>> nested=new HashMap<>();
             List<Map<String,Node>> softRoots=softwareRoots(inside);
@@ -393,6 +450,11 @@ final class RetroFolders {
                             }
                             dep=indexed.get(required);
                         }
+                    }
+                    if(dep==null&&required.equals(driver)){
+                        if(parentRoms==null)parentRoms=parentRoms();
+                        // The parent archive itself is handed to MAME through "optional" below.
+                        if(parentHas(parentRoms.optJSONArray(machine),profile.getJSONArray("optional"),roms))continue;
                     }
                     if(dep==null){missing.add(required+".zip or .7z");continue;}
                     needed.put(dep.name.toLowerCase(Locale.ROOT),dep.uri);

@@ -13,7 +13,7 @@ with ZipFile(apk) as z:
     for name in ("lib/arm64-v8a/libpico_stockfish.so","lib/arm64-v8a/libpico_stockfish_classic.so","lib/arm64-v8a/libpico_scid.so","lib/arm64-v8a/libpython3.11.so",
                  "assets/chaquopy/app.imy","assets/picochess-core.payload", "assets/stockfish16-classical-source.payload",
                  "lib/arm64-v8a/libMAME4droid.so","lib/arm64-v8a/libmame4droid-jni.so",
-                 "assets/retro/mame-support.zip","assets/retro/launch-profiles.json","assets/retro/picochessbridge/artwork_board.lua"):
+                 "assets/retro/mame-support.zip","assets/retro/launch-profiles.json","assets/retro/parent-roms.json","assets/retro/picochessbridge/artwork_board.lua"):
         if name not in names:raise SystemExit("Fehlt in der APK: "+name)
     retro=json.loads(z.read("assets/retro/launch-profiles.json"))
     if retro.get("schema")!=2 or retro.get("mame")!="0.289" or len(retro.get("profiles",{}))!=433:

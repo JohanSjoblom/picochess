@@ -177,8 +177,12 @@ function interface.select_piece(x, y, event)
 	elseif event:sub(1,3) == "get" then
 		edit_piece = get_piece_id(x, y)
 		sb_press_square(":board", 0.5, x, y) -- remove
+		sb_move_piece(":board", x, y) -- sb_press_square doesn't move the pieces shown on the board
 	elseif event == "capture" or event == "en_passant" then
 		sb_press_square(":board", 0.5, x, y) -- remove
+		if event == "en_passant" then
+			sb_remove_piece(":board", x, y)
+		end
 	elseif event:sub(1,3) == "put" then
 		if event == "put" then
 			edit_stm = edit_piece > 0 and -1 or 1
@@ -187,6 +191,7 @@ function interface.select_piece(x, y, event)
 		if not (math.abs(edit_piece) == 6 and (y == 1 or y == 8)) then
 			put_piece(x, y, edit_piece)
 		end
+		sb_move_piece(":board", x, y)
 	end
 end
 
@@ -212,6 +217,7 @@ function interface.promote(x, y, piece)
 	if edit_mode then
 		local ids = { q=2, r=3, b=4, n=5 }
 		put_piece(x, y, (edit_piece > 0 and 1 or -1) * ids[piece:lower()])
+		sb_promote(":board", x, y, piece)
 		return
 	end
 	if under_done then

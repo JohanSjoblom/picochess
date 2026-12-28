@@ -122,51 +122,18 @@ function interface.setup_machine()
 	local throttled_state = machine.video.throttled
 	machine.video.throttled = false
 	sb_reset_board(":board")
-	emu.wait(5)
+	emu.wait(3.5) -- the slowest set (feagv4) needs 2.4 s to start
 	send_input(":IN.1", 0x04, 1) -- New Game
-	emu.wait(3)
-	
-	-- Sound Off
-	send_input(":IN.0", 0x02, 1) -- option
-	emu.wait(0.2)
-	if output_value("0.9") == 0 then
-		sb_press_square(":board", 1, 2, 1)  -- b1
-		emu.wait(0.5)
-	end
-	send_input(":IN.1", 0x01, 1) -- clear
-	emu.wait(0.2)
+	emu.wait(1)
 
+	if rotating.open_page("game") then
+		rotating.set_option(2, 1, true) -- b1: Sound OFF
+		rotating.set_option(1, 1, false) -- a1: Ponder ON
+		rotating.set_option(7, 1, false) -- g1: Book ON
+		rotating.set_option(3, 1, false) -- c1: Monitor OFF
+	end
 	rotating.setup() -- Rotating Display: search info while thinking
-	
-	-- Ponder ON
-	send_input(":IN.0", 0x02, 1) -- option
-	emu.wait(0.2)
-	if output_value("0.8") ~= 0 then
-		sb_press_square(":board", 1, 1, 1)  -- a1
-		emu.wait(0.5)
-	end
-	send_input(":IN.1", 0x01, 1) -- clear
-	emu.wait(0.2)
-	
-	-- Book ON
-	send_input(":IN.0", 0x02, 1) -- option
-	emu.wait(0.2)
-	if output_value("0.14") ~= 0 then
-		sb_press_square(":board", 1, 7, 1)  -- g1
-		emu.wait(0.5)
-	end
-	send_input(":IN.1", 0x01, 1) -- clear
-	emu.wait(0.2)
-	
-	-- Monitor OFF
-	send_input(":IN.0", 0x02, 1) -- option
-	emu.wait(0.2)
-	if output_value("0.10") ~= 0 then
-		sb_press_square(":board", 1, 3, 1)  -- c1
-		emu.wait(0.5)
-	end
-	send_input(":IN.1", 0x01, 1) -- clear
-	
+
 	machine.video.throttled = throttled_state
 	interface.cur_level = "a1"
 	interface.setlevel()

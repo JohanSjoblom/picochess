@@ -2,7 +2,7 @@
 
 Dirk Mollmann's Android developer snapshot, originally version 0.1.132
 (versionCode 133), imported for development on branch `666-android`. The
-current source is 0.1.167 (versionCode 171), see [0.1.167 update](#01167-update). Its pinned PicoChess
+current source is 0.1.169 (versionCode 173), see [0.1.169 update](#01169-update). Its pinned PicoChess
 4.4.1 core is commit `22952c90f9c893bbf44c055992be5ee399e2a23b`, which
 was also the branch HEAD at import time.
 
@@ -136,6 +136,14 @@ Before an official Android release:
 The source was imported from `PicoChess Android - Randy Developer Package.zip`
 (SHA-256 `7a76ac531cd937541479064f6a10ec9ed5f5baffca2a915fbc82a3dc5b526ff6`).
 The complete original ZIP remains the baseline for reproducing the import.
+
+### 0.1.169 update
+
+- A new game starts at once while a Retro engine is still thinking (#686, #687).
+- The Retro Lua plugin includes the latest machine scripts from RandyR99/chessengine, merged with our Android changes.
+- The Retro menu also lists a machine whose ROMs are in its parent's ZIP. The app compares the ZIP's
+  checksums with `retro/parent-roms.json`, which was generated from MAME 0.289, so a machine with missing
+  ROMs stays hidden. A parent archive in 7z format cannot be checked; its clones still need their own archive.
 
 ### 0.1.167 update
 

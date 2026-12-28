@@ -9,31 +9,69 @@ local function display_value(name)
 	return out ~= nil and out:get() or 0
 end
 
--- manual chart: squares A2-H2 on the second OPTION page; call it right after a CLEAR, with the options closed
-function rotating.setup()
-	send_input(":IN.0", 0x02, 1) -- option
-	emu.wait(0.2)
-	send_input(":IN.0", 0x02, 1) -- option
-	emu.wait(0.2)
-	for _, x in ipairs({ 1, 2, 3, 5, 6, 7 }) do -- A2 turns the time off, the others are off after power-on
-		sb_press_square(":board", 1, x, 2)
-		emu.wait(0.5)
-	end
-	-- OPTION opens the page used last, and edit_game needs the game options ("OPn1") for Monitor Mode
-	for _ = 1, 3 do
-		if display_value("digit6") == 0x3f and display_value("digit5") == 0x73 then
-			break
-		end
-		send_input(":IN.0", 0x02, 1) -- option
-		emu.wait(0.2)
-	end
-	send_input(":IN.1", 0x01, 1) -- clear
-	emu.wait(0.2)
-end
-
 local function led_on(x, y)
 	local out = machine.devices[":"]:output((y - 1) .. "." .. (7 + x))
 	return out ~= nil and out:get() ~= 0
+end
+
+-- wait until the machine shows what a key press should do, instead of a fixed time: the sets run at 16 to 72 MHz
+local function wait_until(check, seconds)
+	for _ = 1, math.ceil(seconds / 0.05) do
+		if check() then
+			emu.wait(0.1)
+			if check() then
+				return true
+			end
+		end
+		emu.wait(0.05)
+	end
+	return false
+end
+
+-- OPTION opens the page used last, then goes round the pages: "OPn1" (game), "dSP2" (display), "POP3" (printer)
+local pages = { game = { 0x3f, 0x73 }, display = { 0x5e, 0x6d } }
+
+function rotating.open_page(name)
+	local page = pages[name]
+	local function shown()
+		return display_value("digit6") == page[1] and display_value("digit5") == page[2]
+	end
+	for _ = 1, 6 do
+		if shown() then
+			return true
+		end
+		send_input(":IN.0", 0x02, 0.5) -- option
+		if wait_until(shown, 0.7) then
+			return true
+		end
+	end
+	return false
+end
+
+-- the options are toggles that survive a new game: press the square only if its LED is not right yet
+function rotating.set_option(x, y, on)
+	for _ = 1, 4 do
+		if led_on(x, y) == on then
+			return true
+		end
+		sb_press_square(":board", 0.5, x, y)
+		wait_until(function() return led_on(x, y) == on end, 1)
+	end
+	return led_on(x, y) == on
+end
+
+-- manual chart: squares A2-H2 on the second OPTION page
+function rotating.setup()
+	if rotating.open_page("display") then
+		rotating.set_option(1, 2, false) -- time
+		for _, x in ipairs({ 2, 3, 5, 6, 7 }) do
+			rotating.set_option(x, 2, true)
+		end
+	end
+	-- OPTION opens the page used last, and edit_game needs the game options ("OPn1") for Monitor Mode
+	rotating.open_page("game")
+	send_input(":IN.1", 0x01, 1) -- clear
+	emu.wait(0.2)
 end
 
 -- the human window (digits 1 0 2 3) names the OPTION page: GAME dISP PUAL LOAd SAUE dELE, then GAME again

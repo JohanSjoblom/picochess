@@ -96,9 +96,9 @@ function interface.select_piece(x, y, event)
 		interface.stm = -interface.stm
 	end
 	if interface.edit then
-		if (event == "capture" or event == "en_passant") then
+		if (event == "en_passant") then
 			sb_remove_piece(":board", x, y)
-		else
+		elseif (event ~= "capture") then -- "put" takes the captured piece off by itself
 			sb_move_piece(":board", x, y)
 		end
 	elseif (event == "en_passant") then

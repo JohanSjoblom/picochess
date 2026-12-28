@@ -175,7 +175,12 @@ function interface.select_piece(x, y, event)
 			end
 		end
 	end
-	sb_move_piece(":board:board", x, y)
+	-- show the move on the board; "put" takes the captured piece off by itself
+	if (event == "en_passant") then
+		sb_remove_piece(":board:board", x, y)
+	elseif (event ~= "capture") then
+		sb_move_piece(":board:board", x, y)
+	end
 	machine.video.throttled = throttled_state
 end
 

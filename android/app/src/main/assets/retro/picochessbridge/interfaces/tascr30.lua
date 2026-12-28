@@ -548,7 +548,12 @@ function interface.get_promotion(x, y)
 end
 
 function interface.promote(x, y, piece)
+	-- MAME's SmartBoard has one queen per side unless "Duplicate Piece IDs" is on
+	local dup = ioport.ports[":smartboard:CONF"]:field(0x01)
+	local dup_value = dup.user_value
+	dup.user_value = 0x01
 	sb_promote(":smartboard:board", x, y, piece)
+	dup.user_value = dup_value
 	local right = -1
 	if     (piece == "q") then right = 0
 	elseif (piece == "r") then right = 1

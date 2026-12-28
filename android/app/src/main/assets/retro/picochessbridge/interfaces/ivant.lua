@@ -191,9 +191,11 @@ end
 
 function interface.select_piece(x, y, event)
 	-- Ivan doesn't scan the board while he talks, so a press can get lost.
-	-- For the player's moves, check the display and press again if needed.
+	-- For the player's moves, check the display and press again if needed. A press also
+	-- lifts or drops the piece on the board, so undo that silently before the next one.
 	if event == "get" and not interface.is_selected(x, y) then
 		for i = 1, 4 do
+			if i > 1 then sb_move_piece(":board", x, y) end
 			sb_select_piece(":board", 0.5, x, y, event)
 			emu.wait(1)
 			if shows_from(x, y) then break end
@@ -204,6 +206,7 @@ function interface.select_piece(x, y, event)
 			if shows_from(i, j) then fx, fy = i, j end
 		end end
 		for i = 1, 4 do
+			if i > 1 then sb_move_piece(":board", x, y) end
 			sb_select_piece(":board", 0.5, x, y, event)
 			emu.wait(1)
 			if fx == nil or not shows_from(fx, fy) then break end

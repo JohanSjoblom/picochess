@@ -16,6 +16,7 @@ function interface.setup_machine()
 		ioport.ports[":IN.6"]:field(0x20):set_value(1)
 		machine:soft_reset()
 	end
+	sb_reset_board(":board")
 	interface.turn = true
 	interface.color = "B"
 	emu.wait(2)
@@ -26,6 +27,31 @@ function interface.setup_machine()
 	machine.video.throttled = throttled_state
 	interface.cur_level = ""
 	interface.setlevel()
+end
+
+-- The moves go in through the keypad with the board sensors off (setup_machine),
+-- the board only shows them.
+local keypad_set_pos = interface.set_pos
+local keypad_select_piece = interface.select_piece
+local keypad_promote = interface.promote
+
+function interface.set_pos(mode)
+	local tag = keypad_set_pos(mode)
+	return mode == 0 and ":board" or tag
+end
+
+function interface.select_piece(x, y, event)
+	keypad_select_piece(x, y, event)
+	if (event == "en_passant") then
+		sb_remove_piece(":board", x, y)
+	elseif (event ~= "capture") then
+		sb_move_piece(":board", x, y)
+	end
+end
+
+function interface.promote(x, y, piece)
+	keypad_promote(x, y, piece)
+	sb_promote(":board", x, y, piece)
 end
 
 return interface

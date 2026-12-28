@@ -512,8 +512,13 @@ end
 
 function interface.promote(x, y, piece)
 	-- Uppercase = the machine's own promotion: the arm has already swapped the pawn
-	-- for the new piece from storage, so there is nothing left to do here
+	-- for the new piece from storage. Without a spare piece it leaves the pawn there:
+	-- show the new piece on the board (silently, the machine doesn't notice)
 	if piece == piece:upper() then
+		local shown = output_value("piece_" .. string.char(96 + x) .. y)
+		if shown == 1 or shown == 7 then
+			sb_promote(":board:board", x, y, piece)
+		end
 		return
 	end
 

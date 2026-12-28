@@ -167,6 +167,12 @@ function interface.select_piece(x, y, event)
 			interface.turn = not interface.turn
 		end
 	end
+	-- show the move on the board, which has no sensors; "put" takes the captured piece off by itself
+	if (event == "en_passant") then
+		sb_remove_piece(":board", x, y)
+	elseif (event ~= "capture") then
+		sb_move_piece(":board", x, y)
+	end
 end
 
 function interface.get_options()
@@ -189,6 +195,7 @@ end
 
 function interface.promote(x, y, piece)
 	promotion_error(piece)
+	sb_promote(":board", x, y, piece)
 end
 
 return interface

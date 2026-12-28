@@ -149,10 +149,12 @@ function interface.is_selected(x, y)
 end
 
 -- Right after it has shown its own move the machine sometimes ignores the
--- next square, so a lifted piece is pressed again until its LEDs light up.
-local function lifted(x, y)
+-- next square, so a lifted piece is pressed again until its LEDs change (on for the
+-- player's piece, off for the machine's own). Each press also lifts or drops the piece
+-- on the board, so that is undone silently (sb_move_piece) before pressing again.
+local function lifted(x, y, was_lit)
 	for i = 1, 10 do
-		if interface.is_selected(x, y) then
+		if interface.is_selected(x, y) ~= was_lit then
 			return true
 		end
 		emu.wait(0.1)
@@ -173,13 +175,15 @@ end
 local from_sq = nil
 
 function interface.select_piece(x, y, event)
+	local was_lit = interface.is_selected(x, y)
 	sb_select_piece(":board", 1, x, y, event)
 	if event == "get" then
 		from_sq = { x = x, y = y }
 		for i = 1, 3 do
-			if lifted(x, y) then
+			if lifted(x, y, was_lit) then
 				break
 			end
+			sb_move_piece(":board", x, y)
 			sb_select_piece(":board", 1, x, y, event)
 		end
 	elseif event == "put" and from_sq ~= nil then
@@ -188,6 +192,7 @@ function interface.select_piece(x, y, event)
 			if put_down(from_sq.x, from_sq.y) then
 				break
 			end
+			sb_move_piece(":board", x, y)
 			sb_select_piece(":board", 1, x, y, event)
 		end
 		from_sq = nil

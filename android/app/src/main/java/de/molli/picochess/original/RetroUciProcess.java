@@ -99,6 +99,7 @@ public final class RetroUciProcess {
         Mailbox mailbox=null;
         try {
             List<String> identity=null;
+            boolean abandoned=false;
             while(!stopping){
                 if(mailbox!=null)mailbox.heartbeat();
                 String line=commands.poll(1,TimeUnit.SECONDS);
@@ -134,13 +135,21 @@ public final class RetroUciProcess {
                 }else if(line.equals("ucinewgame")){
                     position="position startpos";
                     mailbox.send(line);
+                    if(abandoned){
+                        // The old search may still have moved before MAME reset.
+                        // Everything up to readyok belongs to it and is dropped.
+                        mailbox.send("isready");
+                        mailbox.until("readyok",TIMEOUT_MS,null,false);
+                        abandoned=false;
+                    }
                 }else if(line.equals("go")||line.startsWith("go ")){
                     if(line.startsWith("go ponder")||line.contains(" infinite"))
                         throw new IOException("Android Retro does not run ponder searches");
                     mailbox.send(position);
                     mailbox.send(line);
                     String result=mailbox.until("bestmove ",TIMEOUT_MS,null,true);
-                    if(!stopping)emit(result);
+                    if(result==null)abandoned=true;
+                    else if(!stopping)emit(result);
                 }
             }
         } catch(Exception e) {
@@ -352,6 +361,7 @@ public final class RetroUciProcess {
             }catch(IOException e){return null;}
         }
 
+        /** Returns null if a new game was queued while the machine was still thinking. */
         String until(String prefix,long timeout,List<String> observed,boolean playing)throws IOException,InterruptedException{
             long deadline=RetroSessionTime.activeTime(SystemClock.elapsedRealtime(),pauseSnapshot())+timeout;
             boolean requestedStop=false;
@@ -362,6 +372,7 @@ public final class RetroUciProcess {
                 if(marked("returned")||new File(session,"closed").isFile())
                     throw new IOException("Internal MAME closed before "+prefix.trim());
                 if(RetroSessionTime.isPaused(pause)){Thread.sleep(150);continue;}
+                if(playing&&commands.contains("ucinewgame"))return null;
                 if(playing&&stopSearch&&!requestedStop){send("stop");requestedStop=true;}
                 // Original Retro View is independent of play. Never pull position,
                 // speed, or other UCI settings out of their established queue order.

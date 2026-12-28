@@ -2661,6 +2661,7 @@
                 var listEl  = document.getElementById('ovl-engine-list');
                 var levelEl = document.getElementById('ovl-level-col');
                 delete listEl.dataset.engineCategory;
+                _showLevelsOnly(false);
                 listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Loading…</div>';
                 levelEl.style.display = 'none';
                 document.getElementById('ovl-level-list').innerHTML = '';
@@ -2702,6 +2703,8 @@
                 var viewRevision = navigationRevision;
                 var favoriteRevision = _engFavoriteRevision;
                 showSubpanel('overlay-engine');
+                _showLevelsOnly(false);
+                _engLevelPageFile = null;
                 document.getElementById('ovl-engine-sub-panel').style.display = 'none';
                 document.getElementById('ovl-engine-cat-back').style.display = 'none';
                 document.getElementById('ovl-engine-sub-label').style.display = 'none';
@@ -2966,6 +2969,7 @@
 
             function _showEngineList(cat, manufacturer, openCurrentLevel) {
                 var listEl  = document.getElementById('ovl-engine-list');
+                _showLevelsOnly(false);
                 listEl.dataset.engineCategory = cat;
                 var levelEl = document.getElementById('ovl-level-col');
                 levelEl.style.display = 'none';
@@ -2981,14 +2985,41 @@
                 });
                 if (!filtered.length) { _showEmptyEngineList(listEl); return; }
                 var currentEntry = null;
+                var returnRow = null;
                 filtered.forEach(function(eng) {
                     if (_isCurrentEngine(eng)) currentEntry = eng;
-                    listEl.appendChild(_enginePickerRow(listEl, eng));
+                    var row = _enginePickerRow(listEl, eng);
+                    if (eng.file === _engLevelPageFile) returnRow = row;
+                    listEl.appendChild(row);
                 });
-                scrollSelectedMenuItem(listEl);
-                if (openCurrentLevel && currentEntry) {
+                _engLevelPageFile = null;
+                if (returnRow) {
+                    window.requestAnimationFrame(function() { returnRow.scrollIntoView({block: 'center', inline: 'nearest'}); });
+                } else {
+                    scrollSelectedMenuItem(listEl);
+                }
+                if (openCurrentLevel && currentEntry && !_levelsNeedOwnPage()) {
                     populateLevels(currentEntry.file, currentEntry.levels, false);
                 }
+            }
+
+            // Two columns leave too little room for the engine names on a narrow screen
+            var _engLevelPageFile = null;
+            function _levelsNeedOwnPage() {
+                return window.matchMedia('(max-width: 768px)').matches;
+            }
+
+            function _showLevelsOnly(on) {
+                document.getElementById('ovl-engine-col').style.display = on ? 'none' : '';
+                document.getElementById('ovl-level-engine').style.display = on ? '' : 'none';
+            }
+
+            function _showLevelPage(eng) {
+                _engLevelPageFile = eng.file;
+                _showLevelsOnly(true);
+                document.getElementById('ovl-level-engine').textContent = eng.name || eng.file;
+                setOverlayPath('Engine > ' + (eng.name || eng.file));
+                populateLevels(eng.file, eng.levels, false);
             }
 
             function _showEmptyEngineList(listEl) {
@@ -3008,6 +3039,10 @@
                     btn.classList.add('selected');
                 }
                 btn.addEventListener('click', function() {
+                    if (eng.levels && eng.levels.length && _levelsNeedOwnPage()) {
+                        navigateTo(function() { _showLevelPage(eng); });
+                        return;
+                    }
                     listEl.querySelectorAll('.pico-picker-item').forEach(function(el) { el.classList.remove('selected'); });
                     btn.classList.add('selected');
                     populateLevels(eng.file, eng.levels);
@@ -4785,6 +4820,7 @@
                         <div id="ovl-engine-list"></div>
                     </div>
                     <div class="pico-picker-col" id="ovl-level-col" style="display:none; flex:1; overflow-y:auto;">
+                        <strong id="ovl-level-engine" style="display:none; margin-bottom:6px;"></strong>
                         <div class="pico-picker-col-label">Level</div>
                         <div id="ovl-level-list"></div>
                     </div>

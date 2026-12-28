@@ -240,6 +240,7 @@ function _engineCatLabel(def) { return def.fallbackLabel; }
 function setOverlayPath() {}
 function applyMenuText() {}
 function setCurrentSetting() {}
+function _showLevelsOnly() {}
 function _showEngineList() { opened.push(['list'].concat(Array.from(arguments))); }
 function _showManufacturerList(cat) { opened.push(['manufacturers', cat]); }
 openEngineCat('retro'); // superseded before either fetch resolves
@@ -257,6 +258,102 @@ setTimeout(function() {
         )
 
         self.assertEqual([["list", "modern", "", True], ["manufacturers", "retro"], ["list", "special"]], result)
+
+    LEVEL_PAGE_SETUP = r"""
+var narrow = NARROW;
+var window = {
+    matchMedia: function(query) { return {matches: narrow && query === '(max-width: 768px)'}; },
+    requestAnimationFrame: function(fn) { fn(); }
+};
+var _engCatDefs = [{value: 'retro', fallbackLabel: 'Retro'}];
+var _engLevelPageFile = null, _engFavoriteSaving = false;
+var _engAllData = [
+    {file: 'mame/mm4', name: 'Mephisto MM IV', category: 'retro', levels: ['Level 1']},
+    {file: 'mame/polgar', name: 'Mephisto Polgar', category: 'retro', levels: ['Level 1', 'Level 2']},
+    {file: 'mame/none', name: 'No Levels', category: 'retro', levels: []}
+];
+var calls = [], views = [];
+function _engineCatLabel(def) { return def.fallbackLabel; }
+function _isCurrentEngine(eng) { return eng.file === 'mame/mm4'; }
+function _drawFavoriteStar() {}
+function setOverlayPath() {}
+function scrollSelectedMenuItem() { calls.push('scroll to current'); }
+function navigateTo(fn) { views.push(fn); fn(); }
+function populateLevels(file, levels, applyWhenEmpty) { calls.push(['levels', file, applyWhenEmpty !== false]); }
+var list = document.getElementById('ovl-engine-list');
+list.querySelectorAll = function() { return []; };
+function row(i) {
+    var r = list.children[i];
+    r.scrollIntoView = function() { calls.push('scroll to row ' + i); };
+    return r;
+}
+function engineColumn() { return document.getElementById('ovl-engine-col').style.display; }
+"""
+    LEVEL_PAGE_FUNCTIONS = (
+        "_levelsNeedOwnPage", "_showLevelsOnly", "_showLevelPage", "_enginePickerRow", "_showEngineList",
+    )
+
+    def test_levels_open_on_their_own_page_on_a_narrow_screen(self):
+        result = self.run_node(
+            self.LEVEL_PAGE_FUNCTIONS,
+            self.LEVEL_PAGE_SETUP.replace("NARROW", "true") + r"""
+_showEngineList('retro', '', true);
+var opened = calls.splice(0);
+row(1).children[0].listeners.click();
+var page = {calls: calls.splice(0), column: engineColumn(), views: views.length,
+            engine: document.getElementById('ovl-level-engine').textContent};
+row(2).children[0].listeners.click();
+var withoutLevels = {calls: calls.splice(0), views: views.length};
+console.log(JSON.stringify({opened: opened, page: page, withoutLevels: withoutLevels}));
+""",
+        )
+
+        self.assertEqual(["scroll to current"], result["opened"])
+        self.assertEqual(
+            {"calls": [["levels", "mame/polgar", False]], "column": "none", "views": 1, "engine": "Mephisto Polgar"},
+            result["page"],
+        )
+        self.assertEqual({"calls": [["levels", "mame/none", True]], "views": 1}, result["withoutLevels"])
+
+    def test_back_from_the_level_page_returns_to_the_tapped_engine(self):
+        result = self.run_node(
+            self.LEVEL_PAGE_FUNCTIONS,
+            self.LEVEL_PAGE_SETUP.replace("NARROW", "true") + r"""
+var frames = [];
+window.requestAnimationFrame = function(fn) { frames.push(fn); };
+_showEngineList('retro', '', true);
+row(1).children[0].listeners.click();
+calls = [];
+_showEngineList('retro', '', true);
+row(1);
+frames.forEach(function(fn) { fn(); });
+var back = {calls: calls.splice(0), column: engineColumn()};
+_showEngineList('retro', '', true);
+console.log(JSON.stringify({back: back, again: calls}));
+""",
+        )
+
+        self.assertEqual({"calls": ["scroll to row 1"], "column": ""}, result["back"])
+        self.assertEqual(["scroll to current"], result["again"])
+
+    def test_levels_stay_beside_the_engines_on_a_wide_screen(self):
+        result = self.run_node(
+            self.LEVEL_PAGE_FUNCTIONS,
+            self.LEVEL_PAGE_SETUP.replace("NARROW", "false") + r"""
+_showEngineList('retro', '', true);
+row(1).children[0].listeners.click();
+console.log(JSON.stringify({calls: calls, column: engineColumn(), views: views.length}));
+""",
+        )
+
+        self.assertEqual(
+            {
+                "calls": ["scroll to current", ["levels", "mame/mm4", False], ["levels", "mame/polgar", True]],
+                "column": "",
+                "views": 0,
+            },
+            result,
+        )
 
     def test_favorite_save_updates_existing_star_only_on_success(self):
         result = self.run_node(

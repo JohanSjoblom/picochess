@@ -1,12 +1,24 @@
 import unittest,ipaddress
 from types import SimpleNamespace
+from unittest.mock import patch
 from local_lan import allowed,board_target_allowed
 ip=ipaddress.ip_address('192.168.2.51');network=ipaddress.ip_network('192.168.2.0/24')
 def make(peer='192.168.2.23',dest='192.168.2.51',host='192.168.2.51:8453',**headers):
  return SimpleNamespace(headers={'Host':host,**headers},client_address=(peer,99),connection=SimpleNamespace(getsockname=lambda:(dest,8453)),server=SimpleNamespace(server_port=8453))
+
+
+@patch.dict("os.environ", PICO_IOS_HOST="my-mac.local")
 class Test(unittest.TestCase):
  def test_lan_and_loop(self):
-  self.assertTrue(allowed(make(),ip,network));self.assertTrue(allowed(make(peer='127.0.0.1',dest='127.0.0.1',host='localhost:8453'),ip,network));self.assertTrue(allowed(make(host='my-mac.local:8453'),ip,network))
+  self.assertTrue(allowed(make(), ip, network))
+  self.assertTrue(allowed(make(peer='127.0.0.1', dest='127.0.0.1', host='localhost:8453'), ip, network))
+  self.assertTrue(allowed(make(host='my-mac.local:8453'), ip, network))
+
+ def test_system_hostname_without_override(self):
+  with patch.dict("os.environ", PICO_IOS_HOST=""), patch("local_lan.socket.gethostname", return_value="home.local"):
+   self.assertTrue(allowed(make(host="home.local:8453"), ip, network))
+   self.assertFalse(allowed(make(host="my-mac.local:8453"), ip, network))
+
  def test_nonlocal(self):
   for peer in ('8.8.8.8','192.168.1.23','10.0.0.2','100.64.0.2','169.254.1.1','::1'):
    self.assertFalse(allowed(make(peer=peer),ip,network))

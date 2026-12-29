@@ -1,0 +1,59 @@
+# CHESS 4.6 (Northwestern University, 1977) - Level fuer PicoChess
+# Chess 4.6 hat eine eigene Zeitsteuerung und richtet sich nach der Uhr von PicoChess.
+# ClockMode Real: rechnet mit der echten Zeit (auf dem Pi etwa so schnell wie die CYBER 176).
+# ClockMode Nodes: die Uhr laeuft nach Knoten, HistoricNPS Knoten pro Sekunde.
+#   3600 entspricht der CYBER 176 von 1977, kleinere Werte machen die Engine schwaecher.
+#   Ist der Pi langsamer als HistoricNPS, braucht ein Zug mehr echte Zeit als vorgesehen.
+# Jede Stufe setzt alle Werte selbst, damit ein Wechsel nichts von der vorigen Stufe uebrig laesst.
+
+[DEFAULT]
+OwnBook = true
+Variety = false
+ClockMode = Real
+HistoricNPS = 3600
+
+# Original: eigenes Eroeffnungsbuch, eigene Zeitsteuerung, echte Uhr
+[Original]
+OwnBook = true
+Variety = false
+ClockMode = Real
+HistoricNPS = 3600
+
+# Genau so viele Knoten pro Zug wie die CYBER 176 von 1977
+[CYBER176]
+OwnBook = true
+Variety = false
+ClockMode = Nodes
+HistoricNPS = 3600
+
+# Abwechslung: Zufall bei der Zugwahl wie im Original-Schalter RANDOM
+[Variety]
+OwnBook = true
+Variety = true
+ClockMode = Real
+HistoricNPS = 3600
+
+[Level@1]
+OwnBook = true
+Variety = false
+ClockMode = Nodes
+HistoricNPS = 200
+
+[Level@2]
+OwnBook = true
+Variety = false
+ClockMode = Nodes
+HistoricNPS = 600
+
+[Level@3]
+OwnBook = true
+Variety = false
+ClockMode = Nodes
+HistoricNPS = 1800
+
+# wie CYBER176
+[Level@4]
+OwnBook = true
+Variety = false
+ClockMode = Nodes
+HistoricNPS = 3600

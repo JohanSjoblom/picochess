@@ -1,0 +1,223 @@
+[Last Game]
+Analysis=false
+pgn_game_file = /upstream/games/last_game.pgn
+max_guess= 0
+think_time = 1
+
+[SaveGame1]
+Analysis=false
+pgn_game_file = /upstream/games/picochess_game_1.pgn
+max_guess= 0
+think_time = 1
+
+[SaveGame2]
+Analysis=false
+pgn_game_file = /upstream/games/picochess_game_2.pgn
+max_guess= 0
+think_time = 1
+
+[SaveGame3]
+Analysis=false
+pgn_game_file = /upstream/games/picochess_game_3.pgn
+max_guess= 0
+think_time = 1
+
+[All Games]
+Analysis=false
+pgn_game_file = /upstream/games/games.pgn
+game_sequence = backward
+max_guess = 0
+think_time = 1
+
+[Book Train.]
+Analysis=false
+pgn_game_file = /opt/picochess/engines/pgn_engine/pgn_games/book_test.pgn
+max_guess= 1
+think_time = 1
+
+[Fool's Mate]
+Analysis=false
+pgn_game_file = /opt/picochess/engines/pgn_engine/pgn_games/fool.pgn
+max_guess = 0
+think_time = 1
+
+[Turing Game]
+Analysis=false
+pgn_game_file = /opt/picochess/engines/pgn_engine/pgn_games/turing.pgn
+max_guess = 0
+think_time = 1
+
+[GuessTuring]
+Analysis=false
+pgn_game_file = /opt/picochess/engines/pgn_engine/pgn_games/turing.pgn
+max_guess = 2
+think_time = 1
+
+[Hoerspiel]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/hoerspiel_nwz.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/hoerspiel_nwz.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/hoerspiel_nwz.json
+max_guess= 0
+think_time = 1
+
+[Hoerspiel EN]
+Analysis=false
+pgn_game_file = /opt/picochess/engines/pgn_engine/pgn_games/hoerspiel_nwz.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/hoerspiel_nwz-English.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/hoerspiel_nwz-English.json
+max_guess = 0
+think_time = 1
+
+[EvergreenG]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/anderssen_dufresne_1852.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/evergreen_game_pfleger.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/evergreen_game_pfleger.Sync.json
+max_guess= 0
+think_time = 1
+
+[EvergreenE]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/anderssen_dufresne_1852.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/evergreen_game_kingcrusher.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/evergreen_game_kingcrusher.Sync.json
+max_guess= 0
+think_time = 2
+
+[Kasp-Karp87]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/WCS1987_Kasparov_Karpov_Game2.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/HelmutPfleger_WCS1987_Game2_Kasparov_Karpov.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/WCS1987_Kasparov_Karpov_Game2.Sync.json
+max_guess= 0
+think_time = 2
+
+[Meier-Kramn]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/meier_kramnik_2011.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/Helmut_Pfleger_Meier_Kramnik.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/meier_kramnik_2011.Sync.json
+max_guess= 0
+think_time = 2
+
+[Kasp.Topalov]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/kasparov_topalov_1999.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/Pfleger_GaryKasparov_VeselinTopalov.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/kasparov_topalov_1999.Sync.json
+max_guess= 0
+think_time = 5
+
+[RetiAlechin]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/reti_alechin_1925.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/Pfleger_RichardRetiAlexanderAljechin.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/reti_alechin_1925.Sync.json
+max_guess= 0
+think_time = 2
+
+[AlphaZero1]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/alphazero_stockfish_2018.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/AnnaRudolph_AlphaZeroStockfish.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/alphazero_stockfish_2018.Sync.json
+max_guess= 0
+think_time = 2
+
+[AlphaZero2]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/AlphaZeroStockfish_positional_play.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/AlphaZeros_Positional_Play.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/AlphaZeroStockfish_positional_play.Sync.json
+max_guess= 0
+think_time = 2
+
+[AlphaZero3]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/AlphaZeroStockfish_Castling_opposite.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/AttackLikeAlphaZeroOppositeSideCastling.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/AlphaZeroStockfish_Castling_opposite.Sync.json
+max_guess= 0
+think_time = 2
+
+[AlphaZero4]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/AlphaZero_PowerofTheKing.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/AlphaZero_PowerofTheKing.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/AlphaZero_PowerofTheKing.Sync.json
+max_guess= 0
+think_time = 2
+
+[DeepBlue 96]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/kasparov_deepblue_1996_5.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/DeepBlueVsKasparov1996Game5.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/kasparov_deepblue_1996_5.Sync.json
+max_guess= 0
+think_time = 2
+
+[TVWorldCup1]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/spassky_timman_1982.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/Spassky_Timman_1982.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/spassky_timman_1982.Sync.json
+max_guess= 0
+think_time = 2
+
+[TVWorldCup2]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/timman_spassky_1982.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/Timman_Spassky_1982.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/timman_spassky_1982.Sync.json
+max_guess= 0
+think_time = 2
+
+[TVWorldCup3]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/karpov_nunn_1982.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/Karpov_Nunn_1982.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/karpov_nunn_1982.Sync.json
+max_guess= 0
+think_time = 2
+
+[TVWorldCup4]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/seirawan_karpov_hamburg_1982.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/Seirawan_Karpov_1982.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/seirawan_karpov_hamburg_1982.Sync.json
+max_guess= 0
+think_time = 2
+
+[OldestGame]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/oldest_game_1475.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/First_Recorded_Chess_Game_Anna_Rudolf.ogg
+pgn_audio_sync = true
+pgn_audio_index = /opt/picochess/engines/pgn_engine/pgn_indexes/oldest_game_1475.Sync.json
+max_guess= 0
+think_time = 2
+
+[Al_Kasparov]
+Analysis=false
+pgn_game_file  = /opt/picochess/engines/pgn_engine/pgn_games/Kasparov_Lloyds_1993.pgn
+pgn_audio_file = /opt/picochess/engines/pgn_engine/pgn_audio/Kasparov_Lloyds_1993.ogg
+max_guess= 0
+think_time = 2

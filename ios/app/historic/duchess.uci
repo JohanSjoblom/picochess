@@ -1,0 +1,60 @@
+# DUCHESS 6.12.03 (Duke University, 1981) - Level fuer PicoChess
+# Original: Bewertung Original, DUCHESS' eigene Zeitsteuerung, eigenes Eroeffnungsbuch.
+# MaxDepth begrenzt jede Suche in Halbzuegen, auch wenn PicoChess mit Uhr spielt.
+# Die Stile Aggressive und Defensive sind Gewichtungen des Wrappers, nicht original.
+# Jede Stufe setzt alle Werte selbst, damit ein Wechsel nichts von der vorigen Stufe uebrig laesst.
+
+[DEFAULT]
+Style = Original
+TimeManagement = Original
+OwnBook = true
+MaxDepth = 30
+
+[Original]
+Style = Original
+TimeManagement = Original
+OwnBook = true
+MaxDepth = 30
+
+# Erweitert: Zeiteinteilung durch den Wrapper statt DUCHESS' Iterationsprognose
+[Enhanced]
+Style = Original
+TimeManagement = Wrapper
+OwnBook = true
+MaxDepth = 30
+
+[Aggressive]
+Style = Aggressive
+TimeManagement = Original
+OwnBook = true
+MaxDepth = 30
+
+[Defensive]
+Style = Defensive
+TimeManagement = Original
+OwnBook = true
+MaxDepth = 30
+
+[Level@1]
+Style = Original
+TimeManagement = Original
+OwnBook = true
+MaxDepth = 2
+
+[Level@2]
+Style = Original
+TimeManagement = Original
+OwnBook = true
+MaxDepth = 3
+
+[Level@3]
+Style = Original
+TimeManagement = Original
+OwnBook = true
+MaxDepth = 4
+
+[Level@4]
+Style = Original
+TimeManagement = Original
+OwnBook = true
+MaxDepth = 6

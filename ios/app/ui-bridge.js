@@ -1,0 +1,300 @@
+/* Browser transport only. Upstream app.js, menus, board, and styles stay untouched. */
+(() => {
+ 'use strict';
+ const nativeFetch=window.fetch.bind(window);
+ const routes=new Set(['/channel','/info','/dgt','/book','/settings','/settings/data','/settings/save','/clock','/help']);
+ function pathOf(x){try{const u=new URL(x,document.baseURI);return u.origin===parent.location.origin&&routes.has(u.pathname)?u.pathname+u.search:null}catch(e){return null}}
+ async function invoke(method,path,body=''){return parent.picoBrowserRequest('http',method,path,String(body));}
+ window.fetch=async (input,init={})=>{
+   const url=typeof input==='string'||input instanceof URL?String(input):input.url,path=pathOf(url);
+   if(!path)return nativeFetch(input,init);
+   const request=new Request(new URL(url,document.baseURI),init);
+   const result=await invoke(request.method,path,request.method==='GET'?'':await request.text());
+   return new Response(result.body||null,{status:result.status,headers:result.headers});
+ };
+ window.installPicoAjaxBridge=()=>jQuery.ajaxTransport('+*',function(opt){
+   const path=pathOf(opt.url);if(!path)return;
+   let aborted=false;
+   return {send(headers,complete){
+      invoke(opt.type,path,opt.data||'').then(r=>{if(!aborted)complete(r.status,r.status===200?'OK':'Unavailable',{text:r.body},Object.entries(r.headers||{}).map(([k,v])=>k+': '+v).join('\r\n'));},()=>{if(!aborted)complete(503,'Local runtime unavailable');});
+   },abort(){aborted=true;}};
+ });
+ class LocalEventSocket extends EventTarget {
+   static CONNECTING=0;static OPEN=1;static CLOSING=2;static CLOSED=3;
+   constructor(url){super();this.url=url;this.readyState=0;this.bufferedAmount=0;this.onopen=null;this.onmessage=null;this.onclose=null;this.onerror=null;
+      if(!String(url).endsWith('/event'))throw Error('Only the local PicoChess event stream is available');
+      this.unsubscribe=parent.picoBrowserSubscribe(message=>this.receive(message));
+      setTimeout(async()=>{if(this.readyState!==0)return;this.readyState=1;this.raise('open',new Event('open'));
+        try{for(const m of await parent.picoBrowserRequest('websocket_snapshot'))this.receive(m);
+          // Keep the upstream queue and its original events, including those
+          // emitted before the worker's UI was mounted.
+          if(typeof window.applyWebAudioBackendRemote==='function'&&!window.__picoAudioAdapted){
+            window.__picoAudioAdapted=true;
+            const original=window.applyWebAudioBackendRemote;
+            window.applyWebAudioBackendRemote=function(enabled){
+              if(enabled&&window.webAudioMode==='backend'){window.setSpeechMuted(parent.picoBrowserAudioMuted());return;}
+              original(enabled);
+              if(enabled&&window.webAudioMode==='backend')window.setSpeechMuted(parent.picoBrowserAudioMuted());
+            };
+          }
+          if(window.webAudioMode==='backend')window.setSpeechMuted(parent.picoBrowserAudioMuted());
+          for(const m of parent.picoBrowserTakeStartupAudio())this.receive(m);
+        }catch(e){this.raise('error',new Event('error'));}},0);
+   }
+   raise(type,event){this.dispatchEvent(event);this['on'+type]?.(event)}
+   receive(m){if(this.readyState===1)this.raise('message',new MessageEvent('message',{data:JSON.stringify(m)}))}
+   send(){if(this.readyState!==1)throw Error('Socket is not ready');}
+   close(){this.unsubscribe?.();this.readyState=3;this.raise('close',new Event('close'));}
+ }
+ window.WebSocket=LocalEventSocket;
+ // Native page navigation becomes local in-app navigation, leaving the game frame alive.
+ document.addEventListener('click',e=>{
+   const button=e.target.closest?.('#ovl-sys-cat-grid button');
+   const label=button?.textContent?.toLowerCase()||'';
+   if(button&&label.includes('picochess.ini')){
+     e.preventDefault();e.stopImmediatePropagation();parent.picoBrowserOpenSettings();return;
+   }
+   if(e.target.closest?.('a.back-link')){e.preventDefault();e.stopImmediatePropagation();parent.picoBrowserCloseSettings();}
+ },true);
+
+ // Only adapt the original backend audio device. PicoTalker selects and
+ // sends its own audio clips; upstream app.js still owns ordering and mute.
+ // A single context unlocked by the actual speaker-button gesture avoids
+ // fresh HTMLAudio elements requiring separate iOS activation.
+ const NativeAudio=window.Audio, AudioContext=window.AudioContext||window.webkitAudioContext;
+ const audioStats={started:0,completed:0,stopped:0,errors:0,clips:[]};
+ let audioContext=null, gain=null, voiceVolume=parent.picoBrowserVoiceVolume?.()??0.7;
+ function unlockAudio(gesture=false){
+   const resume=parent.picoBrowserUnlockAudio(gesture);
+   const device=parent.picoBrowserAudioDevice();audioContext=device.context;gain=device.gain;
+   if(gain)gain.gain.value=voiceVolume;return resume;
+ }
+ for(const evt of ['touchend','click'])document.addEventListener(evt,e=>{
+   if(!e.isTrusted)return;
+   if(e.target.closest?.('#btn-mute')){
+     unlockAudio(true).catch(()=>{});
+   }else if(!parent.picoBrowserAudioMuted()&&(!audioContext||audioContext.state!=='running'))unlockAudio(true).catch(()=>{});
+ },{capture:true,passive:true});
+ // PWA audio state is not a CSS class. The unmodified upstream visibility
+ // refresh unconditionally adds is-muted (including the late window load),
+ // and its click handler otherwise toggles that stale class. Synchronise the
+ // existing button with the actual audio mode/state; preserve upstream UI,
+ // backend queue and media gesture handling without adding another control.
+ function syncMuteIndicator(){
+   const b=document.getElementById('btn-mute');
+   if(!b||typeof window.isCurrentAudioMuted!=='function')return;
+   const muted=!!window.isCurrentAudioMuted();
+   b.classList.toggle('is-muted',muted);
+   b.setAttribute('aria-pressed',String(muted));
+   b.setAttribute('aria-label','Mute web audio');
+   b.title=muted?'Unmute web audio':'Mute web audio';
+ }
+ function installMuteState(){
+   if(window.__picoMuteStateAdapted||typeof window.isCurrentAudioMuted!=='function'||typeof window.setSpeechMuted!=='function')return;
+   window.__picoMuteStateAdapted=true;
+   const visibility=window.updateWebAudioMuteButtonVisibility;
+   if(typeof visibility==='function')window.updateWebAudioMuteButtonVisibility=function(...args){const result=visibility.apply(this,args);syncMuteIndicator();return result;};
+   const setMuted=window.setSpeechMuted;
+   window.setSpeechMuted=function(...args){const result=setMuted.apply(this,args);syncMuteIndicator();return result;};
+   // Inline upstream onclick calls the global function. Act on actual audio
+   // state instead of the icon, then commit the device-local preference once.
+   window.toggleMute=function(){
+     if(window.webAudioMode==='off')return;
+     const muted=!window.isCurrentAudioMuted();
+     window.setSpeechMuted(muted);parent.picoBrowserSetAudioMuted(muted);syncMuteIndicator();
+   };
+   syncMuteIndicator();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installMuteState,{once:true});else installMuteState();
+ window.addEventListener('load',installMuteState,{once:true});
+ window.picoBrowserAudioDiagnostics=()=>({context:audioContext?.state||parent.picoBrowserAudioDevice().context?.state||'not started',volume:voiceVolume,...audioStats,clips:audioStats.clips.slice(-30),host:parent.picoBrowserAudioReport()});
+ let narratorCaption=null, captionTimer=null,captionId=null;
+ function clearNarratorCaption(id=null){if(id&&id!==captionId)return;if(captionTimer!==null){clearTimeout(captionTimer);captionTimer=null;}if(narratorCaption){narratorCaption.hidden=true;narratorCaption.textContent='';}captionId=null;}
+ function showNarratorCaption(message){
+   if(typeof message.text!=='string'||!message.text.trim()||message.text.length>600)return;
+   clearNarratorCaption();
+   if(!narratorCaption){const e=document.createElement('div');e.id='picoNarratorCaption';e.setAttribute('role','status');e.setAttribute('aria-live','polite');e.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:min(91vw,40rem);width:max-content;padding:.65rem .9rem;border-radius:.65rem;background:rgba(20,20,20,.96);color:white;box-shadow:0 2px 10px rgba(0,0,0,.4);font-size:clamp(17px,2.4vw,25px);line-height:1.35;white-space:normal;overflow-wrap:anywhere;z-index:10000;pointer-events:none;text-align:center;';document.body.appendChild(e);narratorCaption=e;}
+   captionId=String(message.id||'');narratorCaption.textContent=message.text;narratorCaption.hidden=false;
+   const duration=Math.max(3000,Math.min(12000,Number(message.duration_ms)||5000));captionTimer=setTimeout(()=>clearNarratorCaption(captionId),duration);
+ }
+ const unsubscribeCaption=parent.picoBrowserSubscribe(message=>{
+   if(message.event==='BrowserNarratorText')showNarratorCaption(message);
+   else if(message.event==='BrowserNarratorClear')clearNarratorCaption(message.id);
+   else if(message.event==='Game'||message.event==='GameEnd'||(message.event==='Fen'&&['review','reload'].includes(message.play)))clearNarratorCaption();
+ });
+ window.addEventListener('pagehide',()=>{unsubscribeCaption();clearNarratorCaption();},{once:true});
+ const unsubscribeVolume=parent.picoBrowserSubscribe(message=>{
+   if(message.event==='BrowserVolume'){
+     voiceVolume=Math.max(0,Math.min(1,Number(message.factor)/20));
+     if(gain)gain.gain.value=voiceVolume;
+   }
+ });
+ window.addEventListener('pagehide',()=>{unsubscribeVolume();},{once:true});
+ // Match native PicoTalker REPLAYGAIN_TRACK_GAIN_RE + per-decoded-buffer
+ // peak clamp. Native reads the encoded bytes, not a resynthesis of speech.
+ function clipReplayGain(data){
+   const text=new TextDecoder('latin1').decode(data);
+   const match=/REPLAYGAIN_TRACK_GAIN=([+-]?\d+(?:\.\d+)?)\s*dB/i.exec(text);
+   if(!match)return null;const v=Number(match[1]);return Number.isFinite(v)?v:null;
+ }
+ function clipGain(buffer,db,explicit=null){
+   if(explicit===null&&(db===null||db===0))return {db,peak:null,linear:1};
+   let peak=0;for(let c=0;c<buffer.numberOfChannels;c++){const a=buffer.getChannelData(c);for(let i=0;i<a.length;i++){const p=Math.abs(a[i]);if(p>peak)peak=p;}}
+   let linear=explicit===null?Math.pow(10,db/20):explicit;if(peak>0)linear=Math.min(linear,1/peak);
+   if(!Number.isFinite(linear)||linear<0)linear=1;
+   return {db,peak,linear,explicit:explicit!==null};
+ }
+ function gainedWav(buffer,linear){
+   // The HTMLAudio fallback cannot amplify above volume=1 or honor decoded
+   // peak clipping explicitly. Render only a temporary PCM WAV for tagged
+   // clips; strip tags, leave native HTMLAudio.volume at the user setting.
+   const channels=buffer.numberOfChannels, len=buffer.length, sr=buffer.sampleRate;
+   const ab=new ArrayBuffer(44+len*channels*2), dv=new DataView(ab);
+   const text=(i,s)=>{for(let k=0;k<s.length;k++)dv.setUint8(i+k,s.charCodeAt(k));};
+   text(0,'RIFF');dv.setUint32(4,ab.byteLength-8,true);text(8,'WAVE');text(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,channels,true);dv.setUint32(24,sr,true);dv.setUint32(28,sr*channels*2,true);dv.setUint16(32,channels*2,true);dv.setUint16(34,16,true);text(36,'data');dv.setUint32(40,len*channels*2,true);
+   const ch=Array.from({length:channels},(_,i)=>buffer.getChannelData(i));
+   for(let i=0,j=44;i<len;i++)for(let c=0;c<channels;c++,j+=2){const v=Math.max(-1,Math.min(1,ch[c][i]*linear));dv.setInt16(j,Math.round(v<0?v*32768:v*32767),true);}
+   return new Blob([ab],{type:'audio/wav'});
+ }
+ class LocalBackendClip {
+   constructor(src){this._src=src;this.playbackRate=1;this.onended=null;this.onerror=null;this.node=null;this.generation=0;this.clipGainNode=null;this.nativeClipURL=null;}
+   disposeGain(){if(this.clipGainNode){try{this.clipGainNode.disconnect()}catch{}this.clipGainNode=null;}if(this.nativeClipURL){URL.revokeObjectURL(this.nativeClipURL);this.nativeClipURL=null;}}
+   set src(v){this.pause();this._src=v;}
+   get src(){return this._src;}
+   async playNative(generation){
+     const native=parent.picoBrowserNativeClip();if(!native)throw Error('Native audio needs a real tap');
+     const data=Uint8Array.from(atob(this._src.split(',')[1]),c=>c.charCodeAt(0)), explicit=Number.isFinite(this.picoNarratorGain)&&this.picoNarratorGain>=0.25&&this.picoNarratorGain<=4?this.picoNarratorGain:null, db=explicit===null?clipReplayGain(data):20*Math.log10(explicit);
+     let adjusted=this._src, rg={db,peak:null,linear:1}, fallbackVolume=voiceVolume;
+     if(explicit!==null||(db!==null&&db!==0)){
+       try{await unlockAudio();const buffer=await audioContext.decodeAudioData(data.buffer);if(generation!==this.generation)return;rg=clipGain(buffer,db,explicit);
+         if(rg.linear!==1){this.nativeClipURL=URL.createObjectURL(gainedWav(buffer,rg.linear));adjusted=this.nativeClipURL;}
+       }catch(e){
+         // On a native-only decoder, retain speech rather than silence. Only
+         // the bounded HTMLAudio gain is available; mark this degraded path.
+         if(generation!==this.generation)return;rg={db,peak:null,linear:Math.min(1,explicit===null?Math.pow(10,db/20):explicit),degraded:true};fallbackVolume=voiceVolume*rg.linear;
+       }
+     }
+     if(generation!==this.generation)return;
+     this.native=native;native.pause();native.src=adjusted;native.playbackRate=this.playbackRate;native.volume=fallbackVolume;
+     native.onended=()=>{if(generation!==this.generation)return;this.native=null;this.disposeGain();audioStats.completed++;this.onended?.();};
+     native.onerror=()=>{if(generation!==this.generation)return;this.native=null;this.disposeGain();audioStats.errors++;parent.picoBrowserAudioError(Error('Native speech decoding failed'));this.onerror?.(Error('Native speech decoding failed'));};
+     try{await Promise.race([native.play(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Native audio activation timed out')),3000))]);}
+     catch(e){native.pause();native.onended=null;native.onerror=null;this.native=null;this.disposeGain();throw e;}
+     if(generation!==this.generation)return;
+     audioStats.started++;audioStats.clips.push({bytes:Math.floor(this._src.length*0.75),duration:native.duration||null,rate:this.playbackRate,device:'native',replayGain:rg});if(audioStats.clips.length>30)audioStats.clips.shift();
+   }
+   async playWeb(generation){
+     await unlockAudio();if(generation!==this.generation)return;
+     const data=Uint8Array.from(atob(this._src.split(',')[1]),c=>c.charCodeAt(0));
+     const byteLength=data.byteLength,explicit=Number.isFinite(this.picoNarratorGain)&&this.picoNarratorGain>=0.25&&this.picoNarratorGain<=4?this.picoNarratorGain:null,db=explicit===null?clipReplayGain(data):20*Math.log10(explicit);const buffer=await audioContext.decodeAudioData(data.buffer);if(generation!==this.generation)return;const rg=clipGain(buffer,db,explicit);
+     const n=audioContext.createBufferSource();this.node=n;n.buffer=buffer;n.playbackRate.value=this.playbackRate;
+     if(rg.linear===1)n.connect(gain);else{const level=audioContext.createGain();level.gain.value=rg.linear;this.clipGainNode=level;n.connect(level);level.connect(gain);}
+     audioStats.started++;audioStats.clips.push({bytes:byteLength,duration:buffer.duration,rate:this.playbackRate,device:'web',replayGain:rg});if(audioStats.clips.length>30)audioStats.clips.shift();
+     n.onended=()=>{if(generation!==this.generation)return;this.node=null;this.disposeGain();audioStats.completed++;this.onended?.();};n.start();
+   }
+   async play(){
+     const generation=++this.generation;const preferNative=parent.picoBrowserPreferNative?.();
+     const choices=preferNative?[this.playNative,this.playWeb]:[this.playWeb,this.playNative];let last;
+     for(const method of choices){try{await method.call(this,generation);return;}catch(e){if(generation!==this.generation)return;last=e;}}
+     if(generation===this.generation){audioStats.errors++;parent.picoBrowserAudioError(last);this.onerror?.(last);}
+   }
+
+   pause(){this.generation++;if(this.native){this.native.onended=null;this.native.onerror=null;this.native.pause();this.native=null;audioStats.stopped++;}if(this.node){const n=this.node;this.node=null;n.onended=null;try{n.stop()}catch(e){}audioStats.stopped++;}this.disposeGain();}
+
+ }
+ if(AudioContext){
+   window.Audio=function(src){return /^data:audio\/[^;,]+;base64,/.test(String(src||''))?new LocalBackendClip(src):new NativeAudio(src);};
+   window.Audio.prototype=NativeAudio.prototype;
+ }
+
+})();
+
+/*
+ * Optional browser-only adaptation of the Android quick toolbar.
+ * Append to ui-bridge.js; upstream template, app.js, Python core remain unchanged.
+ * Requires same-origin host #artToggle; no native Android route or board action.
+ */
+(() => {
+  'use strict';
+  function install() {
+    const footer = document.getElementById('pico-footer');
+    if (!footer || footer.dataset.pwaQuickToolbar) return;
+    footer.dataset.pwaQuickToolbar = '1';
+    try{parent.document.body.classList.add('pwa-footer-ready')}catch{}
+    const style = document.createElement('style');
+    style.textContent = `
+      #pico-footer[data-pwa-quick-toolbar] { gap:8px; align-items:center; }
+      #pico-footer .footer-board-status { min-width:0; flex:1 1 auto; }
+      #pico-footer .footer-version { white-space:nowrap; flex:0 0 auto; }
+      @media (max-width:480px) { #pico-footer .footer-version { font-size:11px; }}
+      #pico-footer .pwa-footer-actions { display:flex; gap:5px; align-items:center; flex:0 0 auto; }
+      #pico-footer .pwa-footer-actions button { box-sizing:border-box; color:inherit; border:1px solid rgba(128,128,128,.25); border-radius:50%; background:transparent; min-width:34px; min-height:34px; width:34px; height:34px; margin:0; padding:6px; justify-content:center; align-items:center; cursor:pointer; box-shadow:none; }
+      #pico-footer .pwa-footer-actions button:not([hidden]):not(#btn-mute) { display:inline-flex; }
+      #pico-footer .pwa-footer-actions button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+      #pico-footer .pwa-footer-actions button:disabled { opacity:.45; cursor:default; }
+      #pico-footer .pwa-footer-actions svg { width:20px; height:20px; display:block; stroke:currentColor; fill:none; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+      #pico-footer .pwa-footer-actions #btn-mute .pwa-mute-slash { display:none; }
+      #pico-footer .pwa-footer-actions #btn-mute.is-muted .pwa-mute-slash { display:block; }
+      #pico-footer .pwa-footer-actions #btn-mute.is-muted::after { display:none; }
+      #pico-footer .pwa-footer-actions #btn-mute { background:transparent; color:inherit; box-shadow:none; }
+      @media (max-width:380px) { #pico-footer[data-pwa-quick-toolbar] { gap:3px; } #pico-footer .pwa-footer-actions { gap:3px; } #pico-footer .pwa-footer-actions button { width:32px; min-width:32px; height:32px; min-height:32px; padding:5px; } }
+    `;
+    document.head.append(style);
+    const group = document.createElement('span');
+    group.className = 'pwa-footer-actions';
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label','Quick controls');
+    const version = footer.querySelector('.footer-version');
+    footer.insertBefore(group,version || null);
+    if(version){const build=parent.picoBrowserBuildVersion?.();if(build){const ios=document.createElement('span');ios.className='pwa-ios-version';ios.textContent=' · iOS '+build;version.append(ios);version.title=version.textContent;}}
+    const svg = markup => '<svg viewBox="0 0 24 24" aria-hidden="true">'+markup+'</svg>';
+    function button(id,label,markup,callback) {
+      const btn=document.createElement('button'); btn.id=id; btn.type='button';
+      btn.title=label; btn.setAttribute('aria-label',label);
+      btn.innerHTML=svg(markup); btn.addEventListener('click',callback); group.append(btn);
+      return btn;
+    }
+    const originalMute=document.getElementById('btn-mute');
+    if (originalMute) {
+      // Keep native handler, visibility updates and audio gesture handling intact.
+      originalMute.innerHTML=svg('<path d="M3 9h4l5-4v14l-5-4H3z M16 9a4 4 0 0 1 0 6 M19 6a8 8 0 0 1 0 12"/><path class="pwa-mute-slash" d="M3 3l18 18"/>');
+      group.append(originalMute);
+    }
+    const originalPalette=document.getElementById('colorBtn');
+    if (originalPalette) button('pwaPaletteShortcut','Change board colours',
+      '<path d="M12 3a9 9 0 1 0 0 18h1.2a1.8 1.8 0 0 0 1.5-2.8c-.8-1.1-.1-2.5 1.3-2.5h2.2a3.8 3.8 0 0 0 3.8-3.8A9 9 0 0 0 12 3Z"/><circle cx="7.5" cy="11.5" r=".7"/><circle cx="10" cy="7.5" r=".7"/><circle cx="15" cy="7.5" r=".7"/>',
+      () => originalPalette.click());
+    // In the PWA host, this is the real independent MAME artwork overlay.
+    // Leave original showArtworkBtn untouched; do not pretend to be local/native Android.
+    try {
+      const hostToggle=parent !== window && parent.document.getElementById('artToggle');
+      if (hostToggle) {
+        const artwork=button('pwaArtworkShortcut','Show engine artwork',
+          '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 6-5 4 3 3-4 5 5"/>',
+          () => { if (!hostToggle.disabled) hostToggle.click(); });
+        const sync=()=>{artwork.hidden=hostToggle.disabled; artwork.disabled=hostToggle.disabled;};
+        new MutationObserver(sync).observe(hostToggle,{attributes:true,attributeFilter:['disabled']});
+        sync();
+      }
+    } catch (e) { /* Standalone/other-origin frontend has no PWA artwork adapter. */ }
+    // Preserve original status and battery; expose the PWA's real board settings.
+    const status=footer.querySelector('.footer-board-status');
+    if(status&&parent!==window&&typeof parent.picoBrowserOpenBoardSettings==='function'){
+      status.title='Electronic board settings';status.setAttribute('role','button');status.tabIndex=0;status.style.cursor='pointer';
+      status.addEventListener('click',()=>parent.picoBrowserOpenBoardSettings());
+      status.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();parent.picoBrowserOpenBoardSettings();}});
+    }
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(install,0),{once:true});
+  else setTimeout(install,0);
+})();
+
+// The operating system's native upload page is not available in a PWA.
+// Reuse the actual original game menu action as a local file-picker gesture.
+document.addEventListener('click',event=>{
+ const button=event.target.closest?.('#ovl-game-tile-grid button');if(!button||!button.textContent.toLowerCase().includes('upload pgn'))return;
+ event.preventDefault();event.stopImmediatePropagation();
+ const picker=document.createElement('input');picker.type='file';picker.accept='.pgn,application/x-chess-pgn,text/plain';picker.hidden=true;document.body.appendChild(picker);
+ picker.addEventListener('change',async()=>{try{const file=picker.files[0];if(!file)return;if(file.size>2*1024*1024)throw Error('PGN exceeds the preview limit');await parent.picoBrowserImportPgn(await file.text());}catch(e){if(e.message.includes('limit'))alert(e.message)}finally{picker.remove()}},{once:true});
+ picker.click();
+},true);

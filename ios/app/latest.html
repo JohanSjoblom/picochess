@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PicoChess Update Help</title><style>
+body{font:18px system-ui,-apple-system,sans-serif;background:#f5f4f1;color:#172421;margin:0;padding:24px}main{max-width:640px;margin:auto}h1{font-size:30px}button,a{display:inline-block;padding:13px 18px;font:inherit;margin:8px 0;border-radius:10px;border:1px solid #456a58;background:#fff;color:#294c3c;text-decoration:none}button:disabled{opacity:.5}#status{padding:10px;border-radius:8px;background:#dfeadf;min-height:36px}small{display:block;color:#54635d;line-height:1.55}
+</style><main><h1>PicoChess — Update Help</h1><p id="status" role="status">Checking the current Home Server version…</p>
+<button id="update">Check / prepare latest update</button><br>
+<button id="open" disabled>Open PicoChess</button><hr>
+<h2>Still seeing an older version?</h2><p>Repair only the cached application files. The locally imported private ROMs, artwork, books and settings are not deleted.</p><button id="repair">Repair application cache</button><small>Save any running game and close other PicoChess tabs before repairing. The first restart will load the application files again. Keep the Home Server reachable.</small></main>
+<script>
+const status=document.getElementById('status'),open=document.getElementById('open'),update=document.getElementById('update'),repair=document.getElementById('repair');
+let ver='',registration=null;async function version(){const r=await fetch('/version.json',{cache:'no-store'});if(!r.ok)throw Error('Version check failed');ver=(await r.json()).version;return ver}
+function launch(){location.replace('/?updated='+encodeURIComponent(ver)+'&t='+Date.now())}open.onclick=launch;
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('controllerchange',()=>{status.textContent='Update '+ver+' is ready.';open.disabled=false;update.disabled=false});
+async function check(){update.disabled=true;open.disabled=true;try{
+ const v=await version();status.textContent='Home Server version '+v+'. Checking cached application…';
+ if(!('serviceWorker' in navigator)){open.disabled=false;status.textContent='Home Server version '+v+'; offline service worker unavailable.';return}
+ registration=await navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'});await registration.update();
+ const watch=w=>{if(!w)return;status.textContent='Downloading and preparing PicoChess '+v+'…';w.addEventListener('statechange',()=>{if(w.state==='activated'){status.textContent='Update '+v+' is ready.';open.disabled=false}else if(w.state==='redundant'){status.textContent='Update preparation failed. Try repair or retry.';update.disabled=false}})};
+ if(registration.installing)watch(registration.installing);else if(registration.waiting)watch(registration.waiting);else{status.textContent='Home Server version '+v+'. You can open PicoChess.';open.disabled=false}
+ registration.addEventListener('updatefound',()=>watch(registration.installing),{once:true});
+ }catch(e){status.textContent=e.message+' — check Wi-Fi and the Home Server.'}finally{update.disabled=false}}
+update.onclick=check;
+repair.onclick=async()=>{if(!confirm('Repair cached PicoChess application files? Save any running game first. Private imported data and settings are retained.'))return;
+ repair.disabled=true;update.disabled=true;open.disabled=true;try{await version();status.textContent='Removing only old application cache…';if('serviceWorker' in navigator){const all=await navigator.serviceWorker.getRegistrations();for(const r of all)if(new URL(r.scope).origin===location.origin)await r.unregister();}if('caches' in window)for(const k of await caches.keys())if(k.startsWith('pico-original-preview-'))await caches.delete(k);status.textContent='Application cache repaired. Opening latest version '+ver+'…';launch()}catch(e){status.textContent=e.message;repair.disabled=false;update.disabled=false}};
+check();
+</script></html>

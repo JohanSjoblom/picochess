@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="dark"><title>Pionier 0.7 • Selective search console</title><link rel="stylesheet" href="style.css"></head><body>
+<div class="console">
+<header class="nameplate"><div class="brand"><div class="symbol" aria-hidden="true">◈</div><div><h1>PIONIER<span> 0.7</span></h1><p>SELECTIVE SEARCH · BOTVINNIK PROJECT</p></div></div><div class="serial">RESEARCH CONSOLE<br><b>PYTHON / UCI</b></div></header>
+<div class="workbench">
+<section class="boardunit"><div class="rail"><span><i class="led" id="readyLed"></i> SYSTEM</span><strong id="turn">CONNECTING</strong><span><i class="led amber" id="searchLed"></i> SEARCH</span></div>
+<div class="bezel"><div id="board" class="board" role="group" aria-label="Interactive chessboard"></div></div>
+<div class="clockrow"><div><span>WHITE</span><output id="whiteClock">--:--</output></div><div><span>BLACK</span><output id="blackClock">--:--</output></div><div><span>LAST MOVE</span><output id="lastMove">----</output></div></div>
+<div class="controls"><button id="newGame">NEW GAME</button><button id="takeBack">TAKE BACK</button><button id="flip">FLIP BOARD</button><button id="showRoutes" aria-controls="trajectoryPanel">TRAJECTORIES</button></div></section>
+<section class="instruments">
+<div class="panel" id="searchPanel"><div class="panelhead"><span>01</span> SEARCH ENGINE <small id="searchType">WAITING</small></div>
+<div class="meter-grid"><div><label>DEPTH</label><output id="depth">–</output></div><div><label>SEL. DEPTH</label><output id="seldepth">–</output></div><div><label>NODES</label><output id="nodes">–</output></div><div><label>NODES / SEC</label><output id="nps">–</output></div><div><label>TIME</label><output id="time">–</output></div><div><label>SCORE</label><output id="score">–</output></div></div>
+<div class="pv"><label>PRINCIPAL VARIATION · UCI</label><output id="pv">Awaiting engine output</output></div><p class="fineprint">Actual Pionier search output · score from engine perspective</p></div>
+<div class="panel"><div class="panelhead"><span>02</span> SELECTIVE MODEL <small>LIVE OPTIONS</small></div><div id="options" class="options"></div><p class="fineprint">Read-only indicators · change level in PicoChess engine menu.</p></div>
+<div class="panel trajectory" id="trajectoryPanel"><div class="panelhead"><span>03</span> TRAJECTORIES <small id="trajectoryStatus">TRACE OFF</small></div>
+<div class="trace-nav"><button id="showSearch">SEARCH</button><button id="showBoard">BOARD</button></div><p class="fineprint" id="rootPosition">Enable the “Selective Trace” engine level for research diagnostics.</p>
+<label for="zoneSelect" class="fineprint">Root zone reported by Pionier</label><select id="zoneSelect" aria-label="Select reported root zone" disabled><option>No trajectory reported</option></select>
+<div id="trajectoryGrid" class="trajectory-grid" aria-label="Hypothetical trajectory geometry"></div><p class="fineprint legend"><b>1,2…</b> alpha stops · <b>•</b> beta transit · <b class="blocked-text">×</b> blocked · <b class="contested-text">!</b> contested</p>
+<p id="zoneSummary" class="fineprint"></p><div id="zoneLinks" class="trace-list"></div>
+<div class="pv"><label>INITIAL PLAN (candidate, not played move)</label><output id="initialPlan">–</output></div><div class="trace-list" id="motifs"></div><div class="trace-list" id="candidateTrace"></div>
+<p class="fineprint">The root model describes hypothetical geometric paths, not the position after the engine move. Links and candidate traces are actual engine reports; this is not the principal variation above.</p></div>
+<div class="panel journal"><div class="panelhead"><span>04</span> MOVE REGISTER <small id="plyCount">0 PLY</small></div><div id="moves" class="moves" aria-live="polite">Start a game on the board.</div><div id="trace"><label>ENGINE TRACE</label><output id="traceText">No diagnostic messages reported.</output></div></div>
+</section>
+</div><footer><span>PIONIER 0.7 · Original research-inspired artwork</span><span>Powered by the same live PicoChess game</span></footer>
+</div><dialog id="promotion"><h2>Choose promotion</h2><div id="promotions"></div><button id="cancelPromotion">CANCEL</button></dialog><div class="sr" id="message" aria-live="polite"></div><script src="view.js"></script></body></html>

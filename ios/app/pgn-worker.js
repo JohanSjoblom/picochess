@@ -1,4 +1,4 @@
-importScripts('./pyodide/pyodide.js','./private-media.js');
+importScripts('./pyodide/pyodide.js','./own-files.js','./private-media.js');
 let pending=[],busy=false,py,handle,delay,tick,prepareRequest,setBinding,receiveClock,syncActive,key,channel,ordinaryTimer=null,stopped=false,prepared=new Set(),syncStatus=false;
 const root='/opt/picochess/engines/pgn_engine/';
 async function boot(d){
@@ -6,9 +6,10 @@ async function boot(d){
  py=await loadPyodide({indexURL:'./pyodide/'});
  py.unpackArchive(new Uint8Array(await(await fetch('./python-chess.zip')).arrayBuffer()),'zip');
  for(const name of ['pgn_engine.py','pgn-adapter.py','audio_sync.py'])py.FS.writeFile('/home/pyodide/'+name,new Uint8Array(await(await fetch('./historic/'+name)).arrayBuffer()));
- const assets=await(await fetch('./pgn-catalog.json')).json();
+ const assets=await(await fetch('./pgn-catalog.json')).json(),own=await PicoOwn.paths(),ownPgn=own.some(p=>p.startsWith('/private-pgn/'));
+ for(const [group,list] of [['games',assets.games],['audio',assets.audio]])for(const p of own)if(p.startsWith('/private-pgn/'+group+'/')){const n=p.slice(14+group.length);if(!list.includes(n))list.push(n);}
  py.FS.mkdirTree(root+'pgn_games');
- for(const n of assets.games){try{const bytes=await PrivateMedia.bytes('pgn_games',n,key);py.FS.writeFile(root+'pgn_games/'+n,new Uint8Array(bytes));}catch(e){if(n!=='seirawan_karpov_hamburg_1982.pgn')throw e;postMessage({type:'line',channel,line:'info string New Hamburg commentary game unavailable; prepare updated private PGN pack and reload.'});}}
+ for(const n of assets.games){try{const bytes=await PrivateMedia.bytes('pgn_games',n,key);py.FS.writeFile(root+'pgn_games/'+n,new Uint8Array(bytes));}catch(e){if(n!=='seirawan_karpov_hamburg_1982.pgn'){if(ownPgn)continue;throw e;}postMessage({type:'line',channel,line:'info string New Hamburg commentary game unavailable; prepare updated private PGN pack and reload.'});}}
  py.FS.mkdirTree(root+'pgn_audio');for(const n of assets.audio)py.FS.writeFile(root+'pgn_audio/'+n,new Uint8Array());
  py.FS.mkdirTree(root+'pgn_indexes');
  py.registerJsModule('pgn_host',{send:line=>{if(line.startsWith('info string AudioSync validated'))syncStatus=true;if(line.startsWith('info string AudioSync disabled'))syncStatus=false;postMessage({type:'line',channel,line,sync:syncStatus})},audio:(action,file,offset,generation,sync,sourceSha,derivedSha)=>postMessage({type:'pgn-audio',action,file,offset,generation,sync,sourceSha,derivedSha})});

@@ -1,0 +1,16 @@
+/* Files the user loaded from this device. The key is the path the home server would use,
+ * so every consumer asks for "its" file here first. Own files are not checked against the
+ * checksums of a home server: another ROM set or another book is allowed on purpose. */
+(function(scope){'use strict';
+ const PREFIX='own:',CATALOG='own:catalog';
+ const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('picochess-original-private-assets',1);r.onupgradeneeded=()=>r.result.createObjectStore('files');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+ async function run(mode,work){const db=await open();try{return await new Promise((ok,no)=>{const t=db.transaction('files',mode),q=work(t.objectStore('files'));let v;if(q)q.onsuccess=()=>v=q.result;t.oncomplete=()=>ok(v);t.onerror=()=>no(t.error);t.onabort=()=>no(t.error||Error('Storage transaction cancelled'));});}finally{db.close();}}
+ async function get(path){try{return await run('readonly',s=>s.get(PREFIX+path))||null;}catch{return null;}}
+ const put=(path,value)=>run('readwrite',s=>s.put(value,PREFIX+path));
+ async function paths(){try{const range=IDBKeyRange.bound(PREFIX+'/',PREFIX+'/\uffff');return (await run('readonly',s=>s.getAllKeys(range))).map(k=>k.slice(PREFIX.length));}catch{return [];}}
+ async function catalog(){try{return await run('readonly',s=>s.get(CATALOG))||[];}catch{return [];}}
+ const saveCatalog=list=>run('readwrite',s=>s.put(list,CATALOG));
+ const clear=()=>run('readwrite',s=>{s.delete(IDBKeyRange.bound(PREFIX,PREFIX+'\uffff'));});
+ const remove=list=>run('readwrite',s=>{for(const p of list)s.delete(PREFIX+p);});
+ scope.PicoOwn=Object.freeze({get,put,paths,catalog,saveCatalog,clear,remove});
+})(globalThis);

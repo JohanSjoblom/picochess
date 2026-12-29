@@ -89,7 +89,7 @@ function pgnAudio(channel,action,file,event,worker){
     if(sync){const binding=await PrivateMedia.audioBinding(file,privateKey());if(binding.source_sha256!==event.sourceSha||binding.sha256!==event.derivedSha)throw Error('Private source/derived audio binding changed');}
     const bytes=await PrivateMedia.bytes('pgn_audio',file,privateKey(),{signal:controller.signal});if(!valid())return;
     if(pgnObjectURL)URL.revokeObjectURL(pgnObjectURL);
-    pgnObjectURL=URL.createObjectURL(new Blob([bytes],{type:'audio/mpeg'}));pgnVoice.src=pgnObjectURL;
+    pgnObjectURL=URL.createObjectURL(new Blob([bytes],{type:PrivateMedia.mime('pgn_audio',file,bytes)}));pgnVoice.src=pgnObjectURL;
     pgnVoice.volume=window.picoBrowserVoiceVolume();pgnVoice.muted=localAudioMuted();
     if(s){
      await awaitMediaEvent(pgnVoice,'loadedmetadata',()=>pgnVoice.readyState>=1);if(!valid())return;
@@ -238,8 +238,13 @@ const PRIVATE_KEY_NAME='pico-private-mame-key';
 let runtimePrivateKey='';
 const LOCAL_MARKER='local-home-server-mode-marker-not-a-credential-v1';
 let localLibraryMode=false;
+// The packs may come from another server than the app. The service worker sends all /private-… requests there.
+const LIBRARY_URL_KEY='pico-library-url';
+function libraryUrl(){let own=null;try{own=localStorage.getItem(LIBRARY_URL_KEY)}catch{}return own||PICO_CONFIG.libraryUrl||'';}
+async function storeLibrary(){try{await storedAsset('config:library',{url:libraryUrl(),key:pairedKey()})}catch(e){log('Home Server address could not be stored: '+e.message)}}
 try{localLibraryMode=localStorage.getItem('pico-local-library-mode')==='1'}catch{}
 async function checkLocalLibrary(){
+ await null;await storeLibrary();
  try{const r=await fetch('/private-library/status',{cache:'no-store',credentials:'same-origin'});if(r.ok){localLibraryMode=(await r.json()).local===true;try{localStorage.setItem('pico-local-library-mode',localLibraryMode?'1':'0')}catch{}}else if(r.status===404||r.status===403)localLibraryMode=false;}catch{}
  return localLibraryMode;
 }
@@ -250,7 +255,7 @@ if(fragmentKey&&/^[A-Za-z0-9_-]{40,64}$/.test(fragmentKey)){
 }
 function pairedKey(){if(runtimePrivateKey)return runtimePrivateKey;try{return localStorage.getItem(PRIVATE_KEY_NAME)||fragmentKey||''}catch{return fragmentKey||''}}
 function privateKey(){return localLibraryMode?LOCAL_MARKER:pairedKey()}
-function installPrivateKey(key){runtimePrivateKey=key;try{localStorage.setItem(PRIVATE_KEY_NAME,key)}catch{}if(core)core.postMessage({type:'pair-key',key});}
+function installPrivateKey(key){runtimePrivateKey=key;try{localStorage.setItem(PRIVATE_KEY_NAME,key)}catch{}storeLibrary();if(core)core.postMessage({type:'pair-key',key});}
 function localAssets(){
  return new Promise((resolve,reject)=>{const rq=indexedDB.open('picochess-original-private-assets',1);rq.onupgradeneeded=()=>rq.result.createObjectStore('files');rq.onsuccess=()=>resolve(rq.result);rq.onerror=()=>reject(rq.error)});
 }
@@ -258,21 +263,13 @@ async function storedAsset(name,value){
  const db=await localAssets();
  try{return await new Promise((resolve,reject)=>{const tx=db.transaction('files',value?'readwrite':'readonly');const rq=value?tx.objectStore('files').put(value,name):tx.objectStore('files').get(name);let result;rq.onsuccess=()=>result=rq.result;tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}
 }
-async function obtainAsset(input,name,endpoint,expected){
+async function obtainAsset(name,endpoint,expected){
  const valid=async data=>!expected||Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('')===expected;
- const chosen=input?$(input)?.files?.[0]:null;
- if(chosen){const bytes=await chosen.arrayBuffer();if(!await valid(bytes))throw Error('ROM or artwork checksum mismatch');try{await storedAsset(name,bytes)}catch(e){log('Local asset storage unavailable: '+e.message)}return bytes}
+ const own=await PicoOwn.get(endpoint);if(own instanceof ArrayBuffer)return own;
  try{const bytes=await storedAsset(name);if(bytes instanceof ArrayBuffer&&await valid(bytes))return bytes}catch(e){log('Local asset storage unavailable: '+e.message)}
  const key=privateKey();if(!key)return null;
  try{const response=await fetch(endpoint,{headers:{Authorization:'Bearer '+key},cache:'no-store'});if(!response.ok)throw Error('Private asset unavailable ('+response.status+')');const bytes=await response.arrayBuffer();if(!await valid(bytes))throw Error('Private asset checksum mismatch');try{await storedAsset(name,bytes)}catch(e){log('Local asset storage unavailable: '+e.message)}return bytes}catch(e){log(e.message);return null}
 }
-$('dosGame')?.addEventListener('change',async e=>{
- const file=e.target.files?.[0];if(!file)return;
- ++packStatusGeneration;packBadge('keepSpecial','Importing…','checking');e.target.disabled=true;const wasDisabled=$('start').disabled;$('start').disabled=true;
- try{const result=await installDosPack(file,null,msg=>$('dosStatus').textContent=msg);if(removedPacks.has('keepSpecial')){writeRemovedPacks(new Set([...removedPacks].filter(id=>id!=='keepSpecial')));renderEngineChoices();}$('dosStatus').textContent=`All ${result.installed} originals verified and saved (${result.reused} already present).`;}
- catch(err){$('dosStatus').textContent=String(err.message||err);notifyError(err.message);}
- finally{e.target.value='';e.target.disabled=false;$('start').disabled=wasDisabled;refreshOfflinePackStatus();}
-});
 window.picoDOSArtworkReport=()=>isDosEngine(retro)?{id:retro.privateDosId,ready:retro.metrics?.viewReady,shown:!!retro.visible,fen:retro.fen,frames:retro.count,dims:retro.dims,started:retro.started,syncing:retro.syncing,syncFailed:retro.syncFailed,audio:retro.audioReport?.()}:null;
 function rememberPairing(){
  const keyInput=$('privateKey');if(keyInput?.value){const key=keyInput.value.trim();if(/^[A-Za-z0-9_-]{40,64}$/.test(key)){installPrivateKey(key);keyInput.value='';}}
@@ -299,11 +296,13 @@ async function previewManifest(){
  const r=await fetch('./private-preview-index.json');if(!r.ok)throw Error('Private preview index unavailable');return await r.json();
 }
 async function validateLocalPreview(prefix=null){
- if(!navigator.serviceWorker?.controller||!privateKey())return false;
+ if(!navigator.serviceWorker?.controller)return false;
  try{
   const selected=Object.entries(await previewManifest()).filter(([path])=>prefix?path.startsWith(prefix):!path.startsWith('engine/gaia452/')&&!path.startsWith('engine/retroresearch/')&&!path.startsWith('engine/matilda/')&&!path.startsWith('engine/lc0-gyal/')&&!path.startsWith('engine/rodent3/')&&!path.startsWith('engine/randy-python/')&& !/^(?:engine\/(?:demolito|fatfritz2|berserk|sugar|laser|robocide|vajolet|dragontooth|igel|rubichess|saruman|shashchess|crystal|igel-nn|honey13-siblings|mcbrain)\/)/.test(path)&&!path.startsWith('engine/maia2/')&&!path.startsWith('engine/maia-pfleger100/')&&!path.startsWith('engine/personalities-pure/')&&!path.startsWith('engine/personalities-hybrid/')&&!path.startsWith('engine/personalities-champions/')&&!path.startsWith('heritage-private/')&&!path.startsWith('retro-robotadv-sound/')&&!path.startsWith('narrator/'));
   if(!selected.length)return false;
-  for(const [,entry] of selected){
+  const own=new Set(await PicoOwn.paths());
+  for(const [path,entry] of selected){
+   if(own.has('/private-preview/'+path))continue;
    const bytes=await storedAsset('preview:'+entry.sha256);
    if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==entry.size)return false;
    const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -313,6 +312,13 @@ async function validateLocalPreview(prefix=null){
  }catch{return false;}
 }
 
+let localFamilies=new Set();
+const previewFamily=path=>path.replace(/^private-preview\//,'').split('/').slice(0,2).join('/');
+async function findLocalFamilies(){
+ const keys=await packStoredKeys(),missing=new Set(),all=new Set();
+ for(const [path,e] of Object.entries(await previewManifest())){const f=previewFamily(path);all.add(f);if(!keys.has('preview:'+e.sha256)&&!keys.has('own:/private-preview/'+path))missing.add(f);}
+ localFamilies=new Set([...all].filter(f=>!missing.has(f)));
+}
 async function pairPrivatePreview(){
  await localLibraryReady;
  previewPaired=false;
@@ -359,11 +365,11 @@ async function assetsFor(entry,manual=false,artworkEnabled=false){
   for(const name of entry.romArchives){
    const legacy=entry.driver==='mm5'&&name==='mm5.zip'?'mm5-rom':null;
    const storedName=entry.romDigests?.[name]?'rom:sha256:'+entry.romDigests[name]:(legacy||'rom:'+name);
-   const bytes=await obtainAsset(manual&&name===entry.driver+'.zip'?'rom':null,storedName,'/private-mame/roms/'+name,entry.romDigests?.[name]);
-   if(!(bytes instanceof ArrayBuffer))throw Error(!privateKey()?entry.name+' needs your private library. Tap Pair library and enter the code from your Home Server.':entry.name+' requires private ROM '+name+' — check the private Home Server connection or download the Retro library for offline use.');
+   const bytes=await obtainAsset(storedName,'/private-mame/roms/'+name,entry.romDigests?.[name]);
+   if(!(bytes instanceof ArrayBuffer))throw Error(entry.name+' needs the ROM set '+name+'. Load it from a file on the start page, or connect to your Home Server.');
    roms[name]=bytes;
   }
-  const art=artworkEnabled&&entry.artworkArchive?await obtainAsset(manual?'art':null,entry.artworkDigest?'art:sha256:'+entry.artworkDigest:'art:'+entry.artworkArchive,'/private-mame/artwork/'+entry.artworkArchive,entry.artworkDigest):null;
+  const art=artworkEnabled&&entry.artworkArchive?await obtainAsset(entry.artworkDigest?'art:sha256:'+entry.artworkDigest:'art:'+entry.artworkArchive,'/private-mame/artwork/'+entry.artworkArchive,entry.artworkDigest):null;
   if($('assetStatus'))$('assetStatus').textContent=entry.name+(art?' ROM and artwork ready':' ROM ready (no external artwork)');
   return {roms,art};
  })();
@@ -372,11 +378,18 @@ async function assetsFor(entry,manual=false,artworkEnabled=false){
  try{return await task}catch(e){retroAssets.delete(cacheId);throw e;}
 }
 let offlineAbort=null,packRemovalBusy=false;
-const PACK_GROUPS=Object.freeze({
- keepStandard:{name:'Built-in Engines',engine:true,required:true},keepRetro:{name:'Retro',engine:true},keepModern:{name:'Modern',engine:true},keepSpecial:{name:'Special',engine:true},keepBooks:{name:'Opening Books',engine:false},keepVoices:{name:'Voice Packs',engine:false}
-});
+const PACK_GROUPS=Object.freeze(Object.fromEntries(PICO_CONFIG.packs.map(p=>[p.id,p])));
+const PACK_REST=PICO_CONFIG.packs.find(p=>p.rest).id;
+const packId=id=>PACK_GROUPS[id]?id:PACK_REST;
+const PACK_DOS=packId('keepDos'),PACK_MEDIA=packId('keepOther');
+for(const p of PICO_CONFIG.packs){
+ if(p.section)$('enginePackSelections').append(Object.assign(document.createElement('h3'),{textContent:p.section}));
+ const row=document.createElement('label'),box=Object.assign(document.createElement('input'),{type:'checkbox',id:p.id,checked:!!p.required,disabled:!!p.required});
+ row.append(box,' '+p.label);$('enginePackSelections').append(row);
+}
+$('libraryNote').textContent=PICO_CONFIG.libraryNote;
 const PACK_REMOVED_KEY='picochess.browser.removedEnginePacks.v1';
-function packGroupFor(e){if(e.manufacturer==='Standard Engines (A–H)')return 'keepStandard';return {modern:'keepModern',retro:'keepRetro'}[e.category]||'keepSpecial';}
+function packGroupFor(e){return (PICO_CONFIG.packs.find(p=>p.manufacturers?.includes(e.manufacturer))||PICO_CONFIG.packs.find(p=>p.category&&p.category===e.category||p.kind&&p.kind===e.kind))?.id||PACK_REST;}
 function readRemovedPacks(){try{const a=JSON.parse(localStorage.getItem(PACK_REMOVED_KEY)||'[]');return new Set(Array.isArray(a)?a.filter(id=>PACK_GROUPS[id]?.engine&&!PACK_GROUPS[id].required):[]);}catch{return new Set();}}
 let removedPacks=readRemovedPacks();
 function writeRemovedPacks(next){localStorage.setItem(PACK_REMOVED_KEY,JSON.stringify([...next].sort()));removedPacks=next;}
@@ -401,21 +414,20 @@ async function packStoredKeys(){const db=await localAssets();try{return await ne
 const FULL_ASSETS=[{key:'cache:/engine/full/stockfish-19-single.js',sha256:'e0e7d840d43fdd3070ff90390573dc75f89ff36798ac94b9daf1e5a83343fd08',size:28260},{key:'cache:/engine/full/stockfish-19-single.wasm',sha256:'991bede2f253ebb08ff01fcc48270f4b9c8e66b12d5bd5f8d6f52eb3e3b3a740',size:99169054}];
 async function packStatusExpected(keys){
  const groups=new Map(packStatusIds.map(id=>[id,new Map()])),owners=new Map(),familyOwners=new Map();
- const add=(id,e)=>{if(!PACK_GROUPS[id]||!e.sha256||!/^[a-f0-9]{64}$/.test(e.sha256))throw Error('Invalid pack asset mapping');if(!groups.get(id))throw Error('Missing pack mapping');groups.get(id).set(e.key,e);if(!owners.has(e.key))owners.set(e.key,new Set());owners.get(e.key).add(id)};
+ const add=(id,e)=>{id=packId(id);if(!PACK_GROUPS[id]||!e.sha256||!/^[a-f0-9]{64}$/.test(e.sha256))throw Error('Invalid pack asset mapping');if(!groups.get(id))throw Error('Missing pack mapping');groups.get(id).set(e.key,e);if(!owners.has(e.key))owners.set(e.key,new Set());owners.get(e.key).add(id)};
  const fetchJson=async url=>{const r=await fetch(url);if(!r.ok)throw Error('Pack metadata unavailable');return r.json();};
- for(const e of catalog){const id=packGroupFor(e);if(e.privatePreview){const family=e.worker.replace(/^private-preview\//,'').split('/').slice(0,2).join('/');if(!familyOwners.has(family))familyOwners.set(family,new Set());familyOwners.get(family).add(id);}if(e.kind==='python'&&e.id!=='pgn_engine'&&!e.privatePreview)add(id,{key:'historic:'+e.id+':'+e.sourceDigest,sha256:e.sourceDigest,url:'/private-historic/'+e.pythonSource,label:e.name});if(e.kind==='retro'){for(const name of e.romArchives){const sha=e.romDigests?.[name];add(id,{key:'rom:sha256:'+sha,sha256:sha,url:'/private-mame/roms/'+name,label:e.name+' ROM'});}if(e.artworkArchive){const sha=e.artworkDigest;add(id,{key:'art:sha256:'+sha,sha256:sha,url:'/private-mame/artwork/'+e.artworkArchive,label:e.name+' artwork'});}}}
- for(const [path,e] of Object.entries(await previewManifest())){if(path.startsWith('narrator/'))continue;const family=path.split('/').slice(0,2).join('/');if(family==='engine/maia-pfleger100'&&!familyOwners.has(family))continue;const mapped=familyOwners.get(family)||(path.startsWith('crayblitz-artwork/')?new Set(['keepSpecial']):path.startsWith('retro-robotadv-sound/')?new Set(['keepRetro']):path.startsWith('heritage-private/')&&Array.isArray(e.packGroups)&&e.packGroups.every(id=>['keepSpecial','keepSpecial','keepSpecial'].includes(id))?new Set(e.packGroups):null);if(!mapped?.size)throw Error('Unassigned engine asset: '+path);for(const id of mapped)add(id,{key:'preview:'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-preview/'+path,label:path});}
- const dos=await dosManifest();for(const [id,a] of Object.entries(dosPackAdapters)){const e=dos[id];if(!e)continue;add('keepSpecial',{key:a.key,sha256:e.sha256,size:e.size,dos:true,label:dosRegistry[id].name});}
+ for(const e of catalog){if(e.own)continue;const id=packGroupFor(e);if(e.privatePreview){const family=e.worker.replace(/^private-preview\//,'').split('/').slice(0,2).join('/');if(!familyOwners.has(family))familyOwners.set(family,new Set());familyOwners.get(family).add(id);}if(e.kind==='python'&&e.id!=='pgn_engine'&&!e.privatePreview)add(id,{key:'historic:'+e.id+':'+e.sourceDigest,sha256:e.sourceDigest,url:'/private-historic/'+e.pythonSource,label:e.name});if(e.kind==='retro'){for(const name of e.romArchives){const sha=e.romDigests?.[name];add(id,{key:'rom:sha256:'+sha,sha256:sha,url:'/private-mame/roms/'+name,label:e.name+' ROM'});}if(e.artworkArchive){const sha=e.artworkDigest;add(id,{key:'art:sha256:'+sha,sha256:sha,url:'/private-mame/artwork/'+e.artworkArchive,label:e.name+' artwork'});}}}
+ for(const [path,e] of Object.entries(await previewManifest())){if(path.startsWith('narrator/'))continue;const family=path.split('/').slice(0,2).join('/');if(family==='engine/maia-pfleger100'&&!familyOwners.has(family))continue;const mapped=familyOwners.get(family)||(path.startsWith('crayblitz-artwork/')?new Set(['keepMainframe']):path.startsWith('retro-robotadv-sound/')?new Set(['keepRetro']):path.startsWith('heritage-private/')?new Set(e.packGroups?.length?e.packGroups:['keepPaper','keepMainframe','keepMilestones']):null);if(!mapped?.size)throw Error('Unassigned engine asset: '+path);for(const id of mapped)add(id,{key:'preview:'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-preview/'+path,label:path});}
+ const dos=await dosManifest();for(const [id,a] of Object.entries(dosPackAdapters)){const e=dos[id];if(e)add('keepDos',{key:a.key,sha256:e.sha256,size:e.size,dos:true,label:dosRegistry[id].name});}
  for(const [id,e] of Object.entries(await fetchJson('./private-books.json')))add('keepBooks',{key:'book:'+e.name+':'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-books/'+e.name,label:e.name,bookName:e.name});
  for(const [id,e] of Object.entries(await fetchJson('./private-voices.json')))add('keepVoices',{key:'voice:'+id+':'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-voices/'+e.name,label:id,voiceId:id});
- for(const e of FULL_ASSETS){add('keepStandard',{...e,label:'Stockfish 19 Full',cache:true});if(catalog.some(e=>e.worker?.includes('/personalities-hybrid/')))add('keepSpecial',{...e,label:'Shared Stockfish 19 Full',cache:true});}
+ for(const e of FULL_ASSETS){add('keepStandard',{...e,label:'Stockfish 19 Full',cache:true});if(catalog.some(e=>e.worker?.includes('/personalities-hybrid/')))add('keepPersonalities',{...e,label:'Shared Stockfish 19 Full',cache:true});}
  let media=null;try{media=await storedAsset('media:manifest:v1');}catch{}if(privateKey())try{const r=await fetch('/private-media/manifest.json?schema=3',{headers:{Authorization:'Bearer '+privateKey()},cache:'no-store'});if(r.ok)media=await r.json();}catch{};
- let mediaKnown=false;if(media?.version===1&&media.pgn_games&&media.pgn_audio&&media.battle){mediaKnown=true;for(const group of ['pgn_games','pgn_audio','pgn_indexes','battle'])for(const [name,e] of Object.entries(media[group]||{}))add('keepSpecial',{key:'media:sha256:'+e.sha256,sha256:e.sha256,size:e.size,media:true,label:name});}
- 
+ let mediaKnown=false;if(media?.version===1&&media.pgn_games&&media.pgn_audio&&media.battle){mediaKnown=true;for(const group of ['pgn_games','pgn_audio','pgn_indexes','battle'])for(const [name,e] of Object.entries(media[group]||{}))add('keepOther',{key:'media:sha256:'+e.sha256,sha256:e.sha256,size:e.size,media:true,url:PrivateMedia.route(group,name),label:name});}
  return {groups,owners,mediaKnown};
 }
 const packSize=n=>n>=1e9?(n/1e9).toFixed(2)+' GB':n>=1e6?(n/1e6).toFixed(1)+' MB':(n/1e3).toFixed(1)+' kB';
-async function validPackBytes(e,keys){if(!e.cache&&!keys.has(e.key))return {valid:false,length:0};try{let data;if(e.cache){for(const name of await caches.keys()){const r=await (await caches.open(name)).match(e.key.slice(6));if(r?.ok){data=await r.arrayBuffer();if(data instanceof ArrayBuffer&&(!Number.isFinite(e.size)||data.byteLength===e.size)&&await dosDigest(data)===e.sha256)return {valid:true,length:data.byteLength};}}}else{data=await storedAsset(e.key);if(data instanceof ArrayBuffer&&(!Number.isFinite(e.size)||data.byteLength===e.size)&&await dosDigest(data)===e.sha256)return {valid:true,length:data.byteLength};}}catch{}return {valid:false,length:0};}
+async function validPackBytes(e,keys){if(e.url&&keys.has('own:'+e.url))return {valid:true,length:0};if(!e.cache&&!keys.has(e.key))return {valid:false,length:0};try{let data;if(e.cache){for(const name of await caches.keys()){const r=await (await caches.open(name)).match(e.key.slice(6));if(r?.ok){data=await r.arrayBuffer();if(data instanceof ArrayBuffer&&(!Number.isFinite(e.size)||data.byteLength===e.size)&&await dosDigest(data)===e.sha256)return {valid:true,length:data.byteLength};}}}else{data=await storedAsset(e.key);if(data instanceof ArrayBuffer&&(!Number.isFinite(e.size)||data.byteLength===e.size)&&await dosDigest(data)===e.sha256)return {valid:true,length:data.byteLength};}}catch{}return {valid:false,length:0};}
 async function refreshOfflinePackStatus(){
  if(offlineAbort||dosBatchPromise||packRemovalBusy||core||document.hidden)return;
  const generation=++packStatusGeneration,active=()=>generation===packStatusGeneration&&!offlineAbort&&!dosBatchPromise&&!packRemovalBusy&&!core&&!document.hidden;
@@ -423,8 +435,8 @@ async function refreshOfflinePackStatus(){
  try{
   const keys=await packStoredKeys(),{groups,mediaKnown}=await packStatusExpected(keys);if(!active())return;const results=new Map();
   for(const [id,items] of groups){
-   if(!active())return;if(id==='keepStandard')continue;if(id==='keepSpecial'&&!mediaKnown&&catalog.some(e=>e.id==='pgn_engine')){packBadge(id,'Connect to check all media','unknown');continue;}
-   if(!items.size){packBadge(id,'Nothing offered by this server','not');continue;}let saved=0,bytes=0;
+   if(!active())return;if(id==='keepStandard')continue;if(id===PACK_MEDIA&&!mediaKnown&&privateKey()){packBadge(id,'Connect to check all media','unknown');continue;}
+   if(!items.size){const own=catalog.filter(e=>e.own&&packGroupFor(e)===id).length;packBadge(id,own?own+(own===1?' own engine':' own engines'):'Nothing offered by this server',own?'downloaded':'not');continue;}let saved=0,bytes=0;
    for(const e of items.values()){if(!active())return;if(!results.has(e.key)){results.set(e.key,await validPackBytes(e,keys));if(keys.has(e.key))await new Promise(r=>setTimeout(r,0));}const r=results.get(e.key);if(r.valid){saved++;bytes+=r.length;}}
    if(!active())return;if(saved===items.size)packBadge(id,'Downloaded · '+packSize(bytes),'downloaded');else if(saved>0)packBadge(id,`Partial · ${saved}/${items.size} files · ${packSize(bytes)}`,'partial');else packBadge(id,'Not downloaded','not');
   }
@@ -442,7 +454,7 @@ $('prepareOffline')?.addEventListener('click',async()=>{
  const controller=new AbortController();offlineAbort=controller;++packStatusGeneration;for(const id of selected)packBadge(id,'Downloading…','checking');$('cancelOffline').disabled=false;refreshPackSelection();
  const progress=$('offlineProgress');try{
   const keys=await packStoredKeys(),{groups}=await packStatusExpected(keys),jobs=new Map();let dos=false,media=false;
-  for(const id of selected){for(const e of groups.get(id).values()){if(e.dos)dos=true;else if(e.media)media=true;else jobs.set(e.key,e);}if(id==='keepSpecial')media=true;}
+  for(const id of selected){for(const e of groups.get(id).values()){if(e.dos)dos=true;else if(e.media)media=true;else jobs.set(e.key,e);}if(id===PACK_MEDIA&&privateKey()&&catalog.some(e=>e.id==='pgn_engine'))media=true;}
   if(navigator.storage?.persist)try{await navigator.storage.persist()}catch{}
   let i=0;for(const job of jobs.values()){if(controller.signal.aborted)throw new DOMException('Cancelled','AbortError');progress.textContent=`${++i} / ${jobs.size} — ${job.label}`;if(job.cache)await saveFullAsset(job,controller.signal);else await saveOfflineAsset(job,controller.signal);}
   if(dos)await installDosPack(null,controller.signal,msg=>progress.textContent=msg);
@@ -460,23 +472,63 @@ async function removeSelectedPacks(){
  if(!confirm('Remove these packs from this device?\n\n'+titles.join('\n')+'\n\nShared files, built-in Stockfish, active book/voices, personal games and settings will be kept.'+fallback))return false;
  packRemovalBusy=true;++packStatusGeneration;refreshPackSelection();progress.textContent='Checking pack ownership…';let previous=new Set(removedPacks),stateWritten=false;
  try{
-  const keys=await packStoredKeys(),{groups,owners,mediaKnown}=await packStatusExpected(keys);if(selected.has('keepSpecial')&&!mediaKnown&&[...keys].some(k=>typeof k==='string'&&k.startsWith('media:sha256:')))throw Error('Connect to Home Server to verify ownership of PGN/Battle media before removing this pack.');
+  const keys=await packStoredKeys(),{groups,owners,mediaKnown}=await packStatusExpected(keys);if(selected.has(PACK_MEDIA)&&!mediaKnown&&[...keys].some(k=>typeof k==='string'&&k.startsWith('media:sha256:')))throw Error('Connect to Home Server to verify ownership of PGN/Battle media before removing this pack.');
   const next=new Set(previous);for(const id of selected)if(PACK_GROUPS[id].engine&&!PACK_GROUPS[id].required)next.add(id);
   const protectedKeys=protectedResourceKeys(groups),idb=[],cache=[];let retained=0;const candidates=new Map();for(const id of selected)for(const e of groups.get(id).values())candidates.set(e.key,e);
-  for(const [key,e] of candidates){if(protectedKeys.has(key)||[...owners.get(key)].some(id=>!selected.has(id)&&!next.has(id))){if(keys.has(key))retained++;continue;}if(e.cache)cache.push(key);else if(keys.has(key))idb.push(key);}
+  for(const [key,e] of candidates){if(protectedKeys.has(key)||[...owners.get(key)].some(id=>!selected.has(id)&&!next.has(id))){if(keys.has(key))retained++;continue;}if(e.cache)cache.push(key);else if(keys.has(key))idb.push(key);if(e.url&&keys.has('own:'+e.url))idb.push('own:'+e.url);}
   // Persist the disabled catalogue first. If deletion fails, restore it. A
   // crash between operations can only retain extra bytes, never expose a
   // partly removed engine. IDB deletion is a single atomic transaction.
   writeRemovedPacks(next);stateWritten=true;try{await deletePackIdb(idb);}catch(e){writeRemovedPacks(previous);stateWritten=false;throw e;}
   let cacheFailures=0;for(const key of cache)try{await removeExactCachePath(key)}catch{cacheFailures++;}
-  if(selected.has('keepSpecial'))for(const a of Object.values(dosPackAdapters))a.remember(null);
+  if(selected.has(PACK_DOS))for(const a of Object.values(dosPackAdapters))a.remember(null);
   renderEngineChoices();progress.textContent=`${[...selected].some(id=>PACK_GROUPS[id].engine)?'Selected engine packs removed from the menu.':'Selected download resources removed.'} ${idb.length} saved files removed; shared/active files retained (${retained}).`+(cacheFailures?' Some optional cached files could not be removed.':'');return true;
  }catch(e){if(stateWritten)renderEngineChoices();progress.textContent='Removal not completed: '+String(e.message||e);return false;}
  finally{packRemovalBusy=false;refreshPackSelection();refreshOfflinePackStatus()}
 }
 $('removeSelectedPacks')?.addEventListener('click',removeSelectedPacks);
 refreshPackSelection();
-const catalogReady=localLibraryReady.then(()=>fetch('./engine-catalog.json')).then(r=>{if(!r.ok)throw Error('Engine catalogue unavailable');return r.json()}).then(entries=>{catalog=entries;renderEngineChoices();$('start').disabled=false;if($('status').textContent.includes('catalogue'))$('status').textContent='Ready';renderPrivateLibraryStatus();if(privateKey())pairPrivatePreview();refreshPackSelection();});
+async function refreshOwnSummary(){
+ const paths=await PicoOwn.paths(),count=p=>paths.filter(x=>x.startsWith(p)).length,engines=(await PicoOwn.catalog()).length;
+ const parts=[[engines,'engines'],[count('/private-mame/roms/'),'ROM sets'],[count('/private-mame/artwork/'),'artworks'],[count('/private-books/'),'books'],[count('/private-voices/'),'voices'],[count('/private-preview/narrator/'),'Narrator voices'],[count('/private-historic/'),'historical engines'],[count('/private-pgn/'),'PGN files'],[count('/private-battle/'),'Battle Chess sounds']].filter(([n])=>n).map(([n,t])=>n+' '+t);
+ $('ownSummary').textContent=paths.length||engines?'Own versions on this device: '+(parts.join(', ')||paths.length+' files')+'.':'';$('ownRemove').hidden=!paths.length&&!engines;
+}
+const ownDos=()=>window.fflate?Object.fromEntries(Object.entries(dosRegistry).map(([id,h])=>[id,h.importFile])):{};
+async function importOwnFiles(files){
+ if(!files.length||offlineAbort||packRemovalBusy||dosBatchPromise||core)return null;
+ const controller=new AbortController(),status=$('ownStatus');offlineAbort=controller;++packStatusGeneration;$('ownCancel').disabled=false;$('ownFiles').disabled=true;$('start').disabled=true;refreshPackSelection();
+ try{
+  if(navigator.storage?.persist)try{await navigator.storage.persist()}catch{}
+  await catalogReady;const json=async n=>{const r=await fetch(n);if(!r.ok)throw Error('Missing '+n);return r.json();};
+  const {groups}=await packStatusExpected(new Set()),known=new Map();for(const items of groups.values())for(const e of items.values())if(e.url)known.set(e.url,e);
+  // One file can serve several engines: the pack list has it once, the pack file under every path.
+  for(const [path,e] of Object.entries(await previewManifest()))known.set('/private-preview/'+path,{key:'preview:'+e.sha256,sha256:e.sha256});
+  const {done,skipped}=await PicoImport.importFiles([...files],{catalog,expected:p=>known.get(p),voices:await json('./private-voices.json'),narrator:await json('./narrator-packs.json'),dos:ownDos(),save:storedAsset},m=>status.textContent=m,controller.signal);
+  const names={roms:'ROM sets',artwork:'artworks',engines:'engines',assets:'engine files',books:'books',voices:'voices',narrator:'Narrator voices',historic:'historical engines',pgn:'PGN files',sounds:'sounds',dos:'DOS programs'};
+  const text=Object.entries(names).filter(([k])=>done[k]).map(([k,n])=>done[k]+' '+n).join(', ');
+  status.textContent=(text?'Loaded: '+text+'.':'Nothing was loaded.')+(skipped.length?' Not loaded: '+skipped.slice(0,6).map(s=>s.name+' ('+s.why+')').join('; ')+(skipped.length>6?' and '+(skipped.length-6)+' more.':'.'):'');
+  // A pack that was removed from the menu before comes back with its files.
+  const entries=await fetch('./engine-catalog.json').then(r=>r.json());catalog=[...entries,...await PicoOwn.catalog()];
+  if(done.dos||done.engines||done.assets||done.roms||done.historic||done.pgn)writeRemovedPacks(new Set([...removedPacks].filter(id=>!(done.dos&&id===PACK_DOS||done.roms&&id===packId('keepRetro')||done.pgn&&id===PACK_MEDIA||(done.engines||done.assets||done.historic)))));
+  retroAssets.clear();renderEngineChoices();return {done,skipped};
+ }catch(e){status.textContent=e.name==='AbortError'?'Cancelled. Files loaded so far are kept.':e.name==='QuotaExceededError'?'Not enough storage on this device. Files loaded so far are kept.':String(e.message||e);return null;}
+ finally{offlineAbort=null;$('ownCancel').disabled=true;$('ownFiles').disabled=false;$('ownFiles').value='';$('start').disabled=false;refreshPackSelection();refreshOwnSummary();refreshOfflinePackStatus();}
+}
+$('ownFiles').addEventListener('change',e=>importOwnFiles(e.target.files));
+$('ownCancel').addEventListener('click',()=>offlineAbort?.abort());
+$('ownRemove').addEventListener('click',async()=>{if(core||offlineAbort||packRemovalBusy||!confirm('Remove all own files from this device? Packs downloaded from the Home Server, games and settings are kept.'))return;await PicoOwn.clear();catalog=catalog.filter(e=>!e.own);retroAssets.clear();renderEngineChoices();$('ownStatus').textContent='Own files removed.';refreshOwnSummary();refreshOfflinePackStatus();});
+refreshOwnSummary();
+$('libraryUrl').value=libraryUrl();
+$('libraryUrlSave').addEventListener('click',async()=>{
+ const raw=$('libraryUrl').value.trim().replace(/\/+$/,''),status=$('libraryUrlStatus');
+ try{if(raw){const u=new URL(raw);if(u.protocol!=='https:'||u.pathname!=='/'||u.search||u.username)throw Error();}}catch{status.textContent='Enter an address like https://my-server.local:8453';return;}
+ try{raw&&raw!==location.origin?localStorage.setItem(LIBRARY_URL_KEY,raw):localStorage.removeItem(LIBRARY_URL_KEY)}catch{}
+ await storeLibrary();location.reload();
+});
+if(PICO_CONFIG.movedTo&&new URL(PICO_CONFIG.movedTo).origin!==location.origin){
+ const box=document.createElement('p');box.id='movedNotice';box.setAttribute('role','status');box.append('PicoChess has moved. Updates now come from ',Object.assign(document.createElement('a'),{href:PICO_CONFIG.movedTo,textContent:PICO_CONFIG.movedTo}),'. Open this address and add it to the Home Screen. Files stay with the old address, so load your packs again there.');$('setup').prepend(box);
+}
+const catalogReady=localLibraryReady.then(()=>fetch('./engine-catalog.json')).then(r=>{if(!r.ok)throw Error('Engine catalogue unavailable');return r.json()}).then(async entries=>{catalog=[...entries,...await PicoOwn.catalog()];renderEngineChoices();$('start').disabled=false;if($('status').textContent.includes('catalogue'))$('status').textContent='Ready';renderPrivateLibraryStatus();if(privateKey())pairPrivatePreview();refreshPackSelection();});
 $('start').disabled=true;
 catalogReady.catch(e=>{$('status').textContent=e.message;});
 catalogReady.then(()=>refreshOfflinePackStatus()).catch(()=>{});
@@ -489,7 +541,7 @@ $('start').onclick=async()=>{
  startAt=performance.now();$('start').disabled=true;$('status').textContent='Preparing local assets…';
  rememberPairing();
  await pairPrivatePreview();
- if(!previewPaired){previewOfflineReady=await validateLocalPreview();gaiaOfflineReady=await validateLocalPreview('engine/gaia452/');retroResearchOfflineReady=await validateLocalPreview('engine/retroresearch/');matildaOfflineReady=await validateLocalPreview('engine/matilda/');gyalOfflineReady=await validateLocalPreview('engine/lc0-gyal/');rodent3OfflineReady=await validateLocalPreview('engine/rodent3/');randyPythonOfflineReady=await validateLocalPreview('engine/randy-python/');extraModernReady.clear();for(const name of ['demolito','fatfritz2','berserk','sugar','laser','robocide','vajolet','dragontooth','igel','rubichess','saruman','shashchess','crystal','igel-nn','honey13-siblings','mcbrain'])if(await validateLocalPreview('engine/'+name+'/'))extraModernReady.add(name);maia2OfflineReady=await validateLocalPreview('engine/maia2/');pfleger100OfflineReady=await validateLocalPreview('engine/maia-pfleger100/');personalitiesPureOfflineReady=await validateLocalPreview('engine/personalities-pure/');personalitiesHybridOfflineReady=personalitiesPureOfflineReady&&await validateLocalPreview('engine/personalities-hybrid/')&&(await Promise.all(FULL_ASSETS.map(e=>validPackBytes({...e,cache:true},new Set())))).every(e=>e.valid);championsPureOfflineReady=personalitiesPureOfflineReady&&await validateLocalPreview('engine/personalities-champions/pure/');championsHybridOfflineReady=await validateLocalPreview('engine/personalities-hybrid/')&&await validateLocalPreview('engine/personalities-champions/hybrid/')&&(await Promise.all(FULL_ASSETS.map(e=>validPackBytes({...e,cache:true},new Set())))).every(e=>e.valid);}
+ if(!previewPaired){try{await findLocalFamilies()}catch{}previewOfflineReady=await validateLocalPreview();gaiaOfflineReady=await validateLocalPreview('engine/gaia452/');retroResearchOfflineReady=await validateLocalPreview('engine/retroresearch/');matildaOfflineReady=await validateLocalPreview('engine/matilda/');gyalOfflineReady=await validateLocalPreview('engine/lc0-gyal/');rodent3OfflineReady=await validateLocalPreview('engine/rodent3/');randyPythonOfflineReady=await validateLocalPreview('engine/randy-python/');extraModernReady.clear();for(const name of ['demolito','fatfritz2','berserk','sugar','laser','robocide','vajolet','dragontooth','igel','rubichess','saruman','shashchess','crystal','igel-nn','honey13-siblings','mcbrain'])if(await validateLocalPreview('engine/'+name+'/'))extraModernReady.add(name);maia2OfflineReady=await validateLocalPreview('engine/maia2/');pfleger100OfflineReady=await validateLocalPreview('engine/maia-pfleger100/');personalitiesPureOfflineReady=await validateLocalPreview('engine/personalities-pure/');personalitiesHybridOfflineReady=personalitiesPureOfflineReady&&await validateLocalPreview('engine/personalities-hybrid/')&&(await Promise.all(FULL_ASSETS.map(e=>validPackBytes({...e,cache:true},new Set())))).every(e=>e.valid);championsPureOfflineReady=personalitiesPureOfflineReady&&await validateLocalPreview('engine/personalities-champions/pure/');championsHybridOfflineReady=await validateLocalPreview('engine/personalities-hybrid/')&&await validateLocalPreview('engine/personalities-champions/hybrid/')&&(await Promise.all(FULL_ASSETS.map(e=>validPackBytes({...e,cache:true},new Set())))).every(e=>e.valid);}
  const chosen=catalog.find(e=>e.id===$('engine').value);
  try{if(chosen?.kind==='dos')await ensureDosLocal(chosen.id);if(chosen?.kind==='retro'){const p=JSON.parse(loadPreferences()).rdisplay;const enabled=!!p?.enabled&&/^(true|on|1|yes)$/i.test(String(p.value));await assetsFor(chosen,true,enabled)}}catch(e){$('status').textContent=e.message;notifyError(e.message);$('start').disabled=false;return;}
 
@@ -548,7 +600,7 @@ $('start').onclick=async()=>{
     }catch(e){if(retro===session){session.dispose();retro=null;}notifyError(e.message);fail(e.message);}
     return;
    }
-   if(entry.privatePreview&&!previewPaired){const available=entry.retroResearch?retroResearchOfflineReady:entry.id==='gaia-452-wasm'?gaiaOfflineReady:entry.id==='matilda-030'?matildaOfflineReady:entry.id==='lc0-gyal-zerofish'?gyalOfflineReady:entry.worker?.includes('/rodent3/')?rodent3OfflineReady:entry.worker?.includes('/randy-python/')?randyPythonOfflineReady:extraModernFamily(entry)?extraModernReady.has(extraModernFamily(entry)):entry.id==='maia2-original'?maia2OfflineReady:entry.worker?.includes('/personalities-champions/hybrid/')?championsHybridOfflineReady:entry.worker?.includes('/personalities-champions/pure/')?championsPureOfflineReady:entry.worker?.includes('/personalities-hybrid/')?personalitiesHybridOfflineReady:entry.worker?.includes('/personalities-pure/')?personalitiesPureOfflineReady:entry.id==='maia-pfleger100'?pfleger100OfflineReady:previewOfflineReady;if(!available){const message=entry.id==='gaia-452-wasm'?'Gaia requires its optional offline model pack or the private Home Server connection.':(['matilda-030','lc0-gyal-zerofish','maia2-original','maia-pfleger100'].includes(entry.id)||entry.worker?.includes('/rodent3/')||entry.worker?.includes('/randy-python/')||extraModernFamily(entry)||entry.manufacturer==='Pico Personalities')?entry.name+' needs its optional offline model pack or the private Home Server connection.':'This experimental engine requires the paired private Home Server connection.';notifyError(message);fail(message);return;}}
+   if(entry.privatePreview&&!previewPaired){const available=localFamilies.has(previewFamily(entry.worker))||(entry.retroResearch?retroResearchOfflineReady:entry.id==='gaia-452-wasm'?gaiaOfflineReady:entry.id==='matilda-030'?matildaOfflineReady:entry.id==='lc0-gyal-zerofish'?gyalOfflineReady:entry.worker?.includes('/rodent3/')?rodent3OfflineReady:entry.worker?.includes('/randy-python/')?randyPythonOfflineReady:extraModernFamily(entry)?extraModernReady.has(extraModernFamily(entry)):entry.id==='maia2-original'?maia2OfflineReady:entry.worker?.includes('/personalities-champions/hybrid/')?championsHybridOfflineReady:entry.worker?.includes('/personalities-champions/pure/')?championsPureOfflineReady:entry.worker?.includes('/personalities-hybrid/')?personalitiesHybridOfflineReady:entry.worker?.includes('/personalities-pure/')?personalitiesPureOfflineReady:entry.id==='maia-pfleger100'?pfleger100OfflineReady:previewOfflineReady);if(!available){const message=entry.id==='gaia-452-wasm'?'Gaia requires its optional offline model pack or the private Home Server connection.':(['matilda-030','lc0-gyal-zerofish','maia2-original','maia-pfleger100'].includes(entry.id)||entry.worker?.includes('/rodent3/')||entry.worker?.includes('/randy-python/')||extraModernFamily(entry)||entry.manufacturer==='Pico Personalities')?entry.name+' needs its optional offline model pack or the private Home Server connection.':'This experimental engine requires the paired private Home Server connection.';notifyError(message);fail(message);return;}}
    const w=entry.retroResearch?retroResearchWorker(entry):new Worker('./'+entry.worker);engines.set(d.channel,{w,entry});
    if(entry.artwork==='pionier'){
      if(battle&&battle.channel!==d.channel)closeBattle(battle.channel);

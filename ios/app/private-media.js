@@ -24,7 +24,7 @@
  const cacheKey=e=>'media:sha256:'+e.sha256;
  async function cached(e){try{const data=await store(cacheKey(e));if(data instanceof ArrayBuffer&&data.byteLength===e.size&&await digest(data)===e.sha256)return data;}catch{}return null;}
  async function bytes(group,name,key,{signal,persist=false,entries=null}={}){
-  if(!validName(group,name))throw Error('Unknown private media name');let m=entries||await manifest(key,{signal});if(!entries&&key&&(!m[group]||!Object.hasOwn(m[group],name)))m=await manifest(key,{signal,refresh:true});if(!m[group]||!Object.hasOwn(m[group],name))throw Error('Private media not in manifest');const e=m[group][name];const old=await cached(e);if(old)return old;
+  if(!validName(group,name))throw Error('Unknown private media name');const own=await scope.PicoOwn.get(ROUTES[group]+name);if(own instanceof ArrayBuffer)return own;let m=entries||await manifest(key,{signal});if(!entries&&key&&(!m[group]||!Object.hasOwn(m[group],name)))m=await manifest(key,{signal,refresh:true});if(!m[group]||!Object.hasOwn(m[group],name))throw Error('Private media not in manifest');const e=m[group][name];const old=await cached(e);if(old)return old;
   if(!key)throw Error('This private media is not downloaded; prepare it while connected.');const r=await fetch(ROUTES[group]+encodeURIComponent(name),{headers:{Authorization:'Bearer '+key},cache:'no-store',signal});
   if(!r.ok)throw Error('Private media unavailable ('+r.status+')');const length=r.headers.get('Content-Length');if(length!==null&&Number(length)!==e.size)throw Error('Private media size changed');
   const reader=r.body?.getReader();let data;if(reader){const out=new Uint8Array(e.size);let used=0;try{for(;;){const {done,value}=await reader.read();if(done)break;if(used+value.byteLength>out.length){await reader.cancel();throw Error('Media response exceeded pinned size');}out.set(value,used);used+=value.byteLength;}if(used!==out.length)throw Error('Incomplete private media');data=out.buffer;}finally{reader.releaseLock();}}else data=await r.arrayBuffer();
@@ -38,19 +38,25 @@
   const estimate=await scope.navigator?.storage?.estimate?.().catch(()=>null);if(remaining&&Number.isFinite(estimate?.quota)&&Number.isFinite(estimate?.usage)){const free=estimate.quota-estimate.usage;if(free<remaining+Math.max(8*1024*1024,Math.ceil(remaining*.1)))throw Error('Not enough browser storage for selected private media (need about '+Math.ceil(remaining/1024/1024)+' MiB plus reserve).');}
   let done=selected.length-pending.length;for(const {group,name} of pending){if(signal?.aborted)throw new DOMException('Cancelled','AbortError');progress(done,selected.length,group,name);await bytes(group,name,key,{signal,persist:true,entries:m});done++;}progress(done,selected.length,'','');return {files:done,bytes:selected.reduce((n,x)=>n+x.e.size,0)};
  }
- function mime(group,name){return group==='battle'&&name==='index.json'?'application/json':MIMES[group];}
+ function mime(group,name,data){
+  if(group==='pgn_audio'&&data){const h=String.fromCharCode(...new Uint8Array(data,0,Math.min(12,data.byteLength)));if(h.startsWith('OggS'))return 'audio/ogg';if(h.startsWith('RIFF'))return 'audio/wav';if(h.slice(4,8)==='ftyp')return 'audio/mp4';}
+  return group==='battle'&&name==='index.json'?'application/json':MIMES[group];}
  async function audioBinding(audio,key){
   if(!validName('pgn_audio',audio))throw Error('Unknown audio name');
+  const own=await scope.PicoOwn.get(ROUTES.pgn_audio+audio);if(own instanceof ArrayBuffer){const sha=await digest(own);return {source_sha256:sha,sha256:sha};}
   let m=await manifest(key);if(!m.pgn_audio[audio]?.source_sha256&&key)m=await manifest(key,{refresh:true});
   const e=m.pgn_audio[audio];if(!e||!e.source_sha256)throw Error('Private original audio identity not available; prepare updated media while connected');
   return {source_sha256:e.source_sha256,sha256:e.sha256};
  }
  async function audioSyncIndex(audio,name,key){
   if(!validName('pgn_indexes',name))throw Error('Unknown PGN timestamp index');
-  const binding=await audioBinding(audio,key);let m=await manifest(key);
+  const binding=await audioBinding(audio,key);
+  const own=await scope.PicoOwn.get(ROUTES.pgn_indexes+name);if(own instanceof ArrayBuffer)return {binding,bytes:own};
+  if(await scope.PicoOwn.get(ROUTES.pgn_audio+audio))return {binding,bytes:await bytes('pgn_indexes',name,key)};
+  let m=await manifest(key);
   if(!m.pgn_indexes?.[name]&&key)m=await manifest(key,{refresh:true});
   if(m.pgn_audio[audio]?.source_sha256!==binding.source_sha256||m.pgn_audio[audio]?.sha256!==binding.sha256)throw Error('Private audio identity changed');
   return {binding,bytes:await bytes('pgn_indexes',name,key,{entries:m})};
  }
- scope.PrivateMedia=Object.freeze({bytes,prepare,mime,audioBinding,audioSyncIndex});
+ scope.PrivateMedia=Object.freeze({route:(group,name)=>ROUTES[group]+name,bytes,prepare,mime,audioBinding,audioSyncIndex});
 })(globalThis);

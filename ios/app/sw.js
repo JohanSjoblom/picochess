@@ -1,5 +1,5 @@
-const VERSION = '0.20.31';
-const CACHE="pico-original-preview-0231-main-private";const FILES=@FILES@;const LAZY=[];
+const VERSION = '0.20.32';
+const CACHE="pico-original-preview-0232-main-private";const FILES=@FILES@;const LAZY=[];
 const EXACT_STATIC_HASH=@HASHES@;
 const LAZY_HASH={'/engine/full/stockfish-19-single.js':'e0e7d840d43fdd3070ff90390573dc75f89ff36798ac94b9daf1e5a83343fd08','/engine/full/stockfish-19-single.wasm':'991bede2f253ebb08ff01fcc48270f4b9c8e66b12d5bd5f8d6f52eb3e3b3a740'};
 const previousCaches=async()=> (await caches.keys()).filter(k=>k.startsWith('pico-original-preview-')&&k!==CACHE);
@@ -35,9 +35,23 @@ function privatePreviewBytes(name) {
     read.onsuccess=()=>data=read.result;tx.oncomplete=()=>{db.close();resolve(data)};tx.onerror=()=>{db.close();reject(tx.error)};tx.onabort=()=>{db.close();reject(tx.error)};};
  });
 }
+// Files loaded on this device win over the ones from the home server.
+const OWN_TYPES={js:'text/javascript',mjs:'text/javascript',wasm:'application/wasm',json:'application/json',html:'text/html',css:'text/css',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',webp:'image/webp',txt:'text/plain'};
+const isolated=type=>({'Content-Type':type,'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'require-corp','Cache-Control':'private, no-store'});
+// Packs may come from another home server than the app itself (start page or config.js).
+async function libraryFetch(request){
+ let c=null;try{c=await privatePreviewBytes('config:library')}catch{}
+ if(!c?.url||c.url===location.origin)return fetch(request);
+ const u=new URL(request.url),headers=new Headers();for(const k of ['Authorization','Content-Type'])if(request.headers.has(k))headers.set(k,request.headers.get(k));
+ if(!headers.has('Authorization')&&c.key)headers.set('Authorization','Bearer '+c.key);
+ const r=await fetch(c.url+u.pathname+u.search,{method:request.method,headers,mode:'cors',credentials:'omit',cache:'no-store',signal:request.signal,...(request.method==='POST'?{body:await request.arrayBuffer()}:{})});
+ const out=new Headers(isolated(r.headers.get('Content-Type')||'application/octet-stream'));if(r.headers.has('Content-Length')&&!r.headers.has('Content-Encoding'))out.set('Content-Length',r.headers.get('Content-Length'));
+ return new Response(r.status===204?null:r.body,{status:r.status,headers:out});
+}
 async function privatePreviewResponse(request,path) {
+ try{const own=await privatePreviewBytes('own:'+path);if(own instanceof ArrayBuffer)return new Response(own,{headers:isolated(OWN_TYPES[path.split('.').pop().toLowerCase()]||'application/octet-stream')});}catch{}
  const entry=PRIVATE_PREVIEW[path];
- if(!entry)return fetch(request);
+ if(!entry)return libraryFetch(request);
  try {
   const data=await privatePreviewBytes('preview:'+entry.sha256);
   if(data instanceof ArrayBuffer&&data.byteLength===entry.size){
@@ -45,9 +59,12 @@ async function privatePreviewResponse(request,path) {
    if(digest===entry.sha256)return new Response(data,{headers:{'Content-Type':entry.mime,'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Embedder-Policy':'require-corp','Cache-Control':'private, no-store'}});
   }
  }catch{}
- return fetch(request);
+ return libraryFetch(request);
 }
-self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method==='GET'&&u.origin===location.origin&&Object.hasOwn(PRIVATE_PREVIEW,u.pathname)){e.respondWith(privatePreviewResponse(e.request,u.pathname));return;}if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/private-preview/')||u.pathname.startsWith('/private-dos/')||u.pathname.startsWith('/private-mame/')||u.pathname.startsWith('/private-historic/')||u.pathname.startsWith('/private-books/')||u.pathname.startsWith('/private-voices/')||u.pathname.startsWith('/private-media/')||u.pathname.startsWith('/private-pgn/')||u.pathname.startsWith('/private-battle/')||u.pathname==='/version.json')return;
+const LIBRARY=/^\/private-(?:preview|dos|mame|historic|books|voices|media|pgn|battle|library)\//;
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==location.origin||u.pathname==='/version.json')return;
+if(LIBRARY.test(u.pathname)){if(e.request.method==='GET'&&u.pathname.startsWith('/private-preview/'))e.respondWith(privatePreviewResponse(e.request,u.pathname));else if(e.request.method==='GET'||e.request.method==='POST')e.respondWith(libraryFetch(e.request));return;}
+if(e.request.method!=='GET')return;
 const path=u.pathname==='/'?'/index.html':u.pathname;if(!FILES.includes(path))return;
 e.respondWith((async()=>{const c=await caches.open(CACHE),cached=await c.match(path);if(cached)return cached;
 if(LAZY.includes(path)){const migrated=await migrateLazy(path,c);if(migrated)return migrated;}

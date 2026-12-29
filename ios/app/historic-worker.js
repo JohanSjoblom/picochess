@@ -1,4 +1,4 @@
-importScripts('./pyodide/pyodide.js');
+importScripts('./pyodide/pyodide.js','./own-files.js');
 let pending=[],handler,analysis=false,held=null,starting=false;
 function dispatch(data){
  const line=String(data.line).trim();
@@ -25,6 +25,7 @@ async function privateStore(name,value){
  try{return await new Promise((resolve,reject)=>{const tx=db.transaction('files',value?'readwrite':'readonly');const rq=value?tx.objectStore('files').put(value,name):tx.objectStore('files').get(name);let result;rq.onsuccess=()=>result=rq.result;tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}finally{db.close();}
 }
 async function verifiedSource(entry,key){
+ const own=await PicoOwn.get('/private-historic/'+entry.pythonSource);if(own instanceof ArrayBuffer)return own;
  if(!entry.privateSource){const r=await fetch('./historic/'+entry.pythonSource);if(!r.ok)throw Error(entry.pythonSource);return await r.arrayBuffer()}
  const storageKey='historic:'+entry.id+':'+entry.sourceDigest;
  const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');

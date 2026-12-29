@@ -55,7 +55,8 @@ These files are not in the repository. Put them into `ios/inputs`:
 This gives an app with Stockfish 18 Lite as opponent and Tutor. More engines are
 optional: put self-built WebAssembly engines into a folder and pass it with
 `--engines`. They appear in the menu only when their files are there. Paths and
-levels are in `app/engine-catalog.json`.
+levels are in `app/engine-catalog.json`. Use `--with-library` if users load historical engines, Retro or
+DOS packs: it keeps those entries in the menu.
 
 ## Home server
 
@@ -73,6 +74,70 @@ Special). `manufacturer` is a free text for the subgroup in the menu.
 To unlock a private library on a device, run `python3 ios/server/pair-private-library.py`
 and enter the code in the app.
 
+## Packs from files
+
+Everything the home server offers can also be loaded without a server. On the start page open
+"Load packs from files on this device" and choose one or more files. The app recognises:
+
+| File | Contents |
+| --- | --- |
+| Pack ZIP | Any mixture of the folders below, with or without a top folder |
+| `mm5.zip` in `roms/`, or chosen directly | MAME ROM set with its MAME name |
+| ZIP with a `.lay` file, or in `artwork/` | MAME artwork, named like the driver |
+| `.bin`, or in `books/` | Polyglot opening book |
+| ZIP with `<language>/<name>/*.ogg` or `*.mp3` | Voice |
+| `.py`, or in `historic/` | Historical engine from the catalogue |
+| `.pgn` and `.mp3`/`.ogg` with the same name, or `pgn/games`, `pgn/audio`, `pgn/indexes` | Games for the PGN Replay engine |
+| ZIP with the original program, or `dos/` | One of the six DOS programs |
+
+Own versions do not need the checksums of a home server. Two limits are technical: a DOS program must
+be the exact release its adapter was written for, because the adapter reads that program's memory. A
+MAME machine must be part of the MAME build in the app.
+
+### Your own engine packs
+
+The app has three packs: Retro, Modern and Special. An engine is a folder with an `engine.json`. Folders
+between the pack and the engine become its group in the menu. They are optional, use any names you like:
+
+```
+Modern.zip
+  Modern/
+    PlainFish/                    no group
+      engine.json
+      worker.js
+      plainfish.wasm
+    My favourites/                group "My favourites"
+      OtherFish/
+        engine.json
+        worker.js
+```
+
+```json
+{
+  "name": "Plain Fish",
+  "worker": "worker.js",
+  "elo": "2400",
+  "level": "Strong",
+  "levels": { "Easy": { "Skill Level": "1" }, "Strong": { "Skill Level": "20" } }
+}
+```
+
+Only `name` is required. The worker receives UCI commands with `postMessage` and answers one line per
+message. A chess computer uses `"driver": "mm5"`, `"roms": ["mm5.zip"]` and optionally
+`"artwork": "mm5.zip"` instead of `worker`. The driver must have an interface in `retro-runtime/`.
+
+`python3 make-packs.py <folder>` in the server folder turns the library of a home server into such pack
+files.
+
+## Settings of one installation
+
+`app/config.js` holds everything that differs between installations: the packs on the start page, the
+address of the home server (`libraryUrl`) and a new address for the app (`movedTo`). The home server
+address can also be entered on the start page. To let an app from another address use a home server, list
+that address in `dist/allowed-origins.json` on the server, for example `["https://chess.example.org"]`.
+Both sides need HTTPS certificates that the iPad trusts. App updates always come from the address the app
+was installed from. `movedTo` shows a link to the new one.
+
 ## Not included
 
 ROMs, MAME artwork, DOS programs, historical engines, opening books, additional
@@ -82,9 +147,6 @@ voices, PGN audio, neural networks and compiled engines. Users supply their own.
 
 - The download lists for a home-server library are empty here. A documented
   format, so that every user can build such a library, is still missing.
-- Local files: one DOS ZIP, retro ROM ZIPs and MAME artwork ZIPs can be chosen on the
-  start page, but only with the checksums in the catalogue. Importing the other pack
-  types and own versions from files is planned.
 - Stable shared interfaces should replace the run-time adapters in
   `app/browser_boot.py` and `app/browser_platform.py` where that makes sense.
 - Physical e-boards are limited. Safari has no Web Bluetooth or Web Serial.

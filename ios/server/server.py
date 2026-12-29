@@ -12,6 +12,10 @@ WWW=BASE/'www'
 from local_lan import configured,interface_network,allowed
 LOCAL_MODE=configured(BASE) and (not os.environ.get('PICO_TEST_PORT') or os.environ.get('PICO_TEST_LOCAL_MODE')=='1')
 LAN_MONITOR=None
+# Other https addresses whose app may use this library, for example ["https://chess.example.org"]. Default: none.
+_origins=BASE/'allowed-origins.json'
+ORIGINS=frozenset(json.loads(_origins.read_text())) if _origins.is_file() else frozenset()
+assert all(isinstance(o,str) and o.startswith('https://') and o.count('/')==2 for o in ORIGINS),'allowed-origins.json: https addresses without a path only'
 sys.path.insert(0,str(BASE/'server-deps'))
 PRIVATE=BASE.parent/'Private-MAME'
 CERT=BASE/'zertifikate'
@@ -108,8 +112,15 @@ def compatible_pgn_cache(target):
         return cached
     except OSError:return None
 class Handler(http.server.SimpleHTTPRequestHandler):
+    def listed(self):return self.headers.get('Origin') in ORIGINS and urlsplit(self.path).path.startswith('/private-')
+    def do_OPTIONS(self):
+        if not self.listed():self.send_error(403);return
+        self.send_response(204);self.send_header('Access-Control-Allow-Methods','GET, HEAD, POST');self.send_header('Access-Control-Allow-Headers','Authorization, Content-Type')
+        if self.headers.get('Access-Control-Request-Private-Network')=='true':self.send_header('Access-Control-Allow-Private-Network','true')
+        self.send_header('Content-Length','0');self.end_headers()
     extensions_map={**http.server.SimpleHTTPRequestHandler.extensions_map,'.js':'text/javascript','.wasm':'application/wasm','.webmanifest':'application/manifest+json'}
     def end_headers(self):
+        if getattr(self,'headers',None) is not None and self.listed():self.send_header('Access-Control-Allow-Origin',self.headers['Origin']);self.send_header('Vary','Origin')
         for key,value in [('Cross-Origin-Opener-Policy','same-origin'),('Cross-Origin-Embedder-Policy','require-corp'),('Cross-Origin-Resource-Policy','same-origin'),('Cache-Control','no-store')]:self.send_header(key,value)
         super().end_headers()
     def log_message(self,format,*args):
@@ -117,7 +128,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         pass
     def local_access(self,post=False):
         lan_ip,lan_net=LAN_MONITOR.state if LAN_MONITOR is not None else (None,None)
-        return LOCAL_MODE and allowed(self,lan_ip,lan_net,post=post)
+        return LOCAL_MODE and allowed(self,lan_ip,lan_net,post=post,origins=ORIGINS if self.listed() else ())
     def private_status(self,head=False):
         body=json.dumps({'local':bool(self.local_access())}).encode()
         self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','private, no-store');self.end_headers()
@@ -136,7 +147,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             valid=u.hostname and not u.username and not u.password and not u.path and not u.query and not u.fragment and u.port==self.server.server_port
         except ValueError:
             valid=False
-        if not valid or origin!='https://'+host or self.headers.get('Sec-Fetch-Site')=='cross-site' or not key or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+key):
+        if not valid or not self.listed() and (origin!='https://'+host or self.headers.get('Sec-Fetch-Site')=='cross-site') or not key or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+key):
             self.send_error(403);return
         self.send_response(204)
         self.send_header('Set-Cookie','pico_preview='+private_cookie(key)+'; Path=/private-preview/; Secure; HttpOnly; SameSite=Strict')
@@ -148,7 +159,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # The private HTTPS client must know that code; no LAN-wide bypass.
         try:
             client=ipaddress.ip_address(self.client_address[0]);host=self.headers.get('Host','');origin=self.headers.get('Origin','');u=urlsplit('https://'+host)
-            if not (client.is_private or client.is_loopback) or not u.hostname or u.username or u.password or u.path or u.query or u.fragment or u.port!=self.server.server_port or origin!='https://'+host or self.headers.get('Sec-Fetch-Site')=='cross-site':raise PermissionError('Origin not allowed')
+            if not (client.is_private or client.is_loopback) or not u.hostname or u.username or u.password or u.path or u.query or u.fragment or u.port!=self.server.server_port or not self.listed() and (origin!='https://'+host or self.headers.get('Sec-Fetch-Site')=='cross-site'):raise PermissionError('Origin not allowed')
             if self.headers.get('Content-Type','').split(';')[0]!='application/json':raise ValueError('JSON required')
             n=int(self.headers.get('Content-Length','0'))
             if not 0<n<=128:raise ValueError('Invalid length')
@@ -201,7 +212,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             try:key='' if LOCAL_MODE else (PRIVATE/'.access-key').read_text().strip()
             except OSError:key=''
             host=self.headers.get('Host','');origin=self.headers.get('Origin')
-            if (origin is not None and origin!='https://'+host) or self.headers.get('Sec-Fetch-Site') not in (None,'same-origin','none') or not (self.local_access() if LOCAL_MODE else (key and hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+key))):
+            if not self.listed() and ((origin is not None and origin!='https://'+host) or self.headers.get('Sec-Fetch-Site') not in (None,'same-origin','none')) or not (self.local_access() if LOCAL_MODE else (key and hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+key))):
                 self.send_error(403);return
             try:
                 if MEDIA_MANIFEST.is_symlink() or not MEDIA_MANIFEST.is_file():raise ValueError('Unsafe media manifest')
@@ -245,7 +256,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             try:key='' if LOCAL_MODE else (PRIVATE/'.access-key').read_text().strip()
             except OSError:key=''
             host=self.headers.get('Host','');origin=self.headers.get('Origin')
-            if (origin is not None and origin!='https://'+host) or self.headers.get('Sec-Fetch-Site') not in (None,'same-origin','none') or not (self.local_access() if LOCAL_MODE else (key and hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+key))):
+            if not self.listed() and ((origin is not None and origin!='https://'+host) or self.headers.get('Sec-Fetch-Site') not in (None,'same-origin','none')) or not (self.local_access() if LOCAL_MODE else (key and hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+key))):
                 self.send_error(403);return
             name=path.removeprefix('/private-pgn/indexes/')
             if Path(name).name!=name:self.send_error(404);return

@@ -19,7 +19,7 @@ def interface_network():
         net=ipaddress.ip_network(f'{addr}/{ipaddress.IPv4Address(bits)}',strict=False)
         if any(net.subnet_of(n) for n in RFC1918) and ip in net and net.prefixlen>=16:return ip,net
     return None,None
-def allowed(handler,lan_ip,lan_net,post=False):
+def allowed(handler,lan_ip,lan_net,post=False,origins=()):
     try:
         # Kernel peer AND destination. Local direct requests only. Proxy headers
         # are rejected outright even if a reverse proxy itself is on the LAN.
@@ -40,6 +40,8 @@ def allowed(handler,lan_ip,lan_net,post=False):
         if host.lower() not in hosts:return False
         expected='https://'+host
         origin=h.get('Origin')
+        # An app from another address, listed by the owner in allowed-origins.json.
+        if origin in origins:return True
         if (post and origin!=expected) or (origin is not None and origin!=expected):return False
         if h.get('Sec-Fetch-Site') not in (None,'same-origin','none'):return False
         referer=h.get('Referer')

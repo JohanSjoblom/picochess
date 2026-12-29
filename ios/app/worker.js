@@ -1,6 +1,6 @@
 'use strict';
 const engineFiles=new Map();
-importScripts('./pyodide/pyodide.js','./private-media.js');
+importScripts('./pyodide/pyodide.js','./own-files.js','./private-media.js');
 let py,receive,exited,api={},prefsTimer;
 function savePrefsSoon(){clearTimeout(prefsTimer);prefsTimer=setTimeout(()=>{if(api.exportPrefs)emit('preferences',{data:api.exportPrefs()})},350);}
 const emit=(type,fields={})=>postMessage({type,...fields});
@@ -19,7 +19,8 @@ async function ensureNarrator(voice){
  const task=(async()=>{try{
   const cache='preview:'+e.sha256;let bytes;
   try{bytes=await assetReadWrite(cache)}catch{}
-  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==e.size||await narratorDigest(bytes)!==e.sha256){
+  const own=await PicoOwn.get('/private-preview/'+e.path);if(own instanceof ArrayBuffer)bytes=own;
+  else if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==e.size||await narratorDigest(bytes)!==e.sha256){
    const headers=privateKey?{Authorization:'Bearer '+privateKey}:{};
    const r=await fetch('/private-preview/'+e.path,{headers,credentials:'same-origin',cache:'no-store'});
    if(!r.ok)throw Error('Private Narrator unavailable: '+r.status);bytes=await r.arrayBuffer();
@@ -31,10 +32,10 @@ async function ensureNarrator(voice){
  narratorTasks.set(voice,task);try{return await task}finally{narratorTasks.delete(voice)}
 }
 
-let pgnGames=null,pgnImport=null,pgnLoaded=false;
+let ownPgn=false,pgnGames=null,pgnImport=null,pgnLoaded=false;
 async function ensurePgnGames(){
  if(pgnLoaded)return true;if(pgnImport)return pgnImport;
- pgnImport=(async()=>{try{for(const n of pgnGames){try{const bytes=await PrivateMedia.bytes('pgn_games',n,privateKey);py.FS.writeFile('/opt/picochess/engines/pgn_engine/pgn_games/'+n,new Uint8Array(bytes));}catch(e){if(n!=='seirawan_karpov_hamburg_1982.pgn')throw e;emit('notice',{message:'New Hamburg commentary game unavailable; prepare the updated private PGN pack and reload.'});}}pgnLoaded=true;return true;}catch(e){emit('notice',{message:'Private PGN library: '+String(e.message||e)});return false;}})();
+ pgnImport=(async()=>{try{for(const n of pgnGames){try{const bytes=await PrivateMedia.bytes('pgn_games',n,privateKey);py.FS.writeFile('/opt/picochess/engines/pgn_engine/pgn_games/'+n,new Uint8Array(bytes));}catch(e){if(n!=='seirawan_karpov_hamburg_1982.pgn'){if(ownPgn)continue;throw e;}emit('notice',{message:'New Hamburg commentary game unavailable; prepare the updated private PGN pack and reload.'});}}pgnLoaded=true;return true;}catch(e){emit('notice',{message:'Private PGN library: '+String(e.message||e)});return false;}})();
  try{return await pgnImport}finally{pgnImport=null;}
 }
 async function assetDB(){
@@ -51,6 +52,8 @@ async function ensureBook(path,notify=true){
  try{if(py.FS.analyzePath(target).exists)return true;}catch{}
  if(bookImports.has(path))return await bookImports.get(path);
  const task=(async()=>{try{
+  const own=await PicoOwn.get('/private-books/'+entry.name);
+  if(own instanceof ArrayBuffer){py.FS.mkdirTree(target.slice(0,target.lastIndexOf('/')));py.FS.writeFile(target,new Uint8Array(own));return true;}
   const cacheID='book:'+entry.name+':'+entry.sha256;
   let bytes=null;
   try{bytes=await assetReadWrite(cacheID)}catch{}
@@ -73,6 +76,8 @@ async function ensureVoice(id){
  const entry=voiceManifest[id];if(!entry)return false;
  if(voiceImports.has(id))return await voiceImports.get(id);
  const task=(async()=>{try{
+  const own=await PicoOwn.get('/private-voices/'+entry.name);
+  if(own?.files){const dir='/upstream/talker/voices/'+id.replace(':','/')+'/';py.FS.mkdirTree(dir);for(const [n,b] of Object.entries(own.files))py.FS.writeFile(dir+n,new Uint8Array(b));loadedVoices.add(id);emit('voice-status',{loaded:[...loadedVoices]});return true;}
   const cacheID='voice:'+id+':'+entry.sha256;
   let bytes=null;try{bytes=await assetReadWrite(cacheID)}catch{}
   const digest=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -141,20 +146,32 @@ onmessage=async({data:d})=>{
    for(const name of ['narrator-overlay.zip','narrator-template.zip'])py.unpackArchive(await fetchBytes(name),'zip',{extractDir:'/upstream'});
    narratorManifest=JSON.parse(new TextDecoder().decode(await fetchBytes('narrator-packs.json')));
    voiceManifest=JSON.parse(new TextDecoder().decode(await fetchBytes('private-voices.json')));
-   py.FS.writeFile('/upstream/talker/voices/voices.ini',await fetchBytes('voice-catalog.ini'));
+   const ownPaths=await PicoOwn.paths();let voiceIni=new TextDecoder().decode(await fetchBytes('voice-catalog.ini'));
+   for(const path of ownPaths){const m=/^\/private-voices\/(own-([a-z]{2})-(.+)\.zip)$/.exec(path);if(!m||voiceManifest[m[2]+':'+m[3]])continue;
+    voiceManifest[m[2]+':'+m[3]]={name:m[1]};const label=m[3].replace(/_/g,' '),row='    [['+m[3]+']]\n        small = '+label.slice(0,6)+'\n        medium = '+label.slice(0,8)+'\n        large = '+label.slice(0,11)+'\n',head=new RegExp('^\\['+m[2]+'\\][^\\n]*\\n','m');
+    voiceIni=head.test(voiceIni)?voiceIni.replace(head,h=>h+row):voiceIni.trimEnd()+'\n['+m[2]+']\n'+row;}
+   py.FS.writeFile('/upstream/talker/voices/voices.ini',voiceIni);
    py.FS.writeFile('/upstream/private-voices.json',JSON.stringify(voiceManifest));
    for(const name of Object.keys(voiceManifest))py.FS.mkdirTree('/upstream/talker/voices/'+name.replace(':','/'));
    emit('voice-status',{loaded:[...loadedVoices]});
    bookManifest=JSON.parse(new TextDecoder().decode(await fetchBytes('private-books.json')));
    py.FS.mkdirTree('/upstream/books');
-   py.FS.writeFile('/upstream/books/books.ini',await fetchBytes('books/books.ini'));
+   let bookIni=new TextDecoder().decode(await fetchBytes('books/books.ini'));
+   for(const path of ownPaths.filter(p=>p.startsWith('/private-books/')&&p.endsWith('.bin'))){const n=path.slice(15);bookManifest['books/'+n]??={name:n};if(!bookIni.includes('['+n+']')){const l=n.slice(0,-4);bookIni=bookIni.trimEnd()+'\n\n['+n+']\nsmall = '+l.slice(0,6)+'\nmedium = '+l.slice(0,8)+'\nlarge = '+l.slice(0,11)+'\n';}}
+   py.FS.writeFile('/upstream/books/books.ini',bookIni);
    py.FS.writeFile('/upstream/books/a-nobook.bin',new Uint8Array());
    py.FS.writeFile('/upstream/private-books.json',JSON.stringify(bookManifest));
-   let catalog=JSON.parse(new TextDecoder().decode(await fetchBytes('engine-catalog.json')));
+   let catalog=JSON.parse(new TextDecoder().decode(await fetchBytes('engine-catalog.json')));catalog.push(...await PicoOwn.catalog());
    if(Array.isArray(d.enabledEngineIds)){const allowed=new Set(d.enabledEngineIds.filter(id=>typeof id==='string'));allowed.add('stockfish');catalog=catalog.filter(e=>allowed.has(e.id));}
    await Promise.all(catalog.filter(e=>e.profileFile).map(async entry=>{entry.profileText=new TextDecoder().decode(await fetchBytes(entry.profileFile))}));
+   const pgn=JSON.parse(new TextDecoder().decode(await fetchBytes('pgn-catalog.json'))),pgnEntry=catalog.find(e=>e.id==='pgn_engine');
+   ownPgn=ownPaths.some(p=>p.startsWith('/private-pgn/'));
+   for(const path of ownPaths.filter(p=>p.startsWith('/private-pgn/games/'))){
+    const n=path.slice(19);if(pgn.games.includes(n))continue;pgn.games.push(n);if(!pgnEntry)continue;
+    const audio=n.replace(/\.pgn$/,'.ogg'),root='/opt/picochess/engines/pgn_engine/';
+    pgnEntry.profileText=(pgnEntry.profileText||'').trimEnd()+'\n\n['+n.slice(0,-4)+']\nAnalysis=false\npgn_game_file = '+root+'pgn_games/'+n+(ownPaths.includes('/private-pgn/audio/'+audio)?'\npgn_audio_file = '+root+'pgn_audio/'+audio:'')+'\nmax_guess = 0\nthink_time = 1\n';
+   }
    py.FS.writeFile('/upstream/engine-catalog.json',JSON.stringify(catalog));
-   const pgn=JSON.parse(new TextDecoder().decode(await fetchBytes('pgn-catalog.json')));
    // The original main loop reads PGN metadata, independently of the UCI worker.
    py.FS.mkdirTree('/opt/picochess/engines/pgn_engine/pgn_games');
    pgnGames=pgn.games;py.FS.writeFile('/upstream/pgn-catalog.json',JSON.stringify(pgn)); // no private PGN download during ordinary engine startup

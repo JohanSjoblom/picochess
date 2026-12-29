@@ -1,0 +1,19 @@
+# Build output, local inputs and everything that belongs to a private home server.
+/dist*/
+/inputs/
+/engines/
+__pycache__/
+*.wasm
+*.wasm.part-*
+*.nnue
+*.key
+*.crt
+*.pem
+*.ogg
+*.mp3
+*.zip
+.access-key
+private-*-manifest.json
+
+# The repository ignores books/ everywhere; this file is only the menu list.
+!/app/books/

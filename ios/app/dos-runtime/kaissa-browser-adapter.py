@@ -1,27 +1,49 @@
 # Original source SHA256 161e758a1eda0f4b1c62795c3ee18ac18f6fcccaa6722698f9e4282e21c766b8
 # Generated asynchronous adaptation; no original game assets included.
-import asyncio,base64,time
+import asyncio, base64, time
 from functools import partial
-from js import kaissaRPC,kaissaStopRequested
+from js import kaissaRPC, kaissaStopRequested
+
+
 class BrowserDosbox:
-    async def screenshot(self,timeout=4):
-        r=await kaissaRPC('frame')
+    async def screenshot(self, timeout=4):
+        r = await kaissaRPC("frame")
         return bytes(r.ppm.to_py())
-    async def key(self,key,*,alt=False,hold=None):
-        code={'enter':257,'escape':256,'space':32,'tab':258,'right':262,'left':263,'down':264,'up':265,'previous':91,'delete':261}.get(key)
-        if code is None:code=ord(key.upper())
-        await kaissaRPC('key',code,alt,1000*(hold if hold is not None else (.07 if alt else .05)))
-    async def write_position(self,data):
-        await kaissaRPC('write',base64.b64encode(data).decode())
+
+    async def key(self, key, *, alt=False, hold=None):
+        code = {
+            "enter": 257,
+            "escape": 256,
+            "space": 32,
+            "tab": 258,
+            "right": 262,
+            "left": 263,
+            "down": 264,
+            "up": 265,
+            "previous": 91,
+            "delete": 261,
+        }.get(key)
+        if code is None:
+            code = ord(key.upper())
+        await kaissaRPC("key", code, alt, 1000 * (hold if hold is not None else (0.07 if alt else 0.05)))
+
+    async def write_position(self, data):
+        await kaissaRPC("write", base64.b64encode(data).decode())
+
     async def close(self):
-        await kaissaRPC('quit')
+        await kaissaRPC("quit")
+
+
 class AsyncStop:
-    def is_set(self):return bool(kaissaStopRequested())
-    async def wait(self,seconds):
-        end=time.monotonic()+seconds
-        while not self.is_set() and time.monotonic()<end:
-            await asyncio.sleep(min(.025,max(0,end-time.monotonic())))
+    def is_set(self):
+        return bool(kaissaStopRequested())
+
+    async def wait(self, seconds):
+        end = time.monotonic() + seconds
+        while not self.is_set() and time.monotonic() < end:
+            await asyncio.sleep(min(0.025, max(0, end - time.monotonic())))
         return self.is_set()
+
 
 """Position matching and stable recognition of emulated moves."""
 
@@ -53,12 +75,14 @@ class StableMove:
         now = time.monotonic()
         if candidate != self.candidate:
             self.candidate, self.since = candidate, now
-        if candidate is not None and now - self.since >= .5:
+        if candidate is not None and now - self.since >= 0.5:
             return candidate
         return None
 
+
 def layout(board):
     return board.board_fen()
+
 
 def legal_results(board):
     matches = {}
@@ -67,6 +91,7 @@ def legal_results(board):
         matches[layout(board)] = move
         board.pop()
     return matches
+
 
 def parse_position(words):
     if not words:
@@ -88,15 +113,14 @@ def parse_position(words):
                 raise ValueError("Null moves are unsupported.")
             board.push(move)
     return board
+
+
 """Drive the 1990 Kaissa 1.10 DOS edition from the LONDON directory."""
 
 import hashlib
 import time
 
 import chess
-
-
-
 
 PROGRAM = ("CHESS", "KAISSA", "LONDON")
 RELEASE = "61e00ab72562fc17427f5ad9ea0ed8e58502092c31bf2b517edf7344fbb1c8c3"
@@ -122,8 +146,8 @@ def position_file(board):
         lines.append(prefix + ",".join(pieces) + ".")
     lines.append("0" if board.turn == chess.WHITE else "1")
     for color in (chess.WHITE, chess.BLACK):
-        castle = (8 if board.has_queenside_castling_rights(color) else 0)
-        castle |= (4 if board.has_kingside_castling_rights(color) else 0)
+        castle = 8 if board.has_queenside_castling_rights(color) else 0
+        castle |= 4 if board.has_kingside_castling_rights(color) else 0
         lines.append(str(castle))
     lines.append(str(board.ep_square if board.ep_square is not None else -1))
     return "\r\n".join(lines).encode("ascii")
@@ -141,9 +165,11 @@ def square_center(square):
 
 def sprite(frame, square):
     x, y = square_center(square)
-    return bytes(1 if (pixel := frame[i:i + 3]) == WHITE else 2 if pixel == BLACK else 0
-                 for row in range(y - 10, y + 10)
-                 for i in range((row * 640 + x - 4) * 3, (row * 640 + x + 5) * 3, 3))
+    return bytes(
+        1 if (pixel := frame[i : i + 3]) == WHITE else 2 if pixel == BLACK else 0
+        for row in range(y - 10, y + 10)
+        for i in range((row * 640 + x - 4) * 3, (row * 640 + x + 5) * 3, 3)
+    )
 
 
 class Kaissa:
@@ -166,14 +192,14 @@ class Kaissa:
     @staticmethod
     def _pixel(frame, x, y):
         index = (640 * y + x) * 3
-        return frame[index:index + 3]
+        return frame[index : index + 3]
 
     async def _wait(self, check, stop, seconds, message):
         expires = time.monotonic() + seconds
         while not stop.is_set() and time.monotonic() < expires:
             if answer := await check():
                 return answer
-            await stop.wait(.15)
+            await stop.wait(0.15)
         if not stop.is_set():
             raise RuntimeError(message)
         return None
@@ -196,7 +222,7 @@ class Kaissa:
                 self.templates = templates
                 return
             await self.vm.key("escape")
-            await stop.wait(.7)
+            await stop.wait(0.7)
         if not stop.is_set():
             raise RuntimeError("Kaissa did not reach its original chessboard.")
 
@@ -221,8 +247,7 @@ class Kaissa:
 
         async def selected():
             frame = await self._frame()
-            return next((row + 1 for row, y in enumerate(lines)
-                         if self._pixel(frame, x, y) == TURQUOISE), None)
+            return next((row + 1 for row, y in enumerate(lines) if self._pixel(frame, x, y) == TURQUOISE), None)
 
         current = await self._wait(selected, stop, 4, "Kaissa did not open its menu.")
         if current is None:
@@ -230,8 +255,10 @@ class Kaissa:
         steps = index + 1 - current
         for _ in range(abs(steps)):
             await self.vm.key("down" if steps > 0 else "up")
+
         async def expected_menu():
             return (await selected()) == index + 1
+
         if await self._wait(expected_menu, stop, 4, "Kaissa did not select its menu command."):
             await self.vm.key("enter")
 
@@ -248,30 +275,39 @@ class Kaissa:
         if self._pixel(frame, 96, 39) == TURQUOISE:
             await self.vm.key("escape")
         opening = chess.Board()
-        if not await self._wait(partial(self._seen_matches, opening.board_fen()), stop, 5,
-                          "Kaissa did not reset its board for position setup."):
+        if not await self._wait(
+            partial(self._seen_matches, opening.board_fen()),
+            stop,
+            5,
+            "Kaissa did not reset its board for position setup.",
+        ):
             return
         moves = ("a2a3", "a7a6") if board.turn == chess.WHITE else ("a2a3",)
         for uci in moves:
             move = opening.push_uci(uci)
             await self._send_move(move, stop)
-            if not await self._wait(partial(self._seen_matches, opening.board_fen()), stop, 5,
-                              "Kaissa could not set the active color for position setup."):
+            if not await self._wait(
+                partial(self._seen_matches, opening.board_fen()),
+                stop,
+                5,
+                "Kaissa could not set the active color for position setup.",
+            ):
                 return
         await self.vm.write_position(position_file(board))
         await self._choose("s", 3, stop)
-        if await stop.wait(.25):
+        if await stop.wait(0.25):
             return
         for char in POSITION_FILE.lower():
             await self.vm.key(char)
         await self.vm.key("enter")
-        if await stop.wait(.35):
+        if await stop.wait(0.35):
             return
         frame = await self._frame()
         if self._pixel(frame, 96, 87) == TURQUOISE:
             await self.vm.key("escape")
-        if await self._wait(partial(self._seen_matches, board.board_fen()), stop, 5,
-                      "Kaissa did not load the requested position."):
+        if await self._wait(
+            partial(self._seen_matches, board.board_fen()), stop, 5, "Kaissa did not load the requested position."
+        ):
             self.board = board.copy()
 
     async def _cursor(self):
@@ -286,8 +322,7 @@ class Kaissa:
     async def _move_cursor(self, current, target, stop):
         dx = chess.square_file(target) - chess.square_file(current)
         dy = chess.square_rank(target) - chess.square_rank(current)
-        for count, key in ((abs(dx), "right" if dx > 0 else "left"),
-                           (abs(dy), "up" if dy > 0 else "down")):
+        for count, key in ((abs(dx), "right" if dx > 0 else "left"), (abs(dy), "up" if dy > 0 else "down")):
             for _ in range(count):
                 if stop.is_set():
                     return
@@ -305,7 +340,7 @@ class Kaissa:
         if stop.is_set():
             return
         await self.vm.key("enter")
-        if move.promotion and not await stop.wait(.32):
+        if move.promotion and not await stop.wait(0.32):
             # The original piece-choice window reads the indicated letter.
             await self.vm.key({chess.QUEEN: "q", chess.ROOK: "r", chess.BISHOP: "b", chess.KNIGHT: "n"}[move.promotion])
 
@@ -322,9 +357,7 @@ class Kaissa:
 
         current = position_key(self.board)
         incoming = next_move(self.board, request) if current != request else None
-        rebuild = (current != request and incoming is None) or (
-            self.color is not None and self.color != position.turn
-        )
+        rebuild = (current != request and incoming is None) or (self.color is not None and self.color != position.turn)
         if rebuild:
             await self._load(position, stop)
             incoming = None
@@ -338,10 +371,11 @@ class Kaissa:
 
         candidates = legal_results(position)
         stable = StableMove()
+
         async def observe():
             return stable.observe(candidates.get(await self._seen()))
-        answer = await self._wait(observe, stop, 115,
-                            "Kaissa did not make a legal move on its original board.")
+
+        answer = await self._wait(observe, stop, 115, "Kaissa did not make a legal move on its original board.")
         if answer:
             self.board = position.copy()
             self.board.push(answer)
@@ -349,73 +383,89 @@ class Kaissa:
         return answer
 
 
-
 class BrowserKaissaUci:
     def __init__(self):
-        self.game=Kaissa(None,visible=True,cycles=12000,fullscreen=False)
-        self.position=chess.Board()
-        self.stop=AsyncStop()
-        self.started=False
+        self.game = Kaissa(None, visible=True, cycles=12000, fullscreen=False)
+        self.position = chess.Board()
+        self.stop = AsyncStop()
+        self.started = False
+
     def state(self):
         return self.game.board.fen()
-    async def sync(self,fen,reset=False,root=None,history_json="[]"):
+
+    async def sync(self, fen, reset=False, root=None, history_json="[]"):
         import json
-        target=chess.Board(fen)
-        history=json.loads(history_json)
-        can_replay=(root==chess.STARTING_FEN and len(history)<=200)
+
+        target = chess.Board(fen)
+        history = json.loads(history_json)
+        can_replay = root == chess.STARTING_FEN and len(history) <= 200
         if reset or can_replay:
             # Restart a real DOS VM and replay the explicitly canonical move history
             # in the original Verify Moves mode; no fabricated board or memory writes.
-            await kaissaRPC('reset')
-            self.game=Kaissa(None,visible=True,cycles=12000,fullscreen=False)
-            self.started=False
+            await kaissaRPC("reset")
+            self.game = Kaissa(None, visible=True, cycles=12000, fullscreen=False)
+            self.started = False
             await self.game._initialize(self.stop)
             if not reset and history:
-                board=chess.Board()
-                await self.game._choose("p",3,self.stop)
+                board = chess.Board()
+                await self.game._choose("p", 3, self.stop)
                 for token in history:
-                    move=board.parse_uci(token)
-                    await self.game._send_move(move,self.stop)
+                    move = board.parse_uci(token)
+                    await self.game._send_move(move, self.stop)
                     board.push(move)
-                    if not await self.game._wait(partial(self.game._seen_matches,board.board_fen()),self.stop,6,
-                                                "Original DOS board did not replay the canonical legal move"):
+                    if not await self.game._wait(
+                        partial(self.game._seen_matches, board.board_fen()),
+                        self.stop,
+                        6,
+                        "Original DOS board did not replay the canonical legal move",
+                    ):
                         raise RuntimeError("Canonical move replay interrupted")
-                if board.fen()!=target.fen():
+                if board.fen() != target.fen():
                     raise RuntimeError("Canonical history and target FEN differ")
-                self.game.board=board.copy()
+                self.game.board = board.copy()
         else:
             if self.game.templates is None:
                 await self.game._initialize(self.stop)
-            if self.game.board.fen()!=target.fen():
-                await self.game._load(target,self.stop)
-        if self.game.board.fen()!=target.fen() or await self.game._seen()!=target.board_fen():
-            raise RuntimeError('Original DOS board did not synchronize with requested FEN')
-        self.position=target.copy()
+            if self.game.board.fen() != target.fen():
+                await self.game._load(target, self.stop)
+        if self.game.board.fen() != target.fen() or await self.game._seen() != target.board_fen():
+            raise RuntimeError("Original DOS board did not synchronize with requested FEN")
+        self.position = target.copy()
         return self.game.board.fen()
-    async def command(self,line):
-        words=line.split()
-        if not words:return ''
-        if words[0]=='uci':
-            return 'id name Kaissa 1.10 (original DOS)\nid author JV ParaGraph\noption name Analysis type check default false\noption name Ponder type check default false\nuciok'
-        if words[0]=='isready':return 'readyok'
-        if words[0]=='setoption':return ''
-        if words[0]=='ucinewgame':
+
+    async def command(self, line):
+        words = line.split()
+        if not words:
+            return ""
+        if words[0] == "uci":
+            return "id name Kaissa 1.10 (original DOS)\nid author JV ParaGraph\noption name Analysis type check default false\noption name Ponder type check default false\nuciok"
+        if words[0] == "isready":
+            return "readyok"
+        if words[0] == "setoption":
+            return ""
+        if words[0] == "ucinewgame":
             if self.started:
-                await kaissaRPC('reset')
-                self.game=Kaissa(None,visible=True,cycles=12000,fullscreen=False)
-            self.position=chess.Board()
-            self.started=False
-            return ''
-        if words[0]=='position':
-            self.position=parse_position(words[1:]);return ''
-        if words[0]=='go':
-            if 'infinite' in words or 'ponder' in words:
-                raise RuntimeError('Original DOS engine does not support non-mutating infinite analysis')
-            m=await self.game.play(self.position,self.stop)
-            if m is None:raise RuntimeError('No legal guest reply; no substitute move')
+                await kaissaRPC("reset")
+                self.game = Kaissa(None, visible=True, cycles=12000, fullscreen=False)
+            self.position = chess.Board()
+            self.started = False
+            return ""
+        if words[0] == "position":
+            self.position = parse_position(words[1:])
+            return ""
+        if words[0] == "go":
+            if "infinite" in words or "ponder" in words:
+                raise RuntimeError("Original DOS engine does not support non-mutating infinite analysis")
+            m = await self.game.play(self.position, self.stop)
+            if m is None:
+                raise RuntimeError("No legal guest reply; no substitute move")
             assert m in self.position.legal_moves
-            self.started=True
-            return 'info pv '+m.uci()+'\nbestmove '+m.uci()
-        if words[0]=='quit':await self.game.close();return ''
-        return ''
-engine=BrowserKaissaUci()
+            self.started = True
+            return "info pv " + m.uci() + "\nbestmove " + m.uci()
+        if words[0] == "quit":
+            await self.game.close()
+            return ""
+        return ""
+
+
+engine = BrowserKaissaUci()

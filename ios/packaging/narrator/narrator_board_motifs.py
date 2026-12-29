@@ -1,4 +1,5 @@
 """Position-derived commentary predicates. No second engine or search."""
+
 import chess
 
 
@@ -8,19 +9,20 @@ def _file(square):
 
 def _relative(square, side):
     rank = chess.square_rank(square)
-    return rank if side else 7-rank
+    return rank if side else 7 - rank
 
 
 def _neighbor_files(file):
-    return range(max(0,file-1), min(8,file+2))
+    return range(max(0, file - 1), min(8, file + 2))
 
 
 def _isolated_undefended(board, side, square):
     pawns = board.pieces_mask(chess.PAWN, side)
-    return (board.piece_at(square) == chess.Piece(chess.PAWN, side)
-            and not any(pawns & chess.BB_FILES[f] for f in _neighbor_files(_file(square))
-                        if f != _file(square))
-            and not board.attackers_mask(side, square))
+    return (
+        board.piece_at(square) == chess.Piece(chess.PAWN, side)
+        and not any(pawns & chess.BB_FILES[f] for f in _neighbor_files(_file(square)) if f != _file(square))
+        and not board.attackers_mask(side, square)
+    )
 
 
 def _creates_isolated_undefended(before, after, move):
@@ -37,9 +39,10 @@ def _creates_isolated_undefended(before, after, move):
 
 def _passed(board, side, square):
     file = _file(square)
-    ahead = lambda enemy: _relative(enemy,side) > _relative(square,side)
-    return not any(_file(enemy) in _neighbor_files(file) and ahead(enemy)
-                   for enemy in board.pieces(chess.PAWN, not side))
+    ahead = lambda enemy: _relative(enemy, side) > _relative(square, side)
+    return not any(
+        _file(enemy) in _neighbor_files(file) and ahead(enemy) for enemy in board.pieces(chess.PAWN, not side)
+    )
 
 
 def _connected_passers(before, after, move):
@@ -49,12 +52,17 @@ def _connected_passers(before, after, move):
         return False
     start = move.from_square
     for other in after.pieces(chess.PAWN, side):
-        if (abs(_file(other)-_file(end)) == 1
-                and abs(_relative(other,side)-_relative(end,side)) <= 1
-                and _passed(after,side,other)):
-            already = (abs(_file(other)-_file(start)) == 1
-                       and abs(_relative(other,side)-_relative(start,side)) <= 1
-                       and _passed(before,side,start) and _passed(before,side,other))
+        if (
+            abs(_file(other) - _file(end)) == 1
+            and abs(_relative(other, side) - _relative(end, side)) <= 1
+            and _passed(after, side, other)
+        ):
+            already = (
+                abs(_file(other) - _file(start)) == 1
+                and abs(_relative(other, side) - _relative(start, side)) <= 1
+                and _passed(before, side, start)
+                and _passed(before, side, other)
+            )
             if not already:
                 return True
     return False
@@ -76,8 +84,7 @@ def _breaks_into_lock(before, after, move):
 
 
 def _central_distance(square):
-    return min(abs(_file(square)-x) + abs(chess.square_rank(square)-y)
-               for x in (3,4) for y in (3,4))
+    return min(abs(_file(square) - x) + abs(chess.square_rank(square) - y) for x in (3, 4) for y in (3, 4))
 
 
 def concrete_motif(snapshot, before, move, after):
@@ -91,34 +98,39 @@ def concrete_motif(snapshot, before, move, after):
         reply = snapshot.pv[1]
         if reply.to_square == end and reply in after.legal_moves and after.is_capture(reply):
             return "queen_trade"
-    if (after.is_check() or before.is_check() or before.is_castling(move)
-            or move.promotion or before.ply() < 8):
+    if after.is_check() or before.is_check() or before.is_castling(move) or move.promotion or before.ply() < 8:
         return None
     if kind == chess.PAWN:
-        if (not before.is_capture(move) and not _passed(after,side,end)
-                and _breaks_into_lock(before,after,move)):
+        if not before.is_capture(move) and not _passed(after, side, end) and _breaks_into_lock(before, after, move):
             return "pawn_break"
-        if _connected_passers(before,after,move):
+        if _connected_passers(before, after, move):
             return "connected_passers"
     if kind == chess.KING and not before.is_capture(move):
-        if any(before.is_pinned(side,sq) and not after.is_pinned(side,sq)
-               for sq in chess.SquareSet(after.occupied_co[side]) if sq != end):
+        if any(
+            before.is_pinned(side, sq) and not after.is_pinned(side, sq)
+            for sq in chess.SquareSet(after.occupied_co[side])
+            if sq != end
+        ):
             return "unpins_piece"
         heavy = chess.BB_EMPTY
-        for color in (chess.WHITE,chess.BLACK):
-            heavy |= after.pieces_mask(chess.QUEEN,color) | after.pieces_mask(chess.ROOK,color)
-        if (not heavy and _relative(start,side) < 2 <= _relative(end,side)
-                and _central_distance(end) < _central_distance(start)):
+        for color in (chess.WHITE, chess.BLACK):
+            heavy |= after.pieces_mask(chess.QUEEN, color) | after.pieces_mask(chess.ROOK, color)
+        if (
+            not heavy
+            and _relative(start, side) < 2 <= _relative(end, side)
+            and _central_distance(end) < _central_distance(start)
+        ):
             return "king_steps_up"
     if kind == chess.ROOK and _file(start) != _file(end):
         file_mask = chess.BB_FILES[_file(end)]
-        if not after.pieces_mask(chess.PAWN,side) & file_mask:
-            enemy = after.pieces_mask(chess.PAWN,not side) & file_mask
+        if not after.pieces_mask(chess.PAWN, side) & file_mask:
+            enemy = after.pieces_mask(chess.PAWN, not side) & file_mask
             targets = after.attacks_mask(end) & enemy
             if chess.popcount(enemy) == 1 and any(
-                    _relative(sq,side) > _relative(end,side) for sq in chess.scan_forward(targets)):
+                _relative(sq, side) > _relative(end, side) for sq in chess.scan_forward(targets)
+            ):
                 return "rook_semi_open"
-    if _creates_isolated_undefended(before,after,move):
+    if _creates_isolated_undefended(before, after, move):
         return "isolated_undefended_pawn"
     return None
 
@@ -155,18 +167,24 @@ def _fork_bites(board, end, targets, attacker, reply=None):
         # rook by recapture is still a consequence of this fork.
         if reply.from_square not in targets:
             return set()
-        return {take for take in board.generate_legal_captures(to_mask=chess.BB_SQUARES[end])
-                if _fork_capture_gain(board, take) > _FORK_POINTS.get(attacker, 0)}
+        return {
+            take
+            for take in board.generate_legal_captures(to_mask=chess.BB_SQUARES[end])
+            if _fork_capture_gain(board, take) > _FORK_POINTS.get(attacker, 0)
+        }
     victims = chess.BB_EMPTY
-    for square,piece in targets.items():
+    for square, piece in targets.items():
         # A forked queen can try to interpose and remain capturable at its
         # new square. Follow that piece rather than its old coordinates.
         if reply and square == reply.from_square:
             square = reply.to_square
         if board.piece_at(square) == piece:
             victims |= chess.BB_SQUARES[square]
-    return {take for take in board.generate_legal_captures(chess.BB_SQUARES[end], victims)
-            if _fork_capture_gain(board, take) > 0}
+    return {
+        take
+        for take in board.generate_legal_captures(chess.BB_SQUARES[end], victims)
+        if _fork_capture_gain(board, take) > 0
+    }
 
 
 def _fork_material(board, pv, bites, reply_capture):
@@ -177,7 +195,8 @@ def _fork_material(board, pv, bites, reply_capture):
     base = board.copy(stack=False)
     starting_value = sum(
         value * (len(base.pieces(kind, base.turn)) - len(base.pieces(kind, not base.turn)))
-        for kind, value in _FORK_POINTS.items())
+        for kind, value in _FORK_POINTS.items()
+    )
     side = base.turn
 
     # Compare against the board just after the move creating the fork, not a
@@ -188,8 +207,10 @@ def _fork_material(board, pv, bites, reply_capture):
         if ply not in base.legal_moves:
             return False
         base.push(ply)
-    value = sum(weight * (len(base.pieces(kind, side)) - len(base.pieces(kind, not side)))
-                for kind, weight in _FORK_POINTS.items())
+    value = sum(
+        weight * (len(base.pieces(kind, side)) - len(base.pieces(kind, not side)))
+        for kind, weight in _FORK_POINTS.items()
+    )
     if len(pv) == 3 and base.turn != side:
         # Do not announce a prize from a PV truncated before a known recapture.
         if any(base.generate_legal_captures(to_mask=chess.BB_SQUARES[take.to_square])):
@@ -201,17 +222,19 @@ def fork_motif(snapshot, before, move, after, *, expanded):
     """Check actual post-move threats, with no second engine or new evaluation."""
     side, end = before.turn, move.to_square
     attacker = after.piece_type_at(end)
-    if (attacker is None or move.promotion or before.is_castling(move)
-            or after.is_pinned(side, end)):
+    if attacker is None or move.promotion or before.is_castling(move) or after.is_pinned(side, end):
         return None
     checking = end in after.checkers()
     if not expanded and (attacker != chess.KNIGHT or not checking):
         return None
     prior = before.attacks(move.from_square)
-    targets = {sq: after.piece_at(sq) for sq in after.attacks(end)
-               if after.color_at(sq) == after.turn
-               and after.piece_type_at(sq) in (chess.KNIGHT,chess.BISHOP,chess.ROOK,chess.QUEEN)}
-    if not targets or (not checking and len(targets)<2):
+    targets = {
+        sq: after.piece_at(sq)
+        for sq in after.attacks(end)
+        if after.color_at(sq) == after.turn
+        and after.piece_type_at(sq) in (chess.KNIGHT, chess.BISHOP, chess.ROOK, chess.QUEEN)
+    }
+    if not targets or (not checking and len(targets) < 2):
         return None
     if not checking and not (set(targets) - set(prior)):
         return None
@@ -222,11 +245,11 @@ def fork_motif(snapshot, before, move, after, *, expanded):
         quiet.turn = side
         quiet.ep_square = None
         # Discovered checks belong to their existing, separate motif.
-        if after.is_check() or len(_fork_bites(quiet,end,targets,attacker)) < 2:
+        if after.is_check() or len(_fork_bites(quiet, end, targets, attacker)) < 2:
             return None
 
     trial = after.copy(stack=False)
-    best_reply = snapshot.pv[1] if len(snapshot.pv)>1 else None
+    best_reply = snapshot.pv[1] if len(snapshot.pv) > 1 else None
     if best_reply is not None and best_reply not in after.legal_moves:
         return None
     won = False
@@ -236,20 +259,20 @@ def fork_motif(snapshot, before, move, after, *, expanded):
         # attacker captures our fork piece, including offensive en passant.
         if takes_attacker and reply.from_square not in targets:
             return None
-        captured = (chess.PAWN if after.is_en_passant(reply) else after.piece_type_at(reply.to_square))
+        captured = chess.PAWN if after.is_en_passant(reply) else after.piece_type_at(reply.to_square)
         trial.push(reply)
         try:
-            if not takes_attacker and trial.piece_at(end) != chess.Piece(attacker,side):
+            if not takes_attacker and trial.piece_at(end) != chess.Piece(attacker, side):
                 return None
-            bites = _fork_bites(trial,end,targets,attacker,reply)
+            bites = _fork_bites(trial, end, targets, attacker, reply)
             if not bites:
                 return None
             if expanded and reply == best_reply:
-                won = _fork_material(trial,snapshot.pv,bites,captured)
+                won = _fork_material(trial, snapshot.pv, bites, captured)
         finally:
             trial.pop()
     if won:
         return "fork_material"
     if attacker == chess.KNIGHT and checking:
         return "knight_fork"
-    return _FORK_TOPICS.get(attacker,"fork_other")
+    return _FORK_TOPICS.get(attacker, "fork_other")

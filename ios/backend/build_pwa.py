@@ -8,6 +8,7 @@ ios/packaging are iPad-specific. Patches must apply cleanly or the build stops.
 Third-party runtime files are not in the repository. Pass a folder with them
 as --inputs; see "Build inputs" in ios/README.md.
 """
+
 import argparse, hashlib, io, json, re, shutil, subprocess, sys, tempfile, zipfile
 from pathlib import Path
 from engine_level_shortcut import patch_clock
@@ -36,8 +37,10 @@ def patched_core(work):
         target = work / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(REPO / name, target)
-    subprocess.run(["patch", "-p1", "--fuzz=0", "-s", "-d", str(work), "-i",
-                    str(IOS / "packaging/narrator/core.patch")], check=True)
+    subprocess.run(
+        ["patch", "-p1", "--fuzz=0", "-s", "-d", str(work), "-i", str(IOS / "packaging/narrator/core.patch")],
+        check=True,
+    )
 
 
 def voice(work, ffmpeg):
@@ -50,8 +53,10 @@ def voice(work, ffmpeg):
     ogg, mp3 = [], []
     for clip in clips:
         out = work / (clip.stem + ".mp3")
-        subprocess.run([ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(clip), "-codec:a",
-                        "libmp3lame", "-q:a", "4", str(out)], check=True)
+        subprocess.run(
+            [ffmpeg, "-nostdin", "-v", "error", "-y", "-i", str(clip), "-codec:a", "libmp3lame", "-q:a", "4", str(out)],
+            check=True,
+        )
         base = "talker/voices/en/christina/"
         ogg.append((base + clip.name, clip.read_bytes()))
         mp3.append((base + out.name, out.read_bytes()))
@@ -62,8 +67,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--inputs", type=Path, required=True)
     p.add_argument("--engines", type=Path, help="Optional folder with self-built WebAssembly engines")
-    p.add_argument("--with-library", action="store_true",
-                   help="Keep catalogue entries whose files come from the home server library")
+    p.add_argument(
+        "--with-library",
+        action="store_true",
+        help="Keep catalogue entries whose files come from the home server library",
+    )
     p.add_argument("--output", type=Path, default=IOS / "dist")
     p.add_argument("--ffmpeg", default=shutil.which("ffmpeg"))
     a = p.parse_args()
@@ -91,12 +99,21 @@ def main():
         work = Path(tmp)
         patched_core(work)
         archive(www / "upstream-core.zip", [(n, (REPO / n).read_bytes()) for n in CORE])
-        archive(www / "templates.zip", [(str(f.relative_to(REPO)),
-                patch_clock(f.read_text()).encode() if f.name == "clock.html" else f.read_bytes())
-                for f in sorted((REPO / "web/picoweb/templates").glob("*.html"))])
+        archive(
+            www / "templates.zip",
+            [
+                (
+                    str(f.relative_to(REPO)),
+                    patch_clock(f.read_text()).encode() if f.name == "clock.html" else f.read_bytes(),
+                )
+                for f in sorted((REPO / "web/picoweb/templates").glob("*.html"))
+            ],
+        )
         modules = sorted((IOS / "packaging/narrator").glob("*.py"))
-        archive(www / "narrator-overlay.zip", [(m.name, m.read_bytes()) for m in modules]
-                + [(n, (work / n).read_bytes()) for n in PATCHED])
+        archive(
+            www / "narrator-overlay.zip",
+            [(m.name, m.read_bytes()) for m in modules] + [(n, (work / n).read_bytes()) for n in PATCHED],
+        )
         archive(www / "narrator-template.zip", [(SETTINGS, (work / SETTINGS).read_bytes())])
         shutil.copyfile(work / APP_JS, www / "static/js/app.js")
         ogg, mp3 = voice(work, a.ffmpeg)

@@ -26,3 +26,23 @@ Tests/Pruefberichte/
 /Tests/**/*.png
 # Independent OEX experiments are retained locally for reference.
 /handoff/OEX sources/
+
+# DOS runtime (js-dos, Pyodide, python-chess) and its packed payload. These
+# third-party files are part of the APK. No DOS programs are in either place.
+/app/src/main/assets/dos-browser.payload
+/dos-browser/pyodide/
+/dos-browser/python-chess.zip
+/dos-browser/dos-runtime/fflate.js
+/dos-browser/dos-runtime/emulators.js
+/dos-browser/dos-runtime/wdosbox.*
+/dos-browser/dos-runtime/wlibzip.*
+
+# Optional Novag Robot recordings; the app runs without them.
+/app/src/main/assets/retro/novag-mechanical/*.wav
+
+# Additional local-only developer and media inputs.
+/Stimmen für den Bau/
+/Tests/EngineShortcutEvidence/
+/Johan-Update.log
+/Sicherung vor */
+/packaging/narrator/**/*.mp3

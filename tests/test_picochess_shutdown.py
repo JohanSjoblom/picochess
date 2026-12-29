@@ -1,4 +1,7 @@
 import asyncio
+import os
+import subprocess
+import sys
 import unittest
 
 from picochess import gather_main_tasks, wait_for_shutdown_cleanup
@@ -109,3 +112,48 @@ class TestMainTaskShutdown(unittest.IsolatedAsyncioTestCase):
             await process_queued_event(event, fail, queue)
 
         await asyncio.wait_for(queue.join(), timeout=0.1)
+
+
+class TestEndProcess(unittest.TestCase):
+    """The process must end even while a board search thread is still running."""
+
+    def _run_exit(self, worker: str, exit_status: int, worker_timeout: float) -> subprocess.CompletedProcess:
+        script = f"""
+import asyncio, threading, time
+import picochess
+
+def board_search():
+    while True:
+        time.sleep(0.1)
+
+def mail():
+    time.sleep(0.5)
+    print("mail sent", flush=True)
+
+async def main():
+    picochess.EXIT_WORKER_TIMEOUT = {worker_timeout}
+    asyncio.get_running_loop().run_in_executor(None, {worker})
+    if {worker} is board_search:
+        threading.Thread(target=board_search).start()
+    await asyncio.sleep(0.1)
+    await picochess.end_process({exit_status})
+
+asyncio.run(main())
+"""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        return subprocess.run(
+            [sys.executable, "-c", script], cwd=root, capture_output=True, text=True, timeout=60, check=False
+        )
+
+    def test_exit_does_not_wait_for_a_board_search(self):
+        result = self._run_exit("board_search", 0, 0.5)
+        self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_restart_does_not_wait_for_a_board_search(self):
+        result = self._run_exit("board_search", 75, 30)
+        self.assertEqual(75, result.returncode, result.stderr)
+
+    def test_exit_lets_a_short_job_finish(self):
+        result = self._run_exit("mail", 0, 30)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("mail sent", result.stdout)

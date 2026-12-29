@@ -1,0 +1,23 @@
+[Level 1 - 5s move]
+level = 1
+PicoTimeControl = 5
+
+[Level 2 - 10s move]
+level = 2
+PicoTimeControl = 10
+
+[Level 3 - 1m move]
+level = 3
+PicoTimeControl = 60
+
+[Level 4 - 10m move]
+level = 6
+PicoTimeControl = 600
+
+[Level 5 - 40 moves/1.5h]
+level = 4
+PicoTimeControl = 40 90 0
+
+[Level 6 - 40 moves/2h]
+level = 5
+PicoTimeControl = 40 120 0

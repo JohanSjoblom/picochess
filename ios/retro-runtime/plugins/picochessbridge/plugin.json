@@ -1,0 +1,10 @@
+{
+  "plugin": {
+    "name": "picochessbridge",
+    "description": "PicoChess local file UCI bridge",
+    "version": "0.0.1",
+    "author": "Sandro Ronco",
+    "type": "plugin",
+    "start": "false"
+  }
+}

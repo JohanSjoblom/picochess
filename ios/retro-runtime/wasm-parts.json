@@ -1,0 +1,24 @@
+{
+  "wasmParts": [
+    {
+      "file": "mmchess.wasm.part-00",
+      "size": 16777216,
+      "sha256": "b32531145cdf15d2ee38e4219763f37e4e31726d8b00233443f203bc3d2850e1"
+    },
+    {
+      "file": "mmchess.wasm.part-01",
+      "size": 16777216,
+      "sha256": "2ba873982d7f98a00b78bf119abc72cae09d9d0bd6464641298b0b25b6afd2a1"
+    },
+    {
+      "file": "mmchess.wasm.part-02",
+      "size": 16777216,
+      "sha256": "a2e999141d48a0458d373cbd06dcc2b67a8480deae5e265188a693b6cdfb07e7"
+    },
+    {
+      "file": "mmchess.wasm.part-03",
+      "size": 2395242,
+      "sha256": "6119da60e285dafb1fd91484db88dc733bb244e7f51394478813feabce1a180e"
+    }
+  ]
+}

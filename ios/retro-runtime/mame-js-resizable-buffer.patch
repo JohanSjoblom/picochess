@@ -1,0 +1,16 @@
+--- mmchess.js
++++ mmchess.js
+@@ -436,12 +436,7 @@
+ // When ALLOW_MEMORY_GROWTH is enabled, the conversion from Wasm
+ // memory to ArrayBuffer requires some additional logic.
+ function getMemoryBuffer() {
+-  try {
+-    // This method may be missing or could fail with `Memory must have a maximum`
+-    var b = wasmMemory.toResizableBuffer();
+-    return b;
+-    
+-  } catch {}
++  // Use classic Wasm ArrayBuffer views: Chrome TextDecoder rejects resizable buffers.
+   return wasmMemory.buffer;
+ }
+ 

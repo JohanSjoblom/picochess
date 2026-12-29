@@ -38,14 +38,15 @@ class PicoBattleArtwork {
    const root=s.root_fen;
    if(!root||!Array.isArray(s.moves))return;
    const prior=this.last;
+   const displayFen=s.display_fen??s.fen,displayMoves=s.display_moves??s.moves;
    // An identical canonical position is not repeated. The renderer's own
    // queue handles normal moves/captures, rewinds and start position.
-   if(!prior||prior.fen!==s.fen||prior.game_generation!==s.game_generation) {
-    const prefix=prior&&prior.root_fen===root&&prior.moves.length<=s.moves.length&&prior.moves.every((m,i)=>m===s.moves[i]);
-    viewer.battlechess.handle({type:'position',fen:root,moves:s.moves,sync:!prefix||!prior||prior.game_generation!==s.game_generation});
+   if(!prior||prior.fen!==displayFen||prior.game_generation!==s.game_generation) {
+    const prefix=prior&&prior.root_fen===root&&prior.moves.length<=displayMoves.length&&prior.moves.every((m,i)=>m===displayMoves[i]);
+    viewer.battlechess.handle({type:'position',fen:root,moves:displayMoves,sync:!prefix||!prior||prior.game_generation!==s.game_generation});
    }
    if(this.movePending&&this.moveFen!==s.fen)this.movePending=false;
-   this.last=s;
+   this.last={...s,fen:displayFen,moves:displayMoves};
    viewer.picoBattleSetLegal?.(s.legal_moves,s.accepts_move&&!s.pending_move&&!this.movePending);
   }catch(e){this.log('Battle artwork: '+e.message)}finally{this.inflight=false;}
  }

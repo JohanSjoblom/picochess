@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build the PicoChess web app for iPad from this repository.
 
-The PicoChess core, templates, web client files, standard voice and Stockfish
-Lite come unchanged from the repository. Only ios/app, ios/retro-runtime and
+The PicoChess core, web client files, standard voice and Stockfish Lite come
+from the repository. The iPad engine-level shortcut is applied to clock.html. Only ios/app, ios/retro-runtime and
 ios/packaging are iPad-specific. Patches must apply cleanly or the build stops.
 
 Third-party runtime files are not in the repository. Pass a folder with them
@@ -10,6 +10,7 @@ as --inputs; see "Build inputs" in ios/README.md.
 """
 import argparse, hashlib, io, json, re, shutil, subprocess, sys, tempfile, zipfile
 from pathlib import Path
+from engine_level_shortcut import patch_clock
 
 IOS = Path(__file__).resolve().parent.parent
 REPO = IOS.parent
@@ -90,7 +91,8 @@ def main():
         work = Path(tmp)
         patched_core(work)
         archive(www / "upstream-core.zip", [(n, (REPO / n).read_bytes()) for n in CORE])
-        archive(www / "templates.zip", [(str(f.relative_to(REPO)), f.read_bytes())
+        archive(www / "templates.zip", [(str(f.relative_to(REPO)),
+                patch_clock(f.read_text()).encode() if f.name == "clock.html" else f.read_bytes())
                 for f in sorted((REPO / "web/picoweb/templates").glob("*.html"))])
         modules = sorted((IOS / "packaging/narrator").glob("*.py"))
         archive(www / "narrator-overlay.zip", [(m.name, m.read_bytes()) for m in modules]

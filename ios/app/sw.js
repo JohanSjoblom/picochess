@@ -1,7 +1,11 @@
-const VERSION = '0.20.32';
-const CACHE="pico-original-preview-0232-main-private";const FILES=@FILES@;const LAZY=[];
+const VERSION = '0.20.43';
+const CACHE="pico-original-preview-0243-main-private";const FILES=@FILES@;const LAZY=[];
 const EXACT_STATIC_HASH=@HASHES@;
 const LAZY_HASH={'/engine/full/stockfish-19-single.js':'e0e7d840d43fdd3070ff90390573dc75f89ff36798ac94b9daf1e5a83343fd08','/engine/full/stockfish-19-single.wasm':'991bede2f253ebb08ff01fcc48270f4b9c8e66b12d5bd5f8d6f52eb3e3b3a740'};
+// The app may live in a folder, for example https://name.github.io/picochess/. FILES and cache keys always start at the app folder.
+const BASE=new URL('./',self.location.href).pathname,appPath=p=>p.startsWith(BASE)?'/'+p.slice(BASE.length):null;
+// Static hosts such as GitHub Pages cannot send these headers. Some engines need them.
+const isolate=r=>{if(!r.ok||r.headers.has('Cross-Origin-Embedder-Policy'))return r;const headers=new Headers(r.headers);for(const [k,v] of [['Cross-Origin-Opener-Policy','same-origin'],['Cross-Origin-Embedder-Policy','require-corp'],['Cross-Origin-Resource-Policy','same-origin']])headers.set(k,v);return new Response(r.body,{status:r.status,statusText:r.statusText,headers});};
 const previousCaches=async()=> (await caches.keys()).filter(k=>k.startsWith('pico-original-preview-')&&k!==CACHE);
 self.addEventListener('message',e=>{if(e.data?.type==='PICO_PWA_VERSION_REQUEST'&&e.ports?.[0])e.ports[0].postMessage({version:VERSION});if(e.data?.type==='PICO_PWA_PRUNE_OLD_CACHE'&&e.source?.id)e.waitUntil(pruneOldCaches());});
 async function validCachedStatic(response,path){if(!response||!response.ok||response.redirected)return false;try{const bytes=await response.clone().arrayBuffer(),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');return hash===(EXACT_STATIC_HASH[path]||LAZY_HASH[path])}catch{return false}}
@@ -14,7 +18,7 @@ self.addEventListener('install',e=>e.waitUntil((async()=>{
  for(const path of FILES){if(LAZY.includes(path))continue;let r=await fresh.match(path);
   if(await validCachedStatic(r,path))continue;
   for(const name of previous){const candidate=await (await caches.open(name)).match(path);if(await validCachedStatic(candidate,path)){r=candidate;break;}}
-  if(!await validCachedStatic(r,path)){r=await fetch(path,{cache:'reload'});if(!await validCachedStatic(r,path))throw Error('Application asset integrity failed: '+path)}
+  if(!await validCachedStatic(r,path)){r=await fetch(BASE+path.slice(1),{cache:'reload'});if(!await validCachedStatic(r,path))throw Error('Application asset integrity failed: '+path)}
   await fresh.put(path,r);
  }
  // Preserve previously downloaded lazy assets, including optional Full Stockfish.
@@ -44,7 +48,7 @@ async function libraryFetch(request){
  if(!c?.url||c.url===location.origin)return fetch(request);
  const u=new URL(request.url),headers=new Headers();for(const k of ['Authorization','Content-Type'])if(request.headers.has(k))headers.set(k,request.headers.get(k));
  if(!headers.has('Authorization')&&c.key)headers.set('Authorization','Bearer '+c.key);
- const r=await fetch(c.url+u.pathname+u.search,{method:request.method,headers,mode:'cors',credentials:'omit',cache:'no-store',signal:request.signal,...(request.method==='POST'?{body:await request.arrayBuffer()}:{})});
+ const r=await fetch(c.url+(LIBRARY.test(u.pathname)?u.pathname:appPath(u.pathname))+u.search,{method:request.method,headers,mode:'cors',credentials:'omit',cache:'no-store',signal:request.signal,...(request.method==='POST'?{body:await request.arrayBuffer()}:{})});
  const out=new Headers(isolated(r.headers.get('Content-Type')||'application/octet-stream'));if(r.headers.has('Content-Length')&&!r.headers.has('Content-Encoding'))out.set('Content-Length',r.headers.get('Content-Length'));
  return new Response(r.status===204?null:r.body,{status:r.status,headers:out});
 }
@@ -62,12 +66,14 @@ async function privatePreviewResponse(request,path) {
  return libraryFetch(request);
 }
 const LIBRARY=/^\/private-(?:preview|dos|mame|historic|books|voices|media|pgn|battle|library)\//;
-self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==location.origin||u.pathname==='/version.json')return;
-if(LIBRARY.test(u.pathname)){if(e.request.method==='GET'&&u.pathname.startsWith('/private-preview/'))e.respondWith(privatePreviewResponse(e.request,u.pathname));else if(e.request.method==='GET'||e.request.method==='POST')e.respondWith(libraryFetch(e.request));return;}
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==location.origin)return;
+// Scripts ask for /private-…, files loaded relative to the page for <folder>/private-…
+const own=LIBRARY.test(u.pathname)||u.pathname.startsWith('/static/')?u.pathname:appPath(u.pathname);if(!own||own==='/version.json')return;
+if(LIBRARY.test(own)){if(e.request.method==='GET'&&own.startsWith('/private-preview/'))e.respondWith(privatePreviewResponse(e.request,own));else if(e.request.method==='GET'||e.request.method==='POST')e.respondWith(libraryFetch(e.request));return;}
 if(e.request.method!=='GET')return;
-const path=u.pathname==='/'?'/index.html':u.pathname;if(!FILES.includes(path))return;
-e.respondWith((async()=>{const c=await caches.open(CACHE),cached=await c.match(path);if(cached)return cached;
-if(LAZY.includes(path)){const migrated=await migrateLazy(path,c);if(migrated)return migrated;}
-const response=await fetch(e.request);
+const path=own==='/'?'/index.html':own;if(!FILES.includes(path))return;
+e.respondWith((async()=>{const c=await caches.open(CACHE),cached=await c.match(path);if(cached)return isolate(cached);
+if(LAZY.includes(path)){const migrated=await migrateLazy(path,c);if(migrated)return isolate(migrated);}
+const response=await fetch(BASE+path.slice(1));
 if(LAZY.includes(path)&&response.ok&&!response.redirected)await c.put(path,response.clone()).catch(()=>{});
 return response})())});

@@ -35,7 +35,7 @@ class PicoHeritageArtwork{
  noBoard(s){return this.canInput()&&s.online==null&&s.virtual_board?.configured===false;}
  allowMove(s){return this.noBoard(s)&&s.accepts_move===true&&!s.pending_move&&!s.pending_fen&&Array.isArray(s.legal_moves)&&s.legal_moves.length>0;}
  onEvent(e){
-  if(e&&['Fen','Game','Clock','SystemInfo','Clear','Header','Status'].includes(e.event))this.requestRefresh();
+  if(e&&['Fen','Game','Clock','SystemInfo','Clear','Header','Status','Light'].includes(e.event))this.requestRefresh();
  }
  requestRefresh(){
   if(!this.active()||!this.ready)return;
@@ -58,7 +58,7 @@ class PicoHeritageArtwork{
    const noBoard=this.noBoard(s),allowed=this.allowMove(s)&&!this.busy&&!this.lastSubmitted;
    const status=s.pending_move?'Engine move: '+s.pending_move:!s.legal_moves?.length?'Game over':allowed?'Your move':s.accepts_move?'Your move — use the electronic board':'Waiting for engine move';
    f.contentWindow?.PicoHeritageGallery?.setLanguage?.(s.language);
-   f.contentWindow?.PicoHeritageGallery?.update({fen:s.fen,lastMove:s.moves?.at(-1)||'',orientation:this.orientation||'white',
+   f.contentWindow?.PicoHeritageGallery?.update({fen:s.display_fen??s.fen,lastMove:(s.display_moves??s.moves)?.at(-1)||'',orientation:this.orientation||'white',
     status,clockText:this.clockText(s),inputMode:noBoard?'no-eboard':'eboard',yourMove:allowed,
     pendingMove:s.pending_move||null,generation:s.game_generation,session,legalMoves:allowed?s.legal_moves:[]});
   }catch(e){/* This optional view never interrupts the original game. */}

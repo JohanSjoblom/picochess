@@ -152,7 +152,7 @@ window.picoBrowserOpenSettings=async()=>{
  const frame=document.createElement('iframe');frame.id='settingsFrame';frame.title='Original PicoChess INI settings';frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;background:#fff;z-index:100;border:0';
  document.body.appendChild(frame);
  const base=new URL('./',location.href).href;
- frame.srcdoc=r.body.replace(/<head>/i,'<head><base href="'+base+'"><script src="'+base+'ui-bridge.js"><\/script><style>button[data-tab="wifi"],button[data-tab="bluetooth"],#addRowBtn{display:none!important}</style>');
+ frame.srcdoc=inAppFolder(r.body,base).replace(/<head>/i,'<head><base href="'+base+'"><script src="'+base+'ui-bridge.js"><\/script><style>button[data-tab="wifi"],button[data-tab="bluetooth"],#addRowBtn{display:none!important}</style>');
 };
 window.picoBrowserCloseSettings=()=>{$('settingsFrame')?.remove();};
 
@@ -193,11 +193,12 @@ function bindDosAudio(session){
 document.addEventListener('visibilitychange',()=>{if(isDosEngine(retro))retro.syncSound?.()});
 window.addEventListener('pagehide',()=>{if(isDosEngine(retro))retro.onAudioReady?.(null)});
 for(const type of ['touchend','click'])document.addEventListener(type,e=>{if(e.isTrusted&&isDosEngine(retro)&&!localAudioMuted()&&sharedAudioContext?.state!=='running')window.picoBrowserUnlockAudio(true).then(()=>retro?.syncSound?.()).catch(()=>{})},{capture:true,passive:true});
-// Own engine artwork is always page 1; the historical information is page 2.
+// Registered engine artwork and historical information are separate views.
 let historyPage=false;window.picoHeritageLanguage='en';
-function hasHistoryPage(){return !!battle&&!!heritage&&battle.channel===heritage.channel;}
-function currentArtwork(){return historyPage&&hasHistoryPage()?heritage:battle||retro||heritage;}
-function artworkPager(){const b=$('overlayPage');if(!b)return;b.hidden=!(visible&&hasHistoryPage());$('artHost').style.height=hasHistoryPage()?'calc(100% - 32px)':'100%';if(hasHistoryPage()&&battle.frame)battle.frame.style.display=historyPage?'none':'block';const de=window.picoHeritageLanguage==='de';b.textContent=historyPage?(de?'‹ Engine-Grafik · 2 von 2':'‹ Engine artwork · 2 of 2'):(de?'1 von 2 · Geschichte ›':'1 of 2 · History ›');}
+function activeBattle(){return battle?.artworkEnabled!==false?battle:null;}
+function hasHistoryPage(){const active=activeBattle();return !!active&&!!heritage&&active.channel===heritage.channel;}
+function currentArtwork(){return historyPage&&hasHistoryPage()?heritage:activeBattle()||retro||heritage;}
+function artworkPager(){const b=$('overlayPage');if(!b)return;b.hidden=!(visible&&hasHistoryPage());$('artHost').style.height=hasHistoryPage()?'calc(100% - 32px)':'100%';if(hasHistoryPage()&&battle.frame)battle.frame.style.display=historyPage?'none':'block';const de=window.picoHeritageLanguage==='de';b.textContent=historyPage?(de?'‹ Engine-Grafik':'‹ Engine Artwork'):(de?'Geschichte ›':'History ›');}
 async function artworkLanguage(){try{const s=await window.picoBrowserSnapshot();if(s?.language)window.picoHeritageLanguage=s.language;}catch{}artworkPager();}
 async function turnArtworkPage(){if(!visible||!hasHistoryPage())return;currentArtwork().show(false);historyPage=!historyPage;artwork(true);}
 // Like the MAME artwork: a historical engine brings its artwork to the front once per load.
@@ -232,7 +233,7 @@ async function mountOriginal(){const r=await request('http','GET','/','');if(r.s
   const base=new URL('./',location.href).href;
   const html=r.body.replace(/<head>/i,`<head><base href="${base}"><meta name="color-scheme" content="light dark"><style>@media (min-width:769px) and (max-width:1100px){.clock-control-row{grid-template-columns:minmax(0,1fr) auto!important;gap:.22rem!important}.clock-control-spacer{display:none!important}.clock-control-main{justify-content:flex-start!important;gap:.18rem!important;min-width:0!important}.clock-control-main .pico-clock-action,.clock-control-right .pico-clock-action{width:clamp(1.7rem,3vw,2.2rem)!important;height:2.2rem!important;font-size:1rem!important}.clock-control-right{gap:.15rem!important}.clock-time-row{font-size:clamp(1rem,2.35vw,1.65rem)!important;letter-spacing:0!important}.clock-time-row .fa{flex-basis:.8rem!important;font-size:.8rem!important}}</style><script src="${base}ui-bridge.js"><\/script>`)
     .replace(/(<script[^>]+src="\/static\/js\/jquery-3\.6\.1\.min\.js"[^>]*><\/script>)/,'$1<script>installPicoAjaxBridge();<\/script>');
-  $('ui').srcdoc=html;$('ui').hidden=false;
+  $('ui').srcdoc=inAppFolder(html,base);$('ui').hidden=false;
 }
 const PRIVATE_KEY_NAME='pico-private-mame-key';
 let runtimePrivateKey='';
@@ -319,6 +320,8 @@ async function findLocalFamilies(){
  for(const [path,e] of Object.entries(await previewManifest())){const f=previewFamily(path);all.add(f);if(!keys.has('preview:'+e.sha256)&&!keys.has('own:/private-preview/'+path))missing.add(f);}
  localFamilies=new Set([...all].filter(f=>!missing.has(f)));
 }
+// Templates and styles of the web client ask for /static/…, which is inside the app folder here.
+function inAppFolder(html,base){return html.replace(/(["'(=])\/static\//g,(_,c)=>c+base+'static/');}
 async function pairPrivatePreview(){
  await localLibraryReady;
  previewPaired=false;
@@ -568,7 +571,7 @@ $('start').onclick=async()=>{
    const entry=catalog.find(e=>d.exe.endsWith('/'+e.file)||(e.kind==='retro'&&d.exe.endsWith('/'+e.file+'_art')));
    const artworkEnabled=entry?.kind==='retro'&&d.exe.endsWith('/'+entry.file+'_art');
    const fail=message=>{log(message);core.postMessage({type:'uci-exit',channel:d.channel,code:1})};
-   const line=line=>{core.postMessage({type:'uci-line',channel:d.channel,line});if(line.trim()==='uciok')autoOpenArtwork(d.channel);};
+   const line=line=>{const record=engines.get(d.channel),overlay=line.trim().match(/^option name Overlay type check default (true|false)$/i);if(record&&overlay)record.gestureOverlay=overlay[1].toLowerCase()==='true';core.postMessage({type:'uci-line',channel:d.channel,line});if(line.trim()==='uciok')autoOpenArtwork(d.channel);};
    if(!entry||!enabledPackEngine(entry)){fail('Unavailable engine '+d.exe);return;}
    if(entry.kind==='dos'){
     if(retro){fail('An existing emulator session is still active');return;}
@@ -621,9 +624,9 @@ $('start').onclick=async()=>{
   if(d.type==='engine-command'){if(retro?.channel===d.channel){
      if(d.line.trim()==='quit'){artwork(false);retro.dispose();retro=null;$('artToggle').disabled=true;$('artNext').disabled=true;core.postMessage({type:'uci-exit',channel:d.channel,code:0});}
      else retro.send(d.line);
-   }else {const record=engines.get(d.channel);if(record){if(d.line.trim()==='quit'){clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);record.w.terminate();engines.delete(d.channel);core.postMessage({type:'uci-exit',channel:d.channel,code:0});}else {if(record.entry.artwork==='pionier'&&battle?.channel===d.channel)battle.command(d.line);record.w.postMessage(record.entry.kind==='python'?{channel:record.entry.id,line:d.line,key:privateKey(),files:d.files}:d.line);}}}return;}
+   }else {const record=engines.get(d.channel);if(record){if(d.line.trim()==='quit'){clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);record.w.terminate();engines.delete(d.channel);core.postMessage({type:'uci-exit',channel:d.channel,code:0});}else {const overlay=d.line.trim().match(/^setoption name Overlay value (true|false)$/i);if(overlay)record.gestureOverlay=overlay[1].toLowerCase()==='true';if(record.entry.artwork==='pionier'&&battle?.channel===d.channel)battle.command(d.line);record.w.postMessage(record.entry.kind==='python'?{channel:record.entry.id,line:d.line,key:privateKey(),files:d.files}:d.line);}}}return;}
   if(d.type==='engine-close'){if(retro?.channel===d.channel){artwork(false);retro.dispose();retro=null;$('artToggle').disabled=true;$('artNext').disabled=true;}else{clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);engines.get(d.channel)?.w.terminate();engines.delete(d.channel);}core.postMessage({type:'uci-exit',channel:d.channel,code:0});return;}
-  if(d.type==='web-event'){heritage?.onEvent(d.event);if(d.event.event==='BrowserBoardOutput'&&boardBridge){const msg=d.event.message;if(msg.type==='virtual-transport-ready')boardBridge.run();else boardBridge.send(msg);}if(d.event.event==='WebAudio')audioEvents++;if(d.event.event==='WebAudio'&&!audioStreamReady){if(initialAudio.length<32)initialAudio.push(d.event);return;}if(d.event.event==='BrowserShowArtwork'){artwork(true);return;}for(const listener of listeners)listener(d.event);return;}
+  if(d.type==='web-event'){heritage?.onEvent(d.event);if(d.event.event==='BrowserBoardOutput'&&boardBridge){const msg=d.event.message;if(msg.type==='virtual-transport-ready')boardBridge.run();else boardBridge.send(msg);}if(d.event.event==='WebAudio')audioEvents++;if(d.event.event==='WebAudio'&&!audioStreamReady){if(initialAudio.length<32)initialAudio.push(d.event);return;}if(d.event.event==='BrowserShowArtwork'){artwork(true);return;}if(d.event.event==='BrowserToggleArtwork'){const art=currentArtwork(),record=engines.get(art?.channel);if(coreBoardMode!=='screen'&&art?.artworkEnabled!==false&&art?.metrics?.viewReady&&record?.gestureOverlay!==false)artwork(!visible);return;}for(const listener of listeners)listener(d.event);return;}
   if(d.type==='ready'){try{await mountOriginal();$('status').textContent='Original kernel + original web interface';document.body.classList.add('started');{const art=currentArtwork();if(art&&art!==retro)autoOpenArtwork(art.channel);}log('Startup completed in '+((performance.now()-startAt)/1000).toFixed(1)+' s');}catch(e){$('status').textContent=e.message;log(e.stack)}return;}
   if(d.type==='response'){const p=pending.get(d.id);if(!p)return;pending.delete(d.id);d.error?p.reject(Error(d.error)):p.resolve(d.result);return;}
   if(d.type==='error'){$('status').textContent='Start failed';notifyError(d.error);$('retry')?.removeAttribute('hidden');}

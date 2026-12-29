@@ -8,7 +8,43 @@
  from web_history import history_scope
  from dispatcher import Dispatcher
  from relay import EngineMatchClient, RelayError
-@@ -999,7 +1000,25 @@
+@@ -333,6 +334,22 @@
+     except (OSError, ValueError) as exc:
+         logger.debug("Could not read pgn_engine file %s: %s", pgn_file, exc)
+     return games
++
++
++def engine_uses_own_book(engine) -> bool:
++    """Honor an explicitly configured, actually advertised UCI OwnBook check.
++    Missing/false/unsupported options leave the user's ordinary book unchanged.
++    """
++    try:
++        options = engine.get_options() or {}
++        selected = engine.get_pgn_options() or {}
++        supported = any(str(name).casefold() == "ownbook" and getattr(option, "type", None) == "check"
++                        for name, option in options.items())
++        enabled = any(str(name).casefold() == "ownbook" and str(value).strip().casefold() == "true"
++                      for name, value in selected.items())
++        return supported and enabled
++    except (AttributeError, TypeError, ValueError):
++        return False
+ 
+ 
+ class MainLoop:
+@@ -914,7 +931,11 @@
+                 return
+         search_fen = self.state.get_fen()
+         book_res = None
+-        if self.bookreader and self.state.variant not in ("atomic", "racingkings", "antichess"):
++        # An explicitly enabled native UCI book belongs to the engine. A selected
++        # external PicoChess book must not silently override its opening choices.
++        own_book_enabled = engine_uses_own_book(self.engine)
++        allow_external_book = not own_book_enabled or (self.pgn_mode() and self.state.pgn_book_test)
++        if self.bookreader and allow_external_book and self.state.variant not in ("atomic", "racingkings", "antichess"):
+             # Skip opening book for atomic/racingkings/antichess - non-standard rules
+             # For 3check variant, use standard FEN for book lookup
+             if self.state.variant == "3check" and self.state._threecheck_board is not None:
+@@ -999,7 +1020,25 @@
                      # or the engine switch decides what happens next.
                      logger.warning("engine search revision %s was not started", search_revision)
                      return
@@ -35,7 +71,7 @@
                  if search_revision != self.state.engine_search_revision:
                      logger.info("discarding result from superseded engine search revision %s", search_revision)
                      return
-@@ -2494,6 +2513,8 @@
+@@ -2494,6 +2533,8 @@
              self.state.done_move = chess.Move.null()
              game_end = self.state.check_game_state()
              game_generation = self.state.game_generation
@@ -44,7 +80,7 @@
              if game_end:
                  await self.update_elo(game_end.result)
                  self.state.legal_fens = []
-@@ -2620,6 +2641,8 @@
+@@ -2620,6 +2661,8 @@
  
              game_end = self.state.check_game_state()
              game_generation = self.state.game_generation
@@ -53,7 +89,7 @@
              if game_end:
                  if self.state.interaction_mode == Mode.ENGINE_MATCH:
                      logger.info("REMOTE match completed at local terminal position")
-@@ -2927,7 +2950,7 @@
+@@ -2927,7 +2970,7 @@
          """Handle an user move."""
  
          eval_str = ""
@@ -62,7 +98,7 @@
          continuation_events = []
          pending_analysis_continuation = None
          reset_analysis_cache = False
-@@ -3179,7 +3202,8 @@
+@@ -3179,7 +3222,8 @@
                  if self.state.dgtmenu.get_picowatcher() and regenerate_pgn_replay_tutor:
                      if valid:
                          eval_str, l_mate = picotutor.get_user_move_eval(
@@ -72,7 +108,7 @@
                          )
                      else:
                          # invalid move from tutor side!? Something went wrong
-@@ -3236,6 +3260,54 @@
+@@ -3236,6 +3280,54 @@
                              tutor_str = "HINT" + san_move
                              msg = Message.PICOTUTOR_MSG(eval_str=tutor_str, game=game_tutor)
                              pending_picotutor_msgs.append((msg, 5.0))
@@ -127,7 +163,7 @@
  
                  if self.state.game.fullmove_number < 1:
                      ModeInfo.reset_opening()
-@@ -3476,12 +3548,83 @@
+@@ -3476,12 +3568,83 @@
              await DisplayMsg.show(message)
          return opening_handled
  
@@ -212,7 +248,7 @@
          if not pending_messages:
              return
          for message, delay in pending_messages:
-@@ -3498,6 +3641,14 @@
+@@ -3498,6 +3661,14 @@
                  )
                  pending_messages.clear()
                  return
@@ -227,7 +263,7 @@
              if isinstance(message, Message.PICOTUTOR_MSG) and delay and delay > 0:
                  message.display_maxtime = delay
              await DisplayMsg.show(message)
-@@ -4201,6 +4352,29 @@
+@@ -4201,6 +4372,29 @@
          if info_list and (info_list_source != "tutor" or not self.eng_plays()):
              info = info_list[0]  # pv first
              await self.send_analyse(info, analysed_fen)
@@ -257,7 +293,7 @@
          # autoplay is temporarily piggybacking on this once-a-second analyse call
          # @todo give it a separate timer task when this is stable
          if allow_autoplay and self.state.autoplay_pgn_file and self.can_do_next_pgn_replay_move():
-@@ -5364,6 +5538,14 @@
+@@ -5364,6 +5558,14 @@
              return
          self.game_end_event()
          await DisplayMsg.show(game_end)
@@ -272,7 +308,7 @@
  
      async def _declare_game_result(self, result: GameResult, game_generation: int) -> None:
          """End the current game with a declared result, such as a resignation or an agreed draw."""
-@@ -6331,6 +6513,15 @@
+@@ -6331,6 +6533,15 @@
                      self.state.interaction_mode = Mode.NORMAL  # switch to NORMAL plyaing mode
                      await self.engine_mode()  # see INTERACTION_MODE handling
                  await self.set_wait_state(self.state.new_game_msg(newgame=newgame))
@@ -288,7 +324,7 @@
                  if "no_player" not in self.opp_user and "no_user" not in self.own_user:
                      await self.switch_online()
                  if self.picotutor_mode():
-@@ -7362,6 +7553,8 @@
+@@ -7362,6 +7573,8 @@
  
                              game_end = self.state.check_game_state()
                              game_generation = self.state.game_generation

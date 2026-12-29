@@ -3,7 +3,7 @@
  'use strict';
  const nativeFetch=window.fetch.bind(window);
  const routes=new Set(['/channel','/info','/dgt','/book','/settings','/settings/data','/settings/save','/clock','/help']);
- function pathOf(x){try{const u=new URL(x,document.baseURI);return u.origin===parent.location.origin&&routes.has(u.pathname)?u.pathname+u.search:null}catch(e){return null}}
+ function pathOf(x){try{const u=new URL(x,document.baseURI);const base=new URL('./',parent.location.href).pathname,p=routes.has(u.pathname)?u.pathname:'/'+u.pathname.slice(base.length);return u.origin===parent.location.origin&&(p===u.pathname||u.pathname.startsWith(base))&&routes.has(p)?p+u.search:null}catch(e){return null}}
  async function invoke(method,path,body=''){return parent.picoBrowserRequest('http',method,path,String(body));}
  window.fetch=async (input,init={})=>{
    const url=typeof input==='string'||input instanceof URL?String(input):input.url,path=pathOf(url);
@@ -233,6 +233,18 @@
       #pico-footer .pwa-footer-actions button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
       #pico-footer .pwa-footer-actions button:disabled { opacity:.45; cursor:default; }
       #pico-footer .pwa-footer-actions svg { width:20px; height:20px; display:block; stroke:currentColor; fill:none; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
+
+      #pico-footer .pwa-footer-actions #pwaEngineLevelShortcut { color:var(--bs-body-color,#181818); }
+      #pico-footer #pwaEngineLevelShortcut svg { width:19px; height:19px; stroke-width:1.7; }
+      #pico-footer .footer-board-status { overflow:hidden; }
+      #pico-footer .footer-status { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+      #pico-footer .footer-battery { flex-shrink:0; }
+      @media (max-width:390px) {
+        #pico-footer[data-pwa-quick-toolbar] { padding-left:6px; padding-right:6px; gap:3px; }
+        #pico-footer .footer-board-status { gap:3px; }
+        #pico-footer .footer-version { font-size:10px; }
+        #pico-footer .pwa-footer-actions { gap:3px; }
+      }
       #pico-footer .pwa-footer-actions #btn-mute .pwa-mute-slash { display:none; }
       #pico-footer .pwa-footer-actions #btn-mute.is-muted .pwa-mute-slash { display:block; }
       #pico-footer .pwa-footer-actions #btn-mute.is-muted::after { display:none; }
@@ -277,6 +289,22 @@
         sync();
       }
     } catch (e) { /* Standalone/other-origin frontend has no PWA artwork adapter. */ }
+
+    // Directly open the native menu controller's current-engine level picker.
+    // If an older/incompatible core does not offer the hook, expose no button.
+    if (typeof window.picoOpenCurrentEngineLevel === 'function') {
+      const shortcut=button('pwaEngineLevelShortcut','Engine level',
+        '<path d="M3 19h11M4 17h10c0-3-1-5-4-7l-4 2-3-3L8 4l1-2 2 3c3 0 5 2 6 5M8 7h.01"/><circle cx="18" cy="16" r="3"/><path d="M18 11.5v1.5m0 6v1.5m-4.5-4.5H15m6 0h1.5m-7.7-3.2 1.1 1.1m4.2 4.2 1.1 1.1m0-6.4-1.1 1.1m-4.2 4.2-1.1 1.1"/>',
+        () => window.picoOpenCurrentEngineLevel());
+      group.prepend(shortcut);
+      const names={en:'Engine level',de:'Engine-Stufe',nl:'Engine-niveau',fr:'Niveau du moteur',es:'Nivel del motor',it:'Livello del motore'};
+      const syncLabel=lang=>{const key=String(lang||document.documentElement.lang||'en').toLowerCase().split('-')[0];
+        const value=names[key]||names.en;shortcut.title=value;shortcut.setAttribute('aria-label',value);};
+      syncLabel(window._picoCurrentSettings?.language);
+      if(parent!==window&&typeof parent.picoBrowserSubscribe==='function')
+        parent.picoBrowserSubscribe(msg=>{if(msg.event==='SystemInfo')syncLabel(msg.msg?.language||window._picoCurrentSettings?.language);});
+      fetch('/info?action=get_current_settings').then(r=>r.ok?r.json():{}).then(s=>syncLabel(s.language)).catch(()=>{});
+    }
     // Preserve original status and battery; expose the PWA's real board settings.
     const status=footer.querySelector('.footer-board-status');
     if(status&&parent!==window&&typeof parent.picoBrowserOpenBoardSettings==='function'){

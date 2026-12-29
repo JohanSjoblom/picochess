@@ -69,6 +69,10 @@ def install_browser_bootstrap():
             self.browser_artwork_visible=False
         def artwork_shown(self):
             return super().artwork_shown()
+        async def switch_artwork_window(self):
+            from dgt.util import EBoard
+            if self.board_type != EBoard.NOEBOARD:
+                browser_host.web_event(json.dumps({"event": "BrowserToggleArtwork"}))
         async def restart_retro_engine(self):
             self.browser_retro_restarting=True
             try:
@@ -289,8 +293,34 @@ def export_live_preferences():
                 prefs["engine-level"]={"value":level,"enabled":True}
     return json.dumps(prefs)
 
+def artwork_display_position(s):
+    """Display-only projection of an announced, unacknowledged legal engine move.
+
+    PicoChess game and PGN remain authoritative until the physical board confirms.
+    Only normal chess is projected; variant-specific positions use the canonical view.
+    """
+    canonical_fen = s.game.fen()
+    canonical_moves = [m.uci() for m in s.game.move_stack]
+    pending = s.done_move
+    expected = s.done_computer_fen
+    if not pending or not isinstance(expected, str) or not expected:
+        return canonical_fen, canonical_moves, False
+    if getattr(s, "variant", "chess") != "chess" or s.game.chess960:
+        return canonical_fen, canonical_moves, False
+    try:
+        b = s.game.copy(stack=False)
+        if pending not in b.legal_moves:
+            return canonical_fen, canonical_moves, False
+        b.push(pending)
+        if b.board_fen() != expected:
+            return canonical_fen, canonical_moves, False
+        return b.fen(), canonical_moves + [pending.uci()], True
+    except (ValueError, TypeError, AssertionError):
+        return canonical_fen, canonical_moves, False
+
 async def snapshot():
     s=main_instance.state
+    display_fen,display_moves,display_pending=artwork_display_position(s)
     legal_fens_are_current=False
     if not s.done_computer_fen and not s.is_not_user_turn() and s.game.legal_moves.count():
         from board_position import board_fen_after_move
@@ -306,6 +336,7 @@ async def snapshot():
             remaining[tc.active_color]=max(0,remaining[tc.active_color]-max(0,time.time()-tc.start_time))
         clock={"whiteSeconds":max(0,remaining[chess.WHITE]),"blackSeconds":max(0,remaining[chess.BLACK]),"running":tc.internal_running()}
     return json.dumps({"language":str(getattr(s.dgttranslate,"language","en")),"clock":clock,"fen":s.game.fen(),"moves":[x.uci() for x in s.game.move_stack],
+                       "display_fen":display_fen,"display_moves":display_moves,"display_pending":display_pending,
                        "root_fen":s.game.root().fen(), "legal_moves":[x.uci() for x in s.game.legal_moves],
                        "engine":main_instance.engine.get_name(),"events":web_events[-20:],
                        "accepts_move":legal_fens_are_current and not getattr(main_instance,"browser_retro_restarting",False) and not getattr(main_instance,"browser_engine_switching",False),

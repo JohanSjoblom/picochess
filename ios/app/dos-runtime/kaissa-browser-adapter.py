@@ -1,6 +1,6 @@
 # Original source SHA256 161e758a1eda0f4b1c62795c3ee18ac18f6fcccaa6722698f9e4282e21c766b8
 # Generated asynchronous adaptation; no original game assets included.
-import asyncio, base64, time
+import asyncio, base64, time  # noqa: E401
 from functools import partial
 from js import kaissaRPC, kaissaStopRequested
 
@@ -47,7 +47,7 @@ class AsyncStop:
 
 """Position matching and stable recognition of emulated moves."""
 
-import time
+import time  # noqa: E402, F811
 
 
 def position_key(board):
@@ -117,10 +117,10 @@ def parse_position(words):
 
 """Drive the 1990 Kaissa 1.10 DOS edition from the LONDON directory."""
 
-import hashlib
-import time
+import hashlib  # noqa: E402
+import time  # noqa: E402, F811
 
-import chess
+import chess  # noqa: E402
 
 PROGRAM = ("CHESS", "KAISSA", "LONDON")
 RELEASE = "61e00ab72562fc17427f5ad9ea0ed8e58502092c31bf2b517edf7344fbb1c8c3"
@@ -166,7 +166,7 @@ def square_center(square):
 def sprite(frame, square):
     x, y = square_center(square)
     return bytes(
-        1 if (pixel := frame[i : i + 3]) == WHITE else 2 if pixel == BLACK else 0
+        1 if (pixel := frame[i : i + 3]) == WHITE else 2 if pixel == BLACK else 0  # noqa: E203
         for row in range(y - 10, y + 10)
         for i in range((row * 640 + x - 4) * 3, (row * 640 + x + 5) * 3, 3)
     )
@@ -192,7 +192,7 @@ class Kaissa:
     @staticmethod
     def _pixel(frame, x, y):
         index = (640 * y + x) * 3
-        return frame[index : index + 3]
+        return frame[index : index + 3]  # noqa: E203
 
     async def _wait(self, check, stop, seconds, message):
         expires = time.monotonic() + seconds

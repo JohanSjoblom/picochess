@@ -1,6 +1,6 @@
 """Private, explicitly allowlisted preferences. Original PicoChess owns the INI."""
 
-import json, re, configparser
+import json, re, configparser  # noqa: E401
 from pathlib import Path
 from configobj import ConfigObj
 from uci.architecture import local_engine_directory
@@ -131,7 +131,7 @@ def valid(k, v):
     if k == "engine":
         return not v or str(v) in {str(local_engine_directory() / e["file"]) for e in catalog()}
     if k == "engine-level":
-        return not v or str(v) in {l for e in catalog() for l in levels(e)}
+        return not v or str(v) in {l for e in catalog() for l in levels(e)}  # noqa: E741
     if k == "engine-favorites":
         try:
             ids = json.loads(str(v))

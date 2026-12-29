@@ -2,7 +2,7 @@
 # common/battle.py SHA-256 177885fe8f3ec9250986d7b2385d9790ec818ad04ddc5b811d20f7c7bb6ae42e
 # battle_1988/adapter.py SHA-256 695ef9a5e394eff94a4f3828c49c17e2946b7f5603aac9f7e062eb80f67907c6
 # No chess engine or graphics asset is bundled here: the original DOS game computes every reply.
-import asyncio, time, json
+import asyncio, time, json  # noqa: E401
 from functools import partial
 import chess
 from js import battle88RPC, battle88StopRequested
@@ -226,7 +226,7 @@ class BattleClassic:
 
         def at(x, y):
             index = (320 * y + x) * 3
-            return pixels[index : index + 3]
+            return pixels[index : index + 3]  # noqa: E203
 
         if at(145, 60) != b"\xff\xff\x55" or at(147, 60) != b"\x00\x00\xaa":
             return False
@@ -240,7 +240,7 @@ class BattleClassic:
             return
         pixels = frame[3]
         border = ((61 * 320 + 81) * 3, (61 * 320 + 238) * 3, (138 * 320 + 81) * 3, (138 * 320 + 238) * 3)
-        if any(pixels[index : index + 3] != b"\xff\xff\x55" for index in border):
+        if any(pixels[index : index + 3] != b"\xff\xff\x55" for index in border):  # noqa: E203
             return
         x = {chess.QUEEN: 112, chess.BISHOP: 144, chess.KNIGHT: 176, chess.ROOK: 208}[piece]
         await self.vm.click(x, 100, settle=0.06, hold=0.30)

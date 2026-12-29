@@ -23,8 +23,8 @@ import chess.engine  # type: ignore
 import random
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
-import pygame
-from pathlib import Path
+import pygame  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 ###########################################################################################
 # UCI Wrapper

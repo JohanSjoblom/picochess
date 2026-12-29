@@ -6,7 +6,7 @@ never enqueued independently. No retrieval or analysis at playback time.
 from pathlib import Path
 from dataclasses import replace
 from time import monotonic
-import asyncio, hashlib, json, math, os, re, uuid
+import asyncio, hashlib, json, math, os, re, uuid  # noqa: E401
 from functools import lru_cache
 
 VOICE = "duo_danny_nicole"

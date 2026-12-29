@@ -1,4 +1,4 @@
-import unittest, ipaddress
+import unittest, ipaddress  # noqa: E401
 from types import SimpleNamespace
 from unittest.mock import patch
 from local_lan import allowed, board_target_allowed

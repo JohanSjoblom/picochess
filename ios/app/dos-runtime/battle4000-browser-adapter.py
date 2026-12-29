@@ -1,6 +1,6 @@
 # Async port of the user's existing exact native DOS Battle Chess 4000 adapter.
 # Original guest computes all replies. Board and pointer are fixed read-only guest data.
-import asyncio, time, json
+import asyncio, time, json  # noqa: E401
 from functools import partial
 import chess
 from js import battle4000RPC, battle4000StopRequested
@@ -35,7 +35,7 @@ class BrowserDosbox:
         r = await battle4000RPC("board")
         b = bytes(r.raw.to_py())
         return (
-            tuple(int.from_bytes(b[i : i + 2], "little") for i in (68, 70, 72))
+            tuple(int.from_bytes(b[i : i + 2], "little") for i in (68, 70, 72))  # noqa: E203
             if len(b) == 74 and b[0]
             else (65535, 0, 0)
         )
@@ -161,7 +161,7 @@ class Battle4000:
 
         def at(x, y):
             i = (640 * y + x) * 3
-            return pixels[i : i + 3]
+            return pixels[i : i + 3]  # noqa: E203
 
         if at(50, 100) == bytes.fromhex("7d3882"):
             return "compact" if at(300, 230) == bytes.fromhex("7d3882") else "flat"
@@ -261,7 +261,7 @@ class Battle4000:
         if frame[:3] != [b"P6", b"640 480", b"255"]:
             return False
         border = (640 * 60 + 109) * 3
-        return frame[3][border : border + 6] == bytes.fromhex("454545511c61")
+        return frame[3][border : border + 6] == bytes.fromhex("454545511c61")  # noqa: E203
 
     async def _view_menu_closed(self):
         return not await self._view_menu_visible()
@@ -365,7 +365,7 @@ class Battle4000:
             frame = (await self.vm.screenshot()).split(b"\n", 3)
             if frame[:3] != [b"P6", b"640 480", b"255"]:
                 return
-            image = frame[3][110 * 640 * 3 : 460 * 640 * 3]
+            image = frame[3][110 * 640 * 3 : 460 * 640 * 3]  # noqa: E203
             now = time.monotonic()
             if image != previous:
                 previous, still_since = image, now

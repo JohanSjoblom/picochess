@@ -2,7 +2,7 @@
 Browser workers replace stdin and native threads; both algorithms remain unchanged.
 """
 
-import io, sys, chess, importlib, types
+import io, sys, chess, importlib, types  # noqa: E401, F401
 from historic_host import send
 
 
@@ -139,7 +139,7 @@ def finite_analysis(line, kind):
 def extra_host(channel, module, kind):
     """Preserve algorithms/emulated CPU and original protocol code.
     Only replace the native thread/stdio adapter at runtime."""
-    import ast, inspect
+    import ast, inspect  # noqa: E401
 
     emit = lambda line: send(channel, str(line))
     if kind == "bernstein":

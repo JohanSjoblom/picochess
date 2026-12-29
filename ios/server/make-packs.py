@@ -7,7 +7,7 @@ Without names all five are written. Copy the ZIP files to the iPad (Files app, U
 choose them on the start page under "Load packs from files on this device".
 """
 
-import json, re, sys, zipfile
+import json, re, sys, zipfile  # noqa: E401
 from pathlib import Path
 import server
 
@@ -92,6 +92,6 @@ for pack in wanted:
             z.write(f, pack + "/" + n, zipfile.ZIP_STORED if f.suffix.lower() in STORED else zipfile.ZIP_DEFLATED)
     part.replace(target / (pack + ".zip"))
     print(
-        f'{pack}.zip: {len(files)} files, {(target/(pack+".zip")).stat().st_size/1e6:.0f} MB'
+        f'{pack}.zip: {len(files)} files, {(target/(pack+".zip")).stat().st_size/1e6:.0f} MB'  # noqa: E226
         + (f", {missing} missing files left out" if missing else "")
     )

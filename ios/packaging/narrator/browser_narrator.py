@@ -1,6 +1,6 @@
 """Private current Narrator overlay; browser-only tagged audio transport."""
 
-import asyncio, json, os, uuid, hashlib, base64, math
+import asyncio, json, os, uuid, hashlib, base64, math  # noqa: E401
 from functools import lru_cache
 from pathlib import Path
 from time import monotonic

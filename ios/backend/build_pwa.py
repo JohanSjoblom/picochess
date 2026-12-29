@@ -9,13 +9,13 @@ Third-party runtime files are not in the repository. Pass a folder with them
 as --inputs; see "Build inputs" in ios/README.md.
 """
 
-import argparse, hashlib, io, json, re, shutil, subprocess, sys, tempfile, zipfile
+import argparse, hashlib, io, json, re, shutil, subprocess, sys, tempfile, zipfile  # noqa: E401, F401
 from pathlib import Path
 from engine_level_shortcut import patch_clock
 
 IOS = Path(__file__).resolve().parent.parent
 REPO = IOS.parent
-CORE = [l for l in (IOS / "backend/core-files.txt").read_text().splitlines() if l]
+CORE = [l for l in (IOS / "backend/core-files.txt").read_text().splitlines() if l]  # noqa: E741
 PATCHED = ("mainloop.py", "picotalker.py", "picotutor.py")
 SETTINGS = "web/picoweb/templates/settings.html"
 APP_JS = "web/picoweb/static/js/app.js"

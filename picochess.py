@@ -65,6 +65,7 @@ from mainloop import MainLoop
 
 logger = logging.getLogger(__name__)
 
+EXIT_WORKER_TIMEOUT = 5.0  # seconds; systemd allows 15 for the whole stop
 WEB_SERVER_DEFAULT_PORT = 80
 WEB_SERVER_PERMISSION_FALLBACK_PORT = 8080
 WEB_SERVER_SETCAP_HINT = "sudo setcap 'cap_net_bind_service=+ep' $(readlink -f $(which python3))"
@@ -83,6 +84,19 @@ async def wait_for_shutdown_cleanup(shutdown_requested: asyncio.Event, shutdown_
     """Keep the event loop alive until an intentional shutdown has released its resources."""
     if shutdown_requested.is_set():
         await shutdown_complete.wait()
+
+
+async def end_process(exit_status: int) -> None:
+    """End the process after the cleanup, even while a board search thread is still running."""
+    if not exit_status:
+        # A final PGN mail may still be on its way in a worker thread.
+        # asyncio.wait() does not cancel it: on Python 3.11 that would block on the board search.
+        workers_done = asyncio.create_task(asyncio.get_running_loop().shutdown_default_executor())
+        await asyncio.wait({workers_done}, timeout=EXIT_WORKER_TIMEOUT)
+    # A board search thread never ends without a board. It would keep the process alive:
+    # systemd kills it on a stop, and after Exit PicoChess the kiosk browser stays open.
+    logging.shutdown()
+    os._exit(exit_status)
 
 
 class WebServerListenError(RuntimeError):
@@ -557,11 +571,7 @@ async def main() -> None:
     await gather_main_tasks(all_tasks, shutdown_requested)
     await wait_for_shutdown_cleanup(shutdown_requested, shutdown_complete)
     logger.debug("all tasks done, exiting main loop and picochess program")
-    if my_main.exit_status:
-        # A board search thread can keep the interpreter alive after the cleanup,
-        # and systemd restarts PicoChess only once the process has ended.
-        logging.shutdown()
-        os._exit(my_main.exit_status)
+    await end_process(my_main.exit_status)
     # await asyncio.Event().wait()  # wait forever
 
 

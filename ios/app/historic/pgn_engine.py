@@ -21,6 +21,7 @@ import chess  # type: ignore
 import chess.pgn  # type: ignore
 import chess.engine  # type: ignore
 import random
+
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame
 from pathlib import Path
@@ -527,14 +528,20 @@ except pygame.error as exc:
     write_log(f"Optional audio unavailable: {exc}")
 
 commands = queue.Queue()
+
+
 def read_commands():
     for raw in sys.stdin:
         commands.put(raw.rstrip("\r\n"))
     commands.put(None)
+
+
 threading.Thread(target=read_commands, daemon=True, name="pgn-uci-stdin").start()
+
 
 def sync_status(text):
     print2("info string AudioSync " + text)
+
 
 def finish_sync_move():
     # Keep original move handler/order. A forced UCI stop uses the same legal
@@ -554,6 +561,7 @@ def finish_sync_move():
             # or explicit stop/quit handles its lifecycle.
             sync_status("final PGN ply emitted")
 
+
 def abandon_sync(reason, runtime=False):
     global sync, sync_attempted, runtime_audio_failed
     if sync is not None:
@@ -561,7 +569,12 @@ def abandon_sync(reason, runtime=False):
     sync = None
     sync_attempted = True
     runtime_audio_failed = runtime
-    sync_status("disabled: " + reason + ("; ordinary replay without restarting failed audio" if runtime else "; ordinary replay"))
+    sync_status(
+        "disabled: "
+        + reason
+        + ("; ordinary replay without restarting failed audio" if runtime else "; ordinary replay")
+    )
+
 
 while True:
 
@@ -722,7 +735,7 @@ while True:
                 # history position (not a guessed unrelated board).
                 trial = get_start_pos(None)
                 guess_ok = False
-                for index in range(len(move_list)+1):
+                for index in range(len(move_list) + 1):
                     if trial.fen() == input_board.fen():
                         move_counter = index
                         board = input_board.copy()

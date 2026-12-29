@@ -1,4 +1,5 @@
 """Reapplyable, strict iOS template/bridge additions. No private dependencies."""
+
 OPEN = r"""
             // PWA direct current-engine page. Fresh authoritative file identity, never
             // clicking a menu path and never applying an engine on opening.
@@ -128,14 +129,39 @@ CSS = r"""
         #pico-footer .pwa-footer-actions { gap:3px; }
       }
 """
-def one(source,before,after):
-    if source.count(before)!=1:raise ValueError('Engine shortcut patch anchor missing or ambiguous: '+before[:100])
-    return source.replace(before,after,1)
+
+
+def one(source, before, after):
+    if source.count(before) != 1:
+        raise ValueError("Engine shortcut patch anchor missing or ambiguous: " + before[:100])
+    return source.replace(before, after, 1)
+
+
 def patch_clock(source):
-    if 'window.picoOpenCurrentEngineLevel =' in source:return source
-    source=one(source,'            function populateLevels(file, levels, applyWhenEmpty) {',OPEN+'            function populateLevels(file, levels, applyWhenEmpty, selectionCallback) {')
-    return one(source,'setTimeout(function() { applyEngine(file, level); }, 180);','setTimeout(function() { (selectionCallback || applyEngine)(file, level); }, 180);')
+    if "window.picoOpenCurrentEngineLevel =" in source:
+        return source
+    source = one(
+        source,
+        "            function populateLevels(file, levels, applyWhenEmpty) {",
+        OPEN + "            function populateLevels(file, levels, applyWhenEmpty, selectionCallback) {",
+    )
+    return one(
+        source,
+        "setTimeout(function() { applyEngine(file, level); }, 180);",
+        "setTimeout(function() { (selectionCallback || applyEngine)(file, level); }, 180);",
+    )
+
+
 def patch_bridge(source):
-    if "button('pwaEngineLevelShortcut'" in source:return source
-    source=one(source,'    // Preserve original status and battery; expose the PWA\'s real board settings.',ICON+'    // Preserve original status and battery; expose the PWA\'s real board settings.')
-    return one(source,'      #pico-footer .pwa-footer-actions #btn-mute .pwa-mute-slash { display:none; }',CSS+'      #pico-footer .pwa-footer-actions #btn-mute .pwa-mute-slash { display:none; }')
+    if "button('pwaEngineLevelShortcut'" in source:
+        return source
+    source = one(
+        source,
+        "    // Preserve original status and battery; expose the PWA's real board settings.",
+        ICON + "    // Preserve original status and battery; expose the PWA's real board settings.",
+    )
+    return one(
+        source,
+        "      #pico-footer .pwa-footer-actions #btn-mute .pwa-mute-slash { display:none; }",
+        CSS + "      #pico-footer .pwa-footer-actions #btn-mute .pwa-mute-slash { display:none; }",
+    )

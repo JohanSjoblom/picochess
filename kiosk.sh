@@ -191,8 +191,24 @@ wait_for_picochess() {
   close_update_terminal
 }
 
+remove_foreign_profile_lock() {
+  local lock="$KIOSK_PROFILE_DIR/SingletonLock"
+  local owner
+
+  # The lock is a link to "<hostname>-<pid>". Chromium clears an old lock from
+  # this host by itself. After a hostname change it asks whether to unlock the
+  # profile, and a kiosk without mouse or keyboard cannot answer.
+  [ -L "$lock" ] || return 0
+  owner="$(readlink "$lock")"
+  if [ "${owner%-*}" != "$(uname -n)" ]; then
+    echo "kiosk.sh: removing Chromium profile lock of another hostname: $owner"
+    rm -f "$lock" "$KIOSK_PROFILE_DIR/SingletonSocket" "$KIOSK_PROFILE_DIR/SingletonCookie"
+  fi
+}
+
 prepare_kiosk_profile() {
   mkdir -p "$KIOSK_PROFILE_DIR/Default"
+  remove_foreign_profile_lock
   if [ -f "$KIOSK_PROFILE_DIR/Local State" ]; then
     sed -i 's/"exited_cleanly":false/"exited_cleanly":true/' "$KIOSK_PROFILE_DIR/Local State"
   fi

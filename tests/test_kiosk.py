@@ -97,6 +97,55 @@ class TestKioskSupervisor(unittest.TestCase):
             self.wait_for_lines(browser_stopped, 2)
             self.assertEqual(0, kiosk.returncode)
 
+    def locks_seen_by_browser(self, lock_owner: str) -> list[str]:
+        """Start the kiosk with an old profile lock; return the lock links left when the browser starts."""
+        repo = Path(__file__).parents[1]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp = Path(temp_dir)
+            profile = temp / "profile"
+            profile.mkdir()
+            (profile / "SingletonLock").symlink_to(lock_owner)
+            (profile / "SingletonSocket").symlink_to("/nonexistent/SingletonSocket")
+            (profile / "SingletonCookie").symlink_to("123")
+            seen = temp / "seen"
+            bin_dir = temp / "bin"
+            bin_dir.mkdir()
+            stubs = {
+                "systemctl": "exit 0",
+                "pkill": "exit 0",
+                "ydotool": "exit 0",
+                "chromium": f"cd '{profile}' && find . -name 'Singleton*' > '{seen}'",
+            }
+            for name, body in stubs.items():
+                stub = bin_dir / name
+                stub.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                stub.chmod(0o755)
+            env = os.environ.copy()
+            env.update(
+                {
+                    "HOME": str(temp),
+                    "USER": "test-user",
+                    "PATH": f"{bin_dir}:{env['PATH']}",
+                    "XDG_SESSION_TYPE": "wayland",
+                    "PICOCHESS_KIOSK_CHROMIUM": str(bin_dir / "chromium"),
+                    "PICOCHESS_KIOSK_PROFILE": str(profile),
+                    "PICOCHESS_KIOSK_URL": "http://127.0.0.1:8080",
+                    "PICOCHESS_KIOSK_POLL_INTERVAL": "0.05",
+                }
+            )
+            # The browser stub ends at once, and the kiosk ends with it.
+            subprocess.run(["bash", str(repo / "kiosk.sh")], env=env, capture_output=True, timeout=10, check=True)
+            return sorted(Path(line).name for line in seen.read_text(encoding="utf-8").splitlines())
+
+    def test_profile_lock_of_another_hostname_is_removed(self):
+        self.assertEqual([], self.locks_seen_by_browser(f"old-{os.uname().nodename}-1559"))
+
+    def test_profile_lock_of_this_host_is_left_to_chromium(self):
+        self.assertEqual(
+            ["SingletonCookie", "SingletonLock", "SingletonSocket"],
+            self.locks_seen_by_browser(f"{os.uname().nodename}-1559"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

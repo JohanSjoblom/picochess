@@ -80,9 +80,63 @@ class Clip:
     dialogue_step: int = 0
     dialogue_last: bool = False
     finish: object = None
+    accepted_reply: bool = False
 
     def released(self):
-        return replace(self, expires=monotonic()+9)
+        # Admission is still position-strict. An admitted move comment (single
+        # or dialogue) then belongs to this confirmed move and its reply only.
+        accepted=self.finish is not None
+        guard=self.finish if accepted else self.still_current
+        return replace(self, still_current=guard, accepted_reply=accepted, expires=monotonic()+9)
+
+
+def confirmed_reply_guard(daemon, game, generation):
+    """Keep an admitted human-move comment through this engine reply only.
+
+    Never loosen Johann's position ownership for chess tasks. A confirmed
+    move's revision and exact move prefix are stable through one opponent reply,
+    whereas the upstream pending FEN deliberately invalidates move tasks.
+    """
+    state=daemon.state
+    prefix=tuple(game.move_stack)
+    own_fen=game.fen()
+    root_fen=game.root().fen()
+    revision=state.user_move_revision
+    engine=daemon.engine
+    mode=state.interaction_mode
+    side=state.play_mode
+    variant=getattr(state,"variant",None)
+    def current():
+        try:
+            live=daemon.state
+            if (live.game is not game or live.game_generation!=generation
+                    or live.user_move_revision!=revision or daemon.engine is not engine
+                    or live.interaction_mode!=mode or live.play_mode!=side
+                    or getattr(live,"variant",None)!=variant
+                    or daemon.online_mode() or daemon.pgn_mode()
+                    or getattr(live,"position_mode",False) or getattr(live,"takeback_active",False)
+                    or getattr(live,"automatic_takeback",False) or getattr(live,"game_declared",False)):
+                return False
+            moves=tuple(game.move_stack)
+            if len(moves) not in (len(prefix),len(prefix)+1) or moves[:len(prefix)]!=prefix:
+                return False
+            if len(moves)==len(prefix):
+                if game.fen()!=own_fen:return False
+                # Before the physical move is executed, trust only an actual
+                # legal core announcement, not a speculative or stale FEN.
+                expected=getattr(live,"done_computer_fen",None)
+                if expected:
+                    move=getattr(live,"done_move",None)
+                    if not move or move not in game.legal_moves:return False
+                    shown=game.copy(stack=False);shown.push(move)
+                    if shown.board_fen()!=expected:return False
+            else:
+                # Verify the same exact pre-reply board still owns the prefix.
+                before=game.copy(stack=True);reply=before.pop()
+                if before.fen()!=own_fen or reply not in before.legal_moves:return False
+            return game.root().fen()==root_fen
+        except (AttributeError,TypeError,ValueError,AssertionError,IndexError):return False
+    return current
 
 
 def _material(board, side):
@@ -643,7 +697,8 @@ class Narrator:
                 clip=opening_talk()
                 if clip:return clip
             result=self.commentator.move(commentator_root(ROOT),voice,topic,s,owner,watcher_announced and watcher_voice,rate,still_current,san,opening,standard_start,first_move)
-            clip=Clip(result[0],lambda:still_current() and configured_commentator()==voice,0.0,result[1]) if result else None
+            clip=Clip(result[0],lambda:still_current() and configured_commentator()==voice,0.0,result[1],
+                      finish=(lambda:finish_current() and configured_commentator()==voice) if finish_current else None) if result else None
             if clip and voice=="duo_danny_nicole" and clip.category.startswith("opening_"):
                 # Danny hat seine Eroeffnungsansage schon gezogen; Nicole darf genau darauf antworten.
                 self.commentator.last_owner=None
@@ -734,9 +789,10 @@ class Narrator:
             try:return str(json.loads(SETTINGS.read_text()).get("voice","nicole")).strip().lower()
             except (OSError,ValueError,AttributeError):return None
         original_selection=selected_voice()
-        return Clip(str(file),lambda:still_current() and selected_voice()==original_selection,0.0,topic)
+        return Clip(str(file),lambda:still_current() and selected_voice()==original_selection,0.0,topic,
+                    finish=(lambda:finish_current() and selected_voice()==original_selection) if finish_current else None)
 
-    def material_proposal(self,after,owner,still_current,*,strong=False,online=False):
+    def material_proposal(self,after,owner,still_current,*,strong=False,online=False,finish_current=None):
         if online or not prefs()[0] or not still_current():return None
         # A committed owner may pass through Tutor delivery repeatedly; one
         # consideration, including a suppressed strong-event case, only.
@@ -755,7 +811,7 @@ class Narrator:
             except (OSError,ValueError,AttributeError):return None
         selected=selected_voice()
         if selected=="duo_danny_nicole":
-            clip=self.dialogue([event.topic],selected,owner,still_current,{"online":online})
+            clip=self.dialogue([event.topic],selected,owner,still_current,{"online":online},finish=finish_current)
             if clip:return clip
             # Virtual duo uses the exact Nicole authored material statement;
             # never draw a generic Danny line for an objective material event.
@@ -792,7 +848,8 @@ class Narrator:
         self.last_topic=(voice,topic,ply)
         self.topic_history[key]=ply
         LOG.info("Narrator actual material topic=%s ply=%s deficit=%s delayed=%s",topic,ply,event.after_deficit,event.delayed)
-        return Clip(str(folder/name),lambda:still_current() and selected_voice()==selected,0.0,topic)
+        return Clip(str(folder/name),lambda:still_current() and selected_voice()==selected,0.0,topic,
+                    finish=(lambda:finish_current() and selected_voice()==selected) if finish_current else None)
 
     def generic_confirmed_proposal(self,owner,still_current,*,online=False,mark='',finish_current=None):
         voice=configured_commentator()
@@ -802,7 +859,8 @@ class Narrator:
             return self.dialogue([{"??":"blunder","?":"mistake"}.get(mark,"neutral" if owner[1]>=6 else None)],
                                  voice,owner,still_current,{"online":online},finish=finish_current)
         result=self.commentator.generic_confirmed(commentator_root(ROOT),voice,owner,still_current,frequency(),mark)
-        clip=Clip(result[0],lambda:still_current() and configured_commentator()==voice,0.0,result[1]) if result else None
+        clip=Clip(result[0],lambda:still_current() and configured_commentator()==voice,0.0,result[1],
+                  finish=(lambda:finish_current() and configured_commentator()==voice) if finish_current else None) if result else None
         return clip
 
     def idle_proposal(self,owner,still_current,*,online=False):

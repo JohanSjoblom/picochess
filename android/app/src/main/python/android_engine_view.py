@@ -168,7 +168,8 @@ def snapshot(daemon, imports, heritage_gate=None):
     if not engine_id:
         return {"available": False}
     state = daemon.state
-    game = state.game
+    from android_heritage_move import display_game
+    game = display_game(state)
     moves = [m.uci() for m in game.move_stack]
     tc = getattr(state, "time_control", None)
     clocks = {}

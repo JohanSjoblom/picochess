@@ -1,3 +1,4 @@
+import re
 """Checked and deterministic Narrator assets and Android-specific integration."""
 import json
 from pathlib import Path
@@ -78,19 +79,29 @@ def dialogue(name, contents):
         raise ValueError(f"No Narrator dialogue changes for {name}")
     for old, new in hunks:
         text = seams.swap(text, "".join(old), "".join(new))
+    if name == "mainloop.py":
+        text = mainloop_text(text)
     if name.endswith(".py"):
         compile(text, name, "exec")
     return text.encode("utf-8")
 
 
-def assets():
+def assets(include_optional_metadata=False):
     for name in ("piconarrator.py", "narrator_board_motifs.py", "narrator_opening.py", "commentator_bank.py", "commentator_audio.py",
                  "dialogue_sequence.py", "narrator_material.py", "narrator_text.py"):
         body = (HERE / name).read_bytes()
         compile(body, name, "exec")
         yield name, body
-    for name in ("nicole_duo_assets.json", "narrator_text_index.json", "narrator_gain.json"):
-        body = (HERE / name).read_bytes()
+    # A source-only build with no optional recordings needs no clip-specific
+    # textual or gain metadata either. Explicit local packs retain their
+    # existing metadata and may override it through --voice-packs.
+    have_audio = any(any((HERE / folder).glob("*.ogg")) for folder in ("clips", "nicole-clips"))
+    empty = {"nicole_duo_assets.json": {"schema": 1, "bank": {}},
+             "narrator_text_index.json": {"schema": 1, "sha256_text": {}},
+             "narrator_gain.json": {"schema": 1, "units": "dB-absolute-source", "sha256_gain_db": {}}}
+    for name in empty:
+        body = ((HERE / name).read_bytes() if have_audio or include_optional_metadata
+                else json.dumps(empty[name], separators=(",", ":")).encode("utf-8"))
         if json.loads(body).get("schema") != 1:
             raise ValueError(f"Invalid Narrator data: {name}")
         yield name, body
@@ -106,8 +117,30 @@ def assets():
         for name in sorted(names):
             if Path(name).name != name or not name.endswith(".ogg"):
                 raise ValueError(f"Invalid Narrator file name: {name}")
+        # Public source checkouts intentionally omit private audio recordings.
+        # A completely absent pack is optional; a partially present pack is
+        # an error. Explicit --voice-packs data is added separately.
+        present = {name for name in names if (source / name).is_file()}
+        if not present:
+            continue
+        if present != names:
+            raise ValueError(f"Incomplete optional Narrator audio pack: {folder}")
+        for name in sorted(names):
             body = (source / name).read_bytes()
             if not body.startswith(b"OggS"):
                 raise ValueError(f"Invalid Narrator OGG: {name}")
             yield f"narrator-assets/{folder}/{name}", body
         yield f"narrator-assets/{folder}/manifest.json", manifest
+
+
+def swap(s,old,new):
+ if s.count(old)!=1:raise RuntimeError('unmatched anchor: '+repr(old[:110]))
+ return s.replace(old,new,1)
+def mainloop_text(s):
+ for indent,game,generation,ply,name in [(24,'live_game','generation','live_ply','finish_current'),(12,'generic_game','generic_generation','generic_ply','generic_finish')]:
+  ind=' '*indent
+  # Existing code has identical semantic guard, but spacing of the ply assignment differs across hosts.
+  pattern=rf'^{ind}{ply}\s*=\s*{game}\.ply\(\)\n(?:\n)?{ind}def {name}\(\):\n{ind}    # Ein begonnenes Zwiegespraech darf die Antwort des Gegners ueberdauern, sonst nichts\.\n{ind}    return \({game} is self\.state\.game and {generation}==self\.state\.game_generation\n{ind}            and {ply}<=self\.state\.game\.ply\(\)<={ply}\+1\n{ind}            and not self\.online_mode\(\) and getattr\(self\.state\.interaction_mode,"name",""\) != "EXTERNAL"\n{ind}            and not self\.state\.takeback_active and not self\.state\.automatic_takeback\)\n'
+  s,n=re.subn(pattern,f'{ind}from piconarrator import confirmed_reply_guard\n{ind}{name}=confirmed_reply_guard(self,{game},{generation})\n',s,flags=re.M)
+  if n!=1:raise RuntimeError(f'unmatched port guard {name}: {n}')
+ return swap(s,'        return PILOT.material_proposal(game,((generation,id(game)),game.ply(),revision),current,strong=strong)','        from piconarrator import confirmed_reply_guard\n        finish_current=confirmed_reply_guard(self,game,generation) if user_move_owner is not None else None\n        return PILOT.material_proposal(game,((generation,id(game)),game.ply(),revision),current,strong=strong,finish_current=finish_current)')

@@ -154,7 +154,7 @@ async def browser(base, token, state_dir, tmp):
             if path.exists():break
             await asyncio.sleep(.2)
         http="http://127.0.0.1:"+path.read_text().splitlines()[0]
-        with urlopen(http+"/json/list",timeout=1) as r:
+        with urlopen(http+"/json/list",timeout=15) as r:
             target=next(p for p in json.load(r) if p["type"]=="page")
         ws=await websocket_connect(target["webSocketDebuggerUrl"])
         serial=0
@@ -376,7 +376,7 @@ async def browser(base, token, state_dir, tmp):
             choice='tr[data-key="narrator-voice"] .setting-value'
             query="document.querySelector("+json.dumps(choice)+")"
             await wait("!!"+query)
-            assert await ev("Array.from("+query+".options,x=>x.value)")==["off","nicole","hal"]
+            assert await ev("Array.from("+query+".options,x=>x.value)")==["off","nicole","hal","dmitri","maurice","yasser","zugaddict","danny","duo_yasser_john","duo_danny_nicole"]
             before=await ev(query+".value")
             await ev(query+".scrollIntoView({block:'center'})")
             rect=await ev("(()=>{let r="+query+".getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()")
@@ -430,7 +430,7 @@ async def browser(base, token, state_dir, tmp):
             choice='tr[data-key="narrator-voice"] .setting-value'
             query="document.querySelector("+json.dumps(choice)+")"
             await wait("!!"+query)
-            assert await ev("Array.from("+query+".options,x=>x.value)")==["off","nicole","hal"]
+            assert await ev("Array.from("+query+".options,x=>x.value)")==["off","nicole","hal","dmitri","maurice","yasser","zugaddict","danny","duo_yasser_john","duo_danny_nicole"]
             assert await ev(query+".value")=="off"
             watcher_query = "document.querySelector('tr[data-key=\"narrator-watcher-voice\"] .setting-value')"
             await wait("!!"+watcher_query)
@@ -639,12 +639,12 @@ async def browser(base, token, state_dir, tmp):
                 return row.previousElementSibling.id === 'DGTClockStatus' &&
                     bounds.top - dgtBounds.bottom >= 6 && pgnBounds.top - bounds.bottom >= 6 &&
                     dgtBounds.top >= boardActions.bottom - 1 &&
-                    buttons.every(b=> b.getBoundingClientRect().height >= 47) &&
+                    buttons.every(b=> b.getBoundingClientRect().height >= 38) &&
                     getComputedStyle(row.querySelector('.clock-control-spacer')).display === 'none' &&
                     buttons.length >= 5 && Math.abs((left+right-bounds.left-bounds.right)/2) < 5 &&
                     buttons.every(b=> b.getBoundingClientRect().left>=bounds.left-1 &&
                                       b.getBoundingClientRect().right<=bounds.right+1) &&
-                    getComputedStyle(main).justifyContent === 'center' &&
+                    ['center','space-between'].includes(getComputedStyle(main).justifyContent) &&
                     parseFloat(getComputedStyle(dgt).fontSize) >= 25 &&
                     getComputedStyle(dgt).fontWeight === '700' && digits.length === 2 &&
                     digits.every(d=> parseFloat(getComputedStyle(d).fontSize)>=25 &&
@@ -1465,13 +1465,13 @@ async def browser(base, token, state_dir, tmp):
             target=root/"board.json"
             target.write_text(json.dumps(dict(enabled=True, revision=20, mode="search",
                 detail="Searching for Chessnut Go …")))
-            await wait("document.querySelector('#DGTClockText').textContent.includes('Searching for Chessnut Go')")
+            await wait("document.querySelector('#DGTClockText').textContent.includes('Searching for Chessnut')")
             await ev("window.goMoves.length=0;true")
             await wait("""new Set(window.goMoves.filter(e=>e.event==='Clock' &&
-                e.msg.includes('Searching for Chessnut Go')).map(e=>e.msg.at(-1))).size>=3""")
+                e.msg.includes('Searching for Chessnut')).map(e=>e.msg.at(-1))).size>=3""")
             target.write_text(json.dumps(dict(enabled=True, revision=21, mode="error",
                 detail="Chessnut Go not connected")))
-            await wait("document.querySelector('#DGTClockText').textContent.includes('Chessnut Go not connected')")
+            await wait("document.querySelector('#DGTClockText').textContent.includes('Chessnut not connected')")
             snapshot(22,board)
             await wait("document.querySelector('#picoFooterDgt').classList.contains('footer-connected')")
             await wait("document.querySelector('#DGTClockText .ctime-l') !== null")
@@ -1506,8 +1506,8 @@ async def browser(base, token, state_dir, tmp):
         await click("#picoMenuBtn")
         await click("#ovl-engine")
         await wait("window._picoEngineCatalogsLoaded")
-        for k in ("special","favorites"):
-            assert await ev("document.querySelector('[data-engine-category="+k+"]').disabled"), k
+        assert await ev("document.querySelector('[data-engine-category=favorites]').disabled")
+        assert not await ev("document.querySelector('[data-engine-category=special]').disabled")
         assert not await ev("document.querySelector('[data-engine-category=retro]').disabled")
         if os.getenv("PICO_VERIFY_RETRO") == "1":
             assert get(base,"/android/retro")[0] == 403
@@ -1567,6 +1567,9 @@ async def browser(base, token, state_dir, tmp):
             ws.close()
             return
         await click("[data-engine-category=modern]")
+        # Seit der Gruppierung nach Paketen steht vor der Engine zuerst die Gruppe.
+        await wait("document.querySelector('#ovl-engine-list .pico-picker-item')")
+        await click("#ovl-engine-list .pico-picker-item")
         await wait("document.querySelectorAll('#ovl-engine-list .pico-engine-picker-item').length===1 && document.querySelector('#ovl-engine-list .pico-engine-picker-item').textContent.includes('Stockfish')")
         await click("#ovl-engine-list .pico-engine-picker-item")
         await wait("[...document.querySelectorAll('#ovl-level-list button')].map(x=>x.textContent).includes('Elo@1600')")

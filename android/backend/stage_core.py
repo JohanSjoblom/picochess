@@ -11,7 +11,7 @@ import re
 import tempfile
 from urllib.request import urlopen
 
-PIN = "ba615d7f84eae14620f020fe91f55c48885d2e3e"
+PIN = "c4bb7f98ae2e25f5972d9c2c95aac7714c86e957"
 TOP_DATA = {"LICENSE", "AUTHORS", "chess-eco_pos.txt", "opening_name_fen.txt", "online_game.txt", "voices-example.ini"}
 DIRS = {"dgt", "eboard", "uci", "web", "talker", "manual", "relay"}
 VOICE_DIRS = {"de/gust", "de/christina", "en/christina", "en/beeper"}
@@ -254,6 +254,11 @@ def main():
                     board_patcher = importlib.util.module_from_spec(board_spec)
                     board_spec.loader.exec_module(board_patcher)
                     text = select_popup.patch(viewport.patch_clock(board_patcher.patch(text)))
+                    shortcut_path = OUT.parents[4] / "packaging/android_engine_level_shortcut.py"
+                    shortcut_spec = importlib.util.spec_from_file_location("pico_engine_level_shortcut", shortcut_path)
+                    shortcut_patcher = importlib.util.module_from_spec(shortcut_spec)
+                    shortcut_spec.loader.exec_module(shortcut_patcher)
+                    text = shortcut_patcher.patch(text)
                     contents = text.encode("utf-8")
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
@@ -395,6 +400,11 @@ def main():
                         b"            # Schedule cleanup of old objects"
                     ))
                     contents = narrator.dialogue(info.name, contents)
+                    own_book_spec = importlib.util.spec_from_file_location("pico_ownbook", OUT.parents[4] / "packaging/android_ownbook.py")
+                    own_book = importlib.util.module_from_spec(own_book_spec)
+                    own_book_spec.loader.exec_module(own_book)
+                    contents = own_book.transform(contents.decode("utf-8")).encode("utf-8")
+                    own_book.test(contents.decode("utf-8"))
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "server.py":
@@ -470,7 +480,7 @@ def main():
                     extra[f"talker/voices/{lang}/{voice}/{clip}"] = path.read_bytes()
                 elif path.is_file():
                     extra[name if name == "narrator_text_index.json" else "narrator-assets/" + name] = path.read_bytes()
-        for name, body in narrator.assets():
+        for name, body in narrator.assets(include_optional_metadata=bool(a.voice_packs)):
             add_bytes(name, extra.pop(name, body))
         for name, body in extra.items():
             add_bytes(name, body)

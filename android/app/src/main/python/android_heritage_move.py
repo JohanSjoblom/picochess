@@ -61,6 +61,27 @@ def authority(daemon, provider):
     key=(provider,id(daemon.engine),generation,user_revision,fen,mode,player,no_board,permitted)
     return (key,game,permitted,no_board,pending,player)
 
+def display_game(state):
+    """Project only a confirmed legal engine announcement; never commit it.
+
+    Physical-board acknowledgment commits the same already displayed move. This
+    preserves animation identity, and deliberately leaves move authority locked.
+    """
+    game = state.game
+    expected = getattr(state, "done_computer_fen", None)
+    move = getattr(state, "done_move", None)
+    if not expected or not move or getattr(state, "variant", "chess") != "chess" or game.chess960:
+        return game
+    try:
+        if move not in game.legal_moves:
+            return game
+        shown = game.copy(stack=True)
+        shown.push(move)
+        return shown if shown.board_fen() == expected else game
+    except (ValueError, AssertionError, TypeError):
+        return game
+
+
 def validated_move(daemon,provider,key,move,fen_after=None):
     """Verify same authority even if a different event was already queued."""
     data=authority(daemon,provider)
@@ -102,7 +123,19 @@ class HeritageMoveGate:
         if clocks and all(type(clocks.get(c)) is int for c in ("whiteSeconds","blackSeconds")):
             white,black=("Weiß ","Schwarz ") if language=="de" else ("White ","Black ")
             clock=white+format_time(clocks["whiteSeconds"])+" / "+black+format_time(clocks["blackSeconds"])
-        return dict(fen=game.fen(),lastMove=game.peek().uci() if game.move_stack else "",
+        # Display-only enrichment for any signed heritage provider that has its own moving artwork.
+        try:
+            opts=daemon.engine.get_pgn_options()
+            def option_enabled(name):
+                return next((str(value).strip().casefold()!="false" for key,value in opts.items() if str(key).casefold()==name.casefold()),True)
+            graphics,overlay=option_enabled("Graphics"),option_enabled("Overlay")
+        except Exception:
+            graphics=overlay=True
+        shown=display_game(daemon.state)
+        return dict(fen=shown.fen(),initialFen=shown.root().fen(),moves=[m.uci() for m in shown.move_stack],
+                    graphics=graphics,overlay=overlay,gameOver=game.is_game_over(),
+                    whiteSeconds=(clocks or {}).get("whiteSeconds"),blackSeconds=(clocks or {}).get("blackSeconds"),
+                    lastMove=shown.peek().uci() if shown.move_stack else "",
                     orientation="black" if player=="USER_BLACK" else "white",
                     status=status,clockText=clock,language=language,inputMode="no-eboard" if no_board else "eboard",
                     yourMove=enabled,pendingMove="pending" if pending else None,

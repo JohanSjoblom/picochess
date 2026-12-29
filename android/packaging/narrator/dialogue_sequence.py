@@ -104,16 +104,22 @@ async def run_dialogue(clip,play_one,valid,pending=lambda:False,mode=lambda:"voi
     parts=clip.parts
     if not parts:return await play_one(clip)
     selected_mode=mode();begun=False
-    def owner_live():return bool(clip.still_current() or (begun and clip.finish and clip.finish()))
+    accepted=bool(getattr(clip,"accepted_reply",False))
+    def owner_live():
+        if accepted:return bool(clip.still_current())
+        return bool(clip.still_current() or (begun and clip.finish and clip.finish()))
     base=replace(clip,parts=(),still_current=owner_live)
     def live():
         try:return bool(mode()==selected_mode and valid(base))
         except Exception:return False
-    if not live() or pending() or monotonic()>clip.expires:return False
+    if not live() or (pending() and not accepted) or monotonic()>clip.expires:return False
     for i,(path,seconds) in enumerate(parts):
         if i:
             rest=sum(x[1] for x in parts[i:])
-            if (pending() or not clip.still_current()) and not (clip.finish and clip.finish() and rest<=FINISH_LIMIT):return False
+            # A confirmed-move dialogue is one accepted queue item: later
+            # ordinary move speech waits behind it, not between its voices.
+            # Existing idle/unaccepted sequences retain their prior short cap.
+            if not accepted and (pending() or not clip.still_current()) and not (clip.finish and clip.finish() and rest<=FINISH_LIMIT):return False
         if not live():return False
         # Eigene Clip-Instanz je Teil: noetig fuer die Doppelerkennung der Textanzeige.
         part=replace(base,path=path,expires=monotonic()+seconds+4,dialogue_step=i+1,dialogue_last=i==len(parts)-1,still_current=live)

@@ -68,6 +68,8 @@ def legacy_giraffe_reclassification(launcher,imports):
 # These capabilities are available only after independently approved signer+content verification.
 # This is intentionally not a generic trust bypass for user-installed APKs.
 PIONIER="oex:de.molli.picochess.python.historic:libpico_python_pioneer07.so"
+# The identical interface also ships as its own signed artwork provider.
+PIONIER_ARTWORK="oex:de.molli.picochess.python.pionierartwork:libpico_python_pioneer07.so"
 RODENT="oex:de.molli.picochess.engines.modern:librodentiv.so"
 MATILDA="oex:de.molli.picochess.matilda:libpico_python_matilda.so"
 FAIRY14="oex:de.molli.picochess.engines.fairy14:libfairy14.so"
@@ -111,7 +113,7 @@ def exceptional(ident,name,value,option,approved):
     if ident=="oex:de.molli.picochess.engines.standard:libwyld20171120.so" and name in {"RookOpenFileMg","RookOpenFileEg","RookSemiOpenFileMg","RookSemiOpenFileEg"} and option["type"]=="spin" and type(value) is int and option["edit_min"]<=value<=option["edit_max"]:return value
     if name=="Profile" and ident in PERSONALITY_HYBRID_PROFILES and option["type"]=="combo" and isinstance(value,str) and value in PERSONALITY_HYBRID_PROFILES[ident] and value in option["choices"]:return value
     if ident==FAIRY14 and name=="UCI_Variant" and option["type"]=="combo" and isinstance(value,str) and value in FAIRY_VARIANTS and value in option["choices"]:return value
-    if ident==PIONIER and name in ("Historical Model","Safety Net") and option["type"]=="check" and type(value) is bool:return value
+    if ident in {PIONIER,PIONIER_ARTWORK} and name in ("Historical Model","Safety Net") and option["type"]=="check" and type(value) is bool:return value
     if ident==RODENT and name=="Personality" and option["type"]=="combo" and value in option["choices"]:
         # Advertised static bundled combo, not a path accepted from upstream user data.
         if value in ("---","Bosboom.txt") or (isinstance(value,str) and value.isalpha()):return value

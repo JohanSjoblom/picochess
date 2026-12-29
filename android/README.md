@@ -2,9 +2,10 @@
 
 Dirk Mollmann's Android developer snapshot, originally version 0.1.132
 (versionCode 133), imported for development on branch `666-android`. The
-current source is 0.1.169 (versionCode 173), see [0.1.169 update](#01169-update). Its pinned PicoChess
-4.4.1 core is commit `22952c90f9c893bbf44c055992be5ee399e2a23b`, which
-was also the branch HEAD at import time.
+current source is 0.1.174 (versionCode 178), see [0.1.174 update](#01174-update).
+The prepared Android runtime is based on the verified PicoChess 4.4.2 master
+commit `c4bb7f98ae2e25f5972d9c2c95aac7714c86e957`. The original 0.1.132
+import was based on `22952c90f9c893bbf44c055992be5ee399e2a23b`.
 
 ## Architecture
 
@@ -136,6 +137,36 @@ Before an official Android release:
 The source was imported from `PicoChess Android - Randy Developer Package.zip`
 (SHA-256 `7a76ac531cd937541479064f6a10ec9ed5f5baffca2a915fbc82a3dc5b526ff6`).
 The complete original ZIP remains the baseline for reproducing the import.
+
+### 0.1.174 update
+
+- **Engine level shortcut:** the compact knight-and-gear footer control opens
+  the exact currently loaded engine's level picker. Opening or cancelling
+  does not change the engine or level; missing/ambiguous identity safely
+  falls back to the normal engine selector. The footer stays compact on
+  narrow displays and e-ink devices.
+- Engine artwork and historical boards now display an announced, legal
+  engine move immediately, even when a physical e-board still awaits its
+  placement. Authoritative game state and physical move validation remain
+  unchanged; the placement acknowledgment does not replay the animation.
+- A heritage viewer receives the full move history, initial position,
+  clocks and independent Graphics/Overlay state. No private artwork is
+  included in this repository update.
+- An explicitly enabled native UCI `OwnBook` check takes precedence over
+  a selected external opening book. The PGN Book Training exception and
+  the ordinary book behavior of other engines are preserved.
+- Accepted Narrator commentary and dialogue can finish across the matching
+  engine reply. Ordinary move announcements remain queued; new game,
+  takeback, voice/mode changes or critical clock time still cancel stale
+  audio. A new move owner is still required for new commentary.
+- Recognizes the standalone, same-signer Pionier artwork provider for the
+  same two typed historical-model and safety-net options as the existing
+  provider; no new generic trust or option access.
+- The source-only build permits wholly absent optional private audio packs;
+  incomplete local packs still fail validation. The generic PGN replay
+  engine remains available, with local games and audio loaded only from
+  the user’s own library, not from embedded personal examples. No private
+  recordings, engines, models, ROMs, APKs or personal configuration are uploaded.
 
 ### 0.1.169 update
 

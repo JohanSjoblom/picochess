@@ -5,7 +5,7 @@ No directories are exposed, only the explicitly pinned local collection entries.
 from pathlib import Path
 from http.cookies import SimpleCookie
 from urllib.parse import quote
-import hashlib, hmac, ipaddress, json, os, stat
+import hashlib, hmac, ipaddress, json, os, stat  # noqa: E401
 
 BASE = Path(os.environ.get("PICO_IOS_DIST") or Path(__file__).resolve().parent.parent / "dist").resolve()
 ROOT = BASE.parent / "Server-Daten/Engine-Pakete"

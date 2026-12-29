@@ -5,21 +5,21 @@ configuration, DgtMenu, DgtDisplay, Dispatcher, PicoTutor, PicoTalker,
 PgnDisplay, WebDisplay and the original event stream are not rewritten.
 """
 
-import asyncio, json, os, sys, signal, types, time
+import asyncio, json, os, sys, signal, types, time  # noqa: E401, F401
 from pathlib import Path
 import browser_host
 import browser_platform as bp
 
 bp.install_import_adapters()
-import chess
-import picochess
-import mainloop
-from dgt.api import Event
-from dgt.menu import DgtMenu
-import dgt.menu as browser_menu
-from utilities import Observable
-from uci.architecture import local_engine_directory
-from picotalker import PicoTalkerDisplay
+import chess  # noqa: E402
+import picochess  # noqa: E402
+import mainloop  # noqa: E402
+from dgt.api import Event  # noqa: E402
+from dgt.menu import DgtMenu  # noqa: E402
+import dgt.menu as browser_menu  # noqa: E402
+from utilities import Observable  # noqa: E402
+from uci.architecture import local_engine_directory  # noqa: E402
+from picotalker import PicoTalkerDisplay  # noqa: E402
 
 # Original event and clip selection remain unchanged; only the browser's
 # encoding boundary selects a compatible copy when present.
@@ -35,12 +35,12 @@ def _encode_voice_file_for_web(voice_file, speed_factor):
 
 
 PicoTalkerDisplay._encode_voice_file_for_web = staticmethod(_encode_voice_file_for_web)
-import pairing_ipc
-import server, web_history
-import browser_http
-import browser_board
-import browser_ini
-import browser_narrator
+import pairing_ipc  # noqa: E402
+import server, web_history  # noqa: E401, E402, F401
+import browser_http  # noqa: E402
+import browser_board  # noqa: E402
+import browser_ini  # noqa: E402
+import browser_narrator  # noqa: E402
 
 browser_narrator.install(picochess)
 bp.install_engine_transport()
@@ -346,7 +346,7 @@ def create_local_catalog():
             if "profileText" in entry:
                 profile_text = entry["profileText"]
                 if entry["kind"] == "python":
-                    import configparser, io
+                    import configparser, io  # noqa: E401
 
                     parser = configparser.ConfigParser()
                     parser.optionxform = str
@@ -521,7 +521,7 @@ async def snapshot():
 
 
 async def import_pgn(text):
-    import io, chess.pgn
+    import io, chess.pgn  # noqa: E401
 
     if not isinstance(text, str) or len(text.encode("utf-8")) > 2 * 1024 * 1024:
         raise ValueError("PGN exceeds the 2 MB preview limit")

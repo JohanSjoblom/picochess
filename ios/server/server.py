@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Private LAN static preview. No chess processing happens here."""
 
-import http.server, ssl, hmac, json, functools, os, threading, subprocess, hashlib, stat, sys, ipaddress, shutil
+import http.server, ssl, hmac, json, functools, os, threading, subprocess, hashlib, stat, sys, ipaddress, shutil  # noqa: E401
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 from http.cookies import SimpleCookie
@@ -15,7 +15,7 @@ def optional(path, default):
 
 
 WWW = BASE / "www"
-from local_lan import configured, interface_network, allowed
+from local_lan import configured, interface_network, allowed  # noqa: E402
 
 LOCAL_MODE = configured(BASE) and (
     not os.environ.get("PICO_TEST_PORT") or os.environ.get("PICO_TEST_LOCAL_MODE") == "1"

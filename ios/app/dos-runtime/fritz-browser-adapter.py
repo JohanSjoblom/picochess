@@ -1,8 +1,8 @@
 # Fritz original source SHA256 10cf2960f9b96abffac29cd55f55104d0bac1ab084cd66b9c5153393a04c7ecf
 # Original source SHA256 161e758a1eda0f4b1c62795c3ee18ac18f6fcccaa6722698f9e4282e21c766b8
 # Generated asynchronous adaptation; no original game assets included.
-import asyncio, base64, time
-from functools import partial
+import asyncio, base64, time  # noqa: E401, F401
+from functools import partial  # noqa: F401
 from js import fritzRPC, fritzStopRequested
 
 
@@ -56,7 +56,7 @@ class AsyncStop:
 
 """Position matching and stable recognition of emulated moves."""
 
-import time
+import time  # noqa: E402, F811
 
 
 def position_key(board):
@@ -126,10 +126,10 @@ def parse_position(words):
 
 """Drive the monochrome VGA board of the English Fritz 1.00 release."""
 
-import hashlib
-import time
+import hashlib  # noqa: E402, F401
+import time  # noqa: E402, F811
 
-import chess
+import chess  # noqa: E402
 
 PROGRAM = ("CHESS", "FRITZ", "F100")
 RELEASE = "a14daedfa2f641d5cb57c2090756e5d8192da4c12947ef6602eb0e01d6b473e4"
@@ -513,3 +513,6 @@ class BrowserFritzUci:
 
 
 engine = BrowserFritzUci()
+
+# Black spaces complex slice bounds.
+# pylama:ignore=E203

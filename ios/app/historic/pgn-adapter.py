@@ -1,6 +1,6 @@
 """Resumable native V1.1 source on Pyodide; no native threads or audio playback."""
 
-import ast, sys, types, json
+import ast, sys, types, json  # noqa: E401
 from pathlib import Path
 from pgn_host import send, audio
 import audio_sync

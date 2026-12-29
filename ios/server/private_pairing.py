@@ -1,7 +1,7 @@
 """Owner-initiated short-lived, single-use HTTPS pairing for the private library."""
 
 from pathlib import Path
-import contextlib, fcntl, hashlib, hmac, json, os, re, secrets, stat, tempfile, time
+import contextlib, fcntl, hashlib, hmac, json, os, re, secrets, stat, tempfile, time  # noqa: E401
 
 CODE_TTL = 600
 ATTEMPTS = 5

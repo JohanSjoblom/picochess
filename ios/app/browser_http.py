@@ -3,7 +3,7 @@ No external network endpoint, host system commands or credential substitution.
 The worker is the owner of the virtual app and filesystem.
 """
 
-import asyncio, json
+import asyncio, json  # noqa: E401
 import browser_ini
 import browser_host
 from urllib.parse import urlsplit, parse_qs

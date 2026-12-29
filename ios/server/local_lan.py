@@ -1,6 +1,6 @@
 """Private Home Server convenience mode. No credential is minted or exposed."""
 
-import ipaddress, json, os, re, socket, subprocess
+import ipaddress, json, os, re, socket, subprocess  # noqa: E401
 from pathlib import Path
 from urllib.parse import urlsplit
 

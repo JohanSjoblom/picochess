@@ -230,7 +230,7 @@ class AudioSync:
                 self.active_catchup = group[0]
             return True
         if self.clock.ended():
-            raise RuntimeError(f"audio ended before marker at ply {i+1}")
+            raise RuntimeError(f"audio ended before marker at ply {i+1}")  # noqa: E226
         return False
 
     def issued(self):

@@ -5,8 +5,8 @@ import hashlib
 # Fritz original source SHA256 10cf2960f9b96abffac29cd55f55104d0bac1ab084cd66b9c5153393a04c7ecf
 # Original source SHA256 161e758a1eda0f4b1c62795c3ee18ac18f6fcccaa6722698f9e4282e21c766b8
 # Generated asynchronous adaptation; no original game assets included.
-import asyncio, base64, time
-from functools import partial
+import asyncio, base64, time  # noqa: E401, F401
+from functools import partial  # noqa: F401
 from js import chessmasterRPC, chessmasterStopRequested
 
 
@@ -60,7 +60,7 @@ class AsyncStop:
 
 """Position matching and stable recognition of emulated moves."""
 
-import time
+import time  # noqa: E402, F811
 
 
 def position_key(board):
@@ -458,3 +458,6 @@ class BrowserChessmasterUci:
 
 
 engine = BrowserChessmasterUci()
+
+# Black spaces complex slice bounds.
+# pylama:ignore=E203

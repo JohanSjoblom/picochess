@@ -1,5 +1,5 @@
 # Original adapter SHA256 efdd56f6e00006093c3ed0df59b159cf99775decd0adffd2f6eeaf1ff6778cf2
-import asyncio, time, chess, json
+import asyncio, time, chess, json  # noqa: E401, F401
 from js import gambitRPC, gambitStopRequested
 
 
@@ -136,7 +136,7 @@ def masks(frame):
                 start = ((145 + row * 30 + y) * height // 400 * width + x0) * 3
                 for x in range(3, 34):
                     i = start + x * 3
-                    red, green, blue = pixels[i : i + 3]
+                    red, green, blue = pixels[i : i + 3]  # noqa: E203
                     shape = shape << 1 | (red > blue + 16 and red > green + 10)
                     light = light << 1 | (red >= 175 and green >= 120 and (red > blue + 25))
                     visible = visible << 1 | ((red, green, blue) not in ((255, 255, 255), (12, 12, 20)))
@@ -285,7 +285,7 @@ class Gambit:
     def _pixel(self, frame, x, y):
         rgb = frame.split(b"\n", 3)[3]
         offset = (y * self.height // 400 * 640 + x) * 3
-        return tuple(rgb[offset : offset + 3])
+        return tuple(rgb[offset : offset + 3])  # noqa: E203
 
     def _checked(self, frame, y):
         return sum(self._pixel(frame, 181, y)) < 50

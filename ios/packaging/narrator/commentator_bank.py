@@ -1,6 +1,6 @@
 """Private genuine recorded commentary banks; independent from ordinary PicoTalker voice."""
 
-import json, os, hashlib, re, unicodedata
+import json, os, hashlib, re, unicodedata  # noqa: E401
 from time import monotonic
 from pathlib import Path
 from random import Random

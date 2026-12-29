@@ -1,0 +1,517 @@
+--- a/mainloop.py
++++ b/mainloop.py
+@@ -132,6 +132,7 @@
+ from pgn import Emailer, PgnDisplay, ModeInfo, pgn_has_variations, pgn_variation_review_points
+ from server import EventHandler, clear_preserved_mame_history, publish_preserved_mame_history
+ from picotalker import PicoTalkerDisplay
++from piconarrator import Clip, PILOT, terminal_mate_context, prefs as narrator_prefs
+ from web_history import history_scope
+ from dispatcher import Dispatcher
+ from relay import EngineMatchClient, RelayError
+@@ -999,7 +1000,25 @@
+                     # or the engine switch decides what happens next.
+                     logger.warning("engine search revision %s was not started", search_revision)
+                     return
+-                engine_res = await result_queue.get()
++                async def commentator_idle():
++                    await asyncio.sleep(15)
++                    game=self.state.game
++                    generation=self.state.game_generation
++                    def current():
++                        return (not self.online_mode() and getattr(self.state.interaction_mode,"name","") != "EXTERNAL"
++                                and not self.pgn_mode() and game is self.state.game
++                                and generation==self.state.game_generation and search_revision==self.state.engine_search_revision
++                                and self.state.get_fen()==search_fen and engine is self.engine and engine.is_thinking()
++                                and result_queue.empty() and not self.state.takeback_active)
++                    if self.pico_talker and current():
++                        clip=PILOT.idle_proposal(((generation,id(game)),game.ply(),search_revision),current)
++                        if clip:await self.pico_talker.add_to_queue(clip.released())
++                idle_task=asyncio.create_task(commentator_idle())
++                try:
++                    engine_res = await result_queue.get()
++                finally:
++                    idle_task.cancel()
++                    await asyncio.gather(idle_task,return_exceptions=True)
+                 if search_revision != self.state.engine_search_revision:
+                     logger.info("discarding result from superseded engine search revision %s", search_revision)
+                     return
+@@ -2494,6 +2513,8 @@
+             self.state.done_move = chess.Move.null()
+             game_end = self.state.check_game_state()
+             game_generation = self.state.game_generation
++            if not game_end:
++                await self._publish_committed_engine_material()
+             if game_end:
+                 await self.update_elo(game_end.result)
+                 self.state.legal_fens = []
+@@ -2620,6 +2641,8 @@
+ 
+             game_end = self.state.check_game_state()
+             game_generation = self.state.game_generation
++            if not game_end:
++                await self._publish_committed_engine_material()
+             if game_end:
+                 if self.state.interaction_mode == Mode.ENGINE_MATCH:
+                     logger.info("REMOTE match completed at local terminal position")
+@@ -2927,7 +2950,7 @@
+         """Handle an user move."""
+ 
+         eval_str = ""
+-        pending_picotutor_msgs: list[tuple[Message, float | None]] = []
++        pending_picotutor_msgs: list[tuple[Message | Clip, float | None]] = []
+         continuation_events = []
+         pending_analysis_continuation = None
+         reset_analysis_cache = False
+@@ -3179,7 +3202,8 @@
+                 if self.state.dgtmenu.get_picowatcher() and regenerate_pgn_replay_tutor:
+                     if valid:
+                         eval_str, l_mate = picotutor.get_user_move_eval(
+-                            allow_low_depth_blunder=self.emulation_mode()
++                            allow_low_depth_blunder=self.emulation_mode(),
++                            capture_narrator=narrator_prefs()[0],
+                         )
+                     else:
+                         # invalid move from tutor side!? Something went wrong
+@@ -3236,6 +3260,54 @@
+                             tutor_str = "HINT" + san_move
+                             msg = Message.PICOTUTOR_MSG(eval_str=tutor_str, game=game_tutor)
+                             pending_picotutor_msgs.append((msg, 5.0))
++
++                    for watcher_msg, _ in pending_picotutor_msgs:
++                        watcher_msg.narrator_auto_watcher = True
++                    snapshot = getattr(picotutor, "narrator_snapshot", None) if valid else None
++                    standard_start = self.state.game.root().fen() == chess.STARTING_FEN
++                    pilot_early = narrator_prefs()[0] and standard_start and 1 <= self.state.game.ply() <= 24
++                    opening_info = picotutor.get_opening() if valid and pilot_early else None
++                    finished = self.state.game.is_game_over()
++                    if valid and finished:
++                        snapshot = terminal_mate_context(game_before, self.state.game, move) if pilot_early else None
++                    if (not self.online_mode() and getattr(self.state.interaction_mode,"name","") != "EXTERNAL"
++                            and snapshot and snapshot.before == game_before.fen()
++                            and snapshot.after == self.state.game.fen()
++                            and not should_auto_takeback_mame_blunder(
++                                self.state.interaction_mode, self.emulation_mode(),
++                                eval_str, self.state.last_move == move)):
++                        generation = self.state.game_generation
++                        live_game = self.state.game
++
++                        def still_current():
++                            return (not self.online_mode() and getattr(self.state.interaction_mode,"name","") != "EXTERNAL"
++                                    and live_game is self.state.game and generation == self.state.game_generation
++                                    and not self.state.takeback_active
++                                    and not self.state.automatic_takeback
++                                    and user_move_task_matches_position(
++                                        *user_move_owner, self.state.game, self.state.get_fen(),
++                                        self.state.user_move_revision, self.state.done_computer_fen,
++                                    ))
++
++                        live_ply = live_game.ply()
++
++                        def finish_current():
++                            # Ein begonnenes Zwiegespraech darf die Antwort des Gegners ueberdauern, sonst nichts.
++                            return (live_game is self.state.game and generation==self.state.game_generation
++                                    and live_ply<=self.state.game.ply()<=live_ply+1
++                                    and not self.online_mode() and getattr(self.state.interaction_mode,"name","") != "EXTERNAL"
++                                    and not self.state.takeback_active and not self.state.automatic_takeback)
++
++                        clip = PILOT.proposal(
++                            snapshot, ((generation, id(live_game)), live_game.ply(), user_move_revision),
++                            still_current, any(isinstance(m, Message.PICOTUTOR_MSG)
++                                               for m, _ in pending_picotutor_msgs),
++                            opening=opening_info, standard_start=pilot_early,
++                            first_move=live_game.move_stack[0].uci() if live_game.move_stack else None,
++                            finish_current=finish_current,
++                        )
++                        if clip:
++                            pending_picotutor_msgs.append((clip, None))
+ 
+                 if self.state.game.fullmove_number < 1:
+                     ModeInfo.reset_opening()
+@@ -3476,12 +3548,83 @@
+             await DisplayMsg.show(message)
+         return opening_handled
+ 
++    def _material_feedback(self, user_move_owner=None, *, strong=False):
++        if not self.pico_talker or not narrator_prefs()[0]:return None
++        game=self.state.game
++        generation=self.state.game_generation
++        revision=self.state.user_move_revision
++        fen=self.state.get_fen()
++        def current():
++            return (game is self.state.game and generation==self.state.game_generation
++                    and revision==self.state.user_move_revision and fen==self.state.get_fen()
++                    and self.state.game_started and bool(game.move_stack)
++                    and self.state.interaction_mode in (Mode.NORMAL,Mode.BRAIN,Mode.TRAINING)
++                    and self.state.variant=="chess" and not self.state.position_mode
++                    and not self.online_mode() and not self.pgn_mode()
++                    and not self.state.takeback_active and not self.state.automatic_takeback
++                    and not self.state.done_computer_fen and not self.state.game_declared
++                    and not game.is_game_over()
++                    and (user_move_owner is None or user_move_task_matches_position(
++                        *user_move_owner,self.state.game,self.state.get_fen(),
++                        self.state.user_move_revision,self.state.done_computer_fen)))
++        if not current():return None
++        return PILOT.material_proposal(game,((generation,id(game)),game.ply(),revision),current,strong=strong)
++
++    async def _publish_committed_engine_material(self):
++        # Called after real display publication and board commit, never on a
++        # computer move merely offered for physical execution.
++        clip=self._material_feedback()
++        if clip and clip.still_current():await self.pico_talker.add_to_queue(clip.released())
++
+     async def _deliver_picotutor_messages(
+         self,
+-        pending_messages: list[tuple[Message, float | None]],
++        pending_messages: list[tuple[Message | Clip, float | None]],
+         user_move_owner: tuple[chess.Move, str, int] | None = None,
+     ) -> None:
+         """Send queued feedback while its user move still owns the position."""
++        if user_move_owner is not None:
++            # Existing analyzed/tactical feedback has first priority; this
++            # independent fallback also works with Tutor and Watcher disabled.
++            mark=next((str(getattr(m,"eval_str","")) for m,_ in pending_messages
++                       if str(getattr(m,"eval_str","")) in ("??","?")),"")
++            strong=any(isinstance(m,Clip) for m,_ in pending_messages) or bool(mark and narrator_prefs()[1])
++            strong=strong or should_auto_takeback_mame_blunder(self.state.interaction_mode,self.emulation_mode(),mark,self.state.last_move==user_move_owner[0])
++            material_clip=self._material_feedback(user_move_owner,strong=strong)
++            if material_clip:pending_messages.append((material_clip,None))
++        # Supplemental Narrator fallback on the actual committed user-move delivery seam.
++        # Authoritative Tutor '?'/'??' at High is not randomized. Other neutral fillers retain rate.
++        if (user_move_owner is not None and narrator_prefs()[0]
++                and not any(isinstance(m,Clip) for m,_ in pending_messages)
++                and not self.online_mode() and not self.pgn_mode()
++                and self.state.interaction_mode in (Mode.NORMAL,Mode.BRAIN,Mode.TRAINING)
++                and self.state.variant=="chess" and not self.state.game.is_game_over()):
++            generic_game=self.state.game
++            generic_generation=self.state.game_generation
++            generic_mark=next((str(getattr(m,"eval_str","")) for m,_ in pending_messages if str(getattr(m,"eval_str","")) in ("??","?")),"")
++            def generic_current():
++                return (generic_game is self.state.game and generic_generation==self.state.game_generation
++                        and not self.online_mode() and not self.pgn_mode()
++                        and self.state.interaction_mode in (Mode.NORMAL,Mode.BRAIN,Mode.TRAINING)
++                        and not self.state.takeback_active and not self.state.automatic_takeback
++                        and not should_auto_takeback_mame_blunder(self.state.interaction_mode,self.emulation_mode(),generic_mark,self.state.last_move==user_move_owner[0])
++                        and not self.state.game.is_game_over()
++                        and user_move_task_matches_position(*user_move_owner,self.state.game,self.state.get_fen(),
++                                                             self.state.user_move_revision,self.state.done_computer_fen))
++            generic_ply=generic_game.ply()
++            def generic_finish():
++                # Ein begonnenes Zwiegespraech darf die Antwort des Gegners ueberdauern, sonst nichts.
++                return (generic_game is self.state.game and generic_generation==self.state.game_generation
++                        and generic_ply<=self.state.game.ply()<=generic_ply+1
++                        and not self.online_mode() and getattr(self.state.interaction_mode,"name","") != "EXTERNAL"
++                        and not self.state.takeback_active and not self.state.automatic_takeback)
++            if generic_current():
++                generic_clip=PILOT.generic_confirmed_proposal(((generic_generation,id(generic_game)),generic_game.ply(),user_move_owner[2]),generic_current,mark=generic_mark,finish_current=generic_finish)
++                if generic_clip:
++                    logger.info("Narrator confirmed move reaction topic=%s ply=%s mark=%s",generic_clip.category,generic_game.ply(),generic_mark)
++                    pending_messages.append((generic_clip,None))
++                elif generic_mark:
++                    logger.info("Narrator confirmed mark=%s ply=%s, no eligible new clip",generic_mark,generic_game.ply())
++
+         if not pending_messages:
+             return
+         for message, delay in pending_messages:
+@@ -3498,6 +3641,14 @@
+                 )
+                 pending_messages.clear()
+                 return
++            if (getattr(message, "narrator_auto_watcher", False)
++                    and not narrator_prefs()[1]):
++                logger.info("Watcher announcement suppressed: %s", message.eval_str)
++                continue
++            if isinstance(message, Clip):
++                if self.pico_talker and message.still_current():
++                    await self.pico_talker.add_to_queue(message.released())
++                continue
+             if isinstance(message, Message.PICOTUTOR_MSG) and delay and delay > 0:
+                 message.display_maxtime = delay
+             await DisplayMsg.show(message)
+@@ -4201,6 +4352,29 @@
+         if info_list and (info_list_source != "tutor" or not self.eng_plays()):
+             info = info_list[0]  # pv first
+             await self.send_analyse(info, analysed_fen)
++        if triggered_by_timer and self.pico_talker:
++            game=self.state.game
++            generation=self.state.game_generation
++            revision=self.state.user_move_revision
++            fen=self.state.get_fen()
++            color="white" if game.turn else "black"
++            def player_idle_current():
++                tc=self.state.time_control
++                return (game is self.state.game and generation==self.state.game_generation and revision==self.state.user_move_revision
++                        and self.state.get_fen()==fen and self.state.game_started and self.state.is_user_turn()
++                        and self.state.interaction_mode in (Mode.NORMAL,Mode.BRAIN,Mode.TRAINING)
++                        and not self.online_mode() and not self.pgn_mode() and self.state.variant=="chess"
++                        and not self.state.done_computer_fen and not self.state.takeback_active and not self.state.automatic_takeback
++                        and not self.state.game_declared and not game.is_game_over() and self.engine and not self.engine.is_thinking()
++                        and tc is not None and tc.internal_running() and tc.active_color==game.turn
++                        and not self.pico_talker.low_time)
++            # Use only analysis data already gathered by this timer. No extra engine search or query.
++            candidates=[(info_list,analysed_fen)]
++            if web_tutor_snapshot:candidates.append((web_tutor_snapshot.info,web_tutor_snapshot.fen))
++            if web_engine_snapshot:candidates.append((web_engine_snapshot.info,web_engine_snapshot.fen))
++            actual_analysis=any(rows and af==fen and any(r.get("depth",0)>=10 and "score" in r for r in rows) for rows,af in candidates)
++            clip=PILOT.player_idle_proposal(((generation,id(game)),game.ply(),revision),player_idle_current,color,actual_analysis,online=self.online_mode())
++            if clip:await self.pico_talker.add_to_queue(clip.released())
+         # autoplay is temporarily piggybacking on this once-a-second analyse call
+         # @todo give it a separate timer task when this is stable
+         if allow_autoplay and self.state.autoplay_pgn_file and self.can_do_next_pgn_replay_move():
+@@ -5364,6 +5538,14 @@
+             return
+         self.game_end_event()
+         await DisplayMsg.show(game_end)
++        game=self.state.game
++        def current():
++            return (game_generation==self.state.game_generation and game is self.state.game
++                    and not self.online_mode() and getattr(self.state.interaction_mode,"name","") != "EXTERNAL"
++                    and not self.pgn_mode())
++        if self.pico_talker and current():
++            clip=PILOT.end_proposal(((game_generation,id(game)),game.ply(),self.state.user_move_revision),current,getattr(game_end.result,"name",None))
++            if clip:await self.pico_talker.add_to_queue(clip.released())
+ 
+     async def _declare_game_result(self, result: GameResult, game_generation: int) -> None:
+         """End the current game with a declared result, such as a resignation or an agreed draw."""
+@@ -6331,6 +6513,15 @@
+                     self.state.interaction_mode = Mode.NORMAL  # switch to NORMAL plyaing mode
+                     await self.engine_mode()  # see INTERACTION_MODE handling
+                 await self.set_wait_state(self.state.new_game_msg(newgame=newgame))
++                fresh_game=self.state.game
++                fresh_generation=self.state.game_generation
++                def start_current():
++                    return (fresh_game is self.state.game and fresh_generation==self.state.game_generation
++                            and fresh_game.ply()==0 and not self.online_mode() and not self.pgn_mode()
++                            and getattr(self.state.interaction_mode,"name","") != "EXTERNAL")
++                if self.pico_talker and start_current():
++                    clip=PILOT.start_proposal(((fresh_generation,id(fresh_game)),0,self.state.user_move_revision),start_current,explicit_new_game=bool(newgame))
++                    if clip:await self.pico_talker.add_to_queue(clip.released())
+                 if "no_player" not in self.opp_user and "no_user" not in self.own_user:
+                     await self.switch_online()
+                 if self.picotutor_mode():
+@@ -7362,6 +7553,8 @@
+ 
+                             game_end = self.state.check_game_state()
+                             game_generation = self.state.game_generation
++                            if not game_end:
++                                await self._publish_committed_engine_material()
+                             if game_end:
+                                 await self.update_elo(game_end.result)
+                                 self.state.legal_fens = []
+--- a/picotalker.py
++++ b/picotalker.py
+@@ -80,6 +80,9 @@
+         GameResult.ANTICHESS_BLACK,
+     }
+ )
++
++
++from piconarrator import Clip, monotonic as narrator_now, prefs as narrator_prefs
+ 
+ 
+ class PicoTalker(object):
+@@ -284,13 +287,25 @@
+                     # stop sound player
+                     logger.debug("picotalker sound player stopping")
+                     break  # exit the loop
++                clip = voice_file if isinstance(voice_file, Clip) else None
++                if clip:
++                    if (not narrator_prefs()[0] or self.low_time
++                            or narrator_now() > clip.expires or not clip.still_current()):
++                        logger.info("Narrator dropped stale or disabled topic=%s", clip.category)
++                        continue
++                    voice_file = clip.path
++                    logger.info("Narrator playback start topic=%s", clip.category)
++                    from browser_narrator import web_player, web_sequence
++                    if clip.parts:await web_sequence(self,clip,narrator_prefs)
++                    else:await web_player(self,clip,narrator_prefs)
++                    continue
+                 # Audio routing scenarios:
+                 # 1) web-audio-backend-remote disabled: local native/sox playback only.
+                 # 2) web-audio-backend-remote enabled, but no remote client connected:
+                 #    local native/sox playback only.
+                 # 3) web-audio-backend-remote enabled and remote client connected:
+                 #    emit to web client only (skip local playback).
+-                if self._should_emit_web_audio():
++                if not clip and self._should_emit_web_audio():
+                     # Scenario 3: when remote web audio is active, emit only to web client.
+                     # Keep this awaited to preserve clip order and avoid dual local+web playback.
+                     await self._emit_web_audio(voice_file)
+@@ -299,7 +314,11 @@
+                 if self.use_native_audio:
+                     played = await asyncio.to_thread(self.native_sound_player, voice_file)
+                 if not played:
+-                    await asyncio.to_thread(self.pico3_sound_player, voice_file)
++                    played = await asyncio.to_thread(self.pico3_sound_player, voice_file)
++                if clip:
++                    logger.info('Narrator playback end topic=%s backend_ok=%s', clip.category, bool(played))
++                elif os.path.basename(voice_file).startswith(('picotutor_', 'verybadmove.', 'badmove.')):
++                    logger.info('Tutor audio end clip=%s backend_ok=%s', os.path.basename(voice_file), bool(played))
+         except asyncio.CancelledError:
+             logger.debug("picotalker sound player cancelled")
+ 
+@@ -987,6 +1006,14 @@
+ 
+     async def process_picotalker_messages(self, message):
+         """process Picotalker messages"""
++        if isinstance(message, Clip):
++            if not self.low_time and narrator_prefs()[0]:
++                await self.common_queue.put(message)
++            return
++        if (isinstance(message, Message.PICOTUTOR_MSG)
++                and getattr(message, "narrator_auto_watcher", False) and not narrator_prefs()[1]):
++            logger.info("Watcher voice muted for %s", message.eval_str)
++            return
+         previous_move = chess.Move.null()  # Ignore repeated broadcasts of a move
+         last_pos_dir = ""
+         if isinstance(message, Message.ENGINE_FAIL):
+--- a/picotutor.py
++++ b/picotutor.py
+@@ -503,6 +503,15 @@
+         return opening_name, moves, eco
+ 
+     def get_opening(self) -> Tuple[str, str, str, bool]:
++        key = (self.board.fen(), tuple(self.op), self.expl_start_position, self.last_inside_book_moveno)
++        if getattr(self, "_pilot_opening_key", None) == key:
++            return self._pilot_opening_value
++        result = self._detect_opening()
++        self._pilot_opening_key = (*key[:3], self.last_inside_book_moveno)
++        self._pilot_opening_value = result
++        return result
++
++    def _detect_opening(self) -> Tuple[str, str, str, bool]:
+         # check if game started really from start position
+         # (otherwise we can't use opening based on just the moves)
+ 
+@@ -1175,13 +1184,14 @@
+                 result = await self.best_engine.get_analysis(self.board)
+         return result
+ 
+-    def get_user_move_eval(self, allow_low_depth_blunder: bool = False) -> tuple:
++    def get_user_move_eval(self, allow_low_depth_blunder: bool = False, *, capture_narrator=False) -> tuple:
+         """Return the previous move evaluation and moves to mate.
+ 
+         ``allow_low_depth_blunder`` preserves the pre-send retro-engine safety
+         path: an exact deep-line ``??`` may be returned below the WATCHER depth
+         gate, while remaining non-authoritative for WATCHER and PGN output.
+         """
++        self.narrator_snapshot = None
+         eval_string = ""
+         best_mate = 0
+         best_score = 0
+@@ -1399,6 +1409,18 @@
+         if eval_string2 != "":
+             if eval_string == "":
+                 eval_string = eval_string2
++
++        if (capture_narrator and not low_depth_blunder and self.board.peek() == current_move
++                and not ({"lowerbound", "upperbound"} & (deep_info[best_pv].keys() | deep_info[current_pv].keys()))):
++            from piconarrator import Snapshot, castle_wing
++            self.narrator_snapshot = Snapshot(
++                board_before_usermove.fen(), self.board.fen(), current_move.uci(),
++                eval_string, current_score, best_deep_diff, current_mate, effective_depth,
++                tuple(self.pv_user_move[self.board.turn]),
++                before_score if history_in_use and before_mate == 0 else None, before_depth,
++                castle_wing(board_before_usermove, self.board.turn)
++                if board_before_usermove.is_castling(current_move) else None,
++            )
+ 
+         # remember this evaluation for later pgn generation in PgnDisplay
+         # key to find evaluation later =(ply halfmove number: int, move: chess.Move)
+--- a/web/picoweb/templates/settings.html
++++ b/web/picoweb/templates/settings.html
+@@ -281,6 +281,10 @@
+             if (normalized === "tutor-brain-reveal-text") {
+                 return ["on", "off"];
+             }
++            if (normalized === "narrator-voice") return ["off","nicole","hal","dmitri","maurice","yasser","zugaddict","danny","duo_yasser_john","duo_danny_nicole"];
++            if (normalized === "narrator-output") return ["voice","text","both"];
++            if (normalized === "narrator-watcher-voice" || normalized === "narrator-long-comments") return ["off","on"];
++            if (normalized === "narrator-frequency") return ["low","medium","high"];
+             if (normalized === "tutor-comment") {
+                 return ["single", "all", "off"];
+             }
+@@ -449,7 +453,7 @@
+                 options.forEach(function (optionValue) {
+                     var option = document.createElement("option");
+                     option.value = optionValue;
+-                    option.textContent = optionValue;
++                    option.textContent = optionValue === "duo_yasser_john" ? "Yasser & John" : optionValue === "duo_danny_nicole" ? "Danny & Nicole" : optionValue;
+                     valueInput.appendChild(option);
+                 });
+                 valueInput.value = (entry.value || "").trim().toLowerCase();
+--- a/web/picoweb/static/js/app.js
++++ b/web/picoweb/static/js/app.js
+@@ -129,6 +129,20 @@
+ var backendAudioQueue = [];
+ var backendAudioPlaying = false;
+ var backendAudioElement = null;
++var backendNarratorId = null;
++function narratorAck(id,status){if(id)try{window.parent.picoBrowserNarratorAck?.(id,status)}catch(e){}}
++function cancelNarratorClip(id){
++    var old=backendAudioQueue;
++    backendAudioQueue=old.filter(c=>c?.narrator_id!==id);
++    if(backendNarratorId===id){
++        const current=backendAudioElement;
++        backendAudioElement=null;backendAudioPlaying=false;backendNarratorId=null;
++        if(current){current.onended=null;current.onerror=null;current.pause();current.src="";}
++        playNextBackendAudio();
++    }
++    narratorAck(id,'cancelled');
++}
++
+ 
+ function isCurrentAudioMuted() {
+     if (webAudioMode === "backend") {
+@@ -168,6 +182,8 @@
+ }
+ 
+ function stopBackendAudioPlayback() {
++    backendAudioQueue.forEach(c=>narratorAck(c?.narrator_id,'muted'));
++    narratorAck(backendNarratorId,'muted');backendNarratorId=null;
+     backendAudioQueue = [];
+     backendAudioPlaying = false;
+     if (backendAudioElement) {
+@@ -188,16 +204,23 @@
+     }
+ 
+     backendAudioPlaying = true;
++    backendNarratorId=clip.narrator_id||null;
+     backendAudioElement = new Audio("data:" + (clip.mime_type || "audio/ogg") + ";base64," + clip.base64);
++    if (clip.narrator_id && Number.isFinite(clip.gain) && clip.gain>=0.25 && clip.gain<=4) backendAudioElement.picoNarratorGain=clip.gain;
+     if (clip.rate && clip.rate > 0) {
+         backendAudioElement.playbackRate = clip.rate;
+     }
++    const ownedAudio=backendAudioElement;
+     backendAudioElement.onended = function () {
++        if(backendAudioElement!==ownedAudio)return;
++        narratorAck(clip.narrator_id,"ended");backendNarratorId=null;
+         backendAudioPlaying = false;
+         backendAudioElement = null;
+         playNextBackendAudio();
+     };
+     backendAudioElement.onerror = function () {
++        if(backendAudioElement!==ownedAudio)return;
++        narratorAck(clip.narrator_id,"error");backendNarratorId=null;
+         backendAudioPlaying = false;
+         backendAudioElement = null;
+         playNextBackendAudio();
+@@ -205,6 +228,8 @@
+     var playPromise = backendAudioElement.play();
+     if (playPromise && typeof playPromise.catch === "function") {
+         playPromise.catch(function () {
++            if(backendAudioElement!==ownedAudio)return;
++            narratorAck(clip.narrator_id,"error");backendNarratorId=null;
+             backendAudioPlaying = false;
+             backendAudioElement = null;
+         });
+@@ -212,8 +237,9 @@
+ }
+ 
+ function queueBackendAudio(clip) {
++    if(clip?.narrator_cancel){cancelNarratorClip(clip.narrator_cancel);return;}
+     if (webAudioMode !== "backend" || backendAudioMuted) {
+-        return;
++        narratorAck(clip?.narrator_id,"muted");return;
+     }
+     backendAudioQueue.push(clip);
+     playNextBackendAudio();

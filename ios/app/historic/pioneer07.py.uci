@@ -1,0 +1,71 @@
+# Pionier 0.7
+[Selective]
+Trace = false
+Historical Model = true
+Promotion Review = true
+Tactical Extension = false
+Skill Level = 5
+SearchWidth = 7
+Safety Depth = 3
+Safety Reserve = 25
+Linked Tactical Goals = true
+Adaptive Candidates = true
+Positional Goals = true
+Safety Net = false
+
+[Selective Trace]
+Historical Model = true
+Promotion Review = true
+Tactical Extension = false
+Skill Level = 5
+SearchWidth = 7
+Safety Depth = 3
+Safety Reserve = 25
+Linked Tactical Goals = true
+Adaptive Candidates = true
+Positional Goals = true
+Safety Net = false
+Trace = true
+Trace Depth = 1
+
+[Selective + Safety Net]
+Trace = false
+Historical Model = true
+Promotion Review = true
+Tactical Extension = false
+Skill Level = 5
+SearchWidth = 7
+Safety Depth = 3
+Safety Reserve = 25
+Linked Tactical Goals = true
+Adaptive Candidates = true
+Positional Goals = true
+Safety Net = true
+
+[Compatible 0.6]
+Trace = false
+Historical Model = true
+Promotion Review = true
+Tactical Extension = false
+Skill Level = 5
+SearchWidth = 7
+Safety Depth = 3
+Safety Reserve = 25
+Linked Tactical Goals = false
+Adaptive Candidates = true
+Positional Goals = true
+Safety Net = true
+
+[Historical 0.5]
+Trace = false
+Historical Model = true
+Promotion Review = true
+Tactical Extension = false
+Skill Level = 5
+SearchWidth = 7
+Safety Depth = 3
+Safety Reserve = 25
+Linked Tactical Goals = false
+Adaptive Candidates = false
+Positional Goals = false
+Safety Net = false

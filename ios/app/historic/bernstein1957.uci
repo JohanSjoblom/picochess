@@ -1,0 +1,74 @@
+# Bernstein 1957 (IBM 704) - Level fuer PicoChess
+# Original laut WJCC 1958: 4 Halbzuege tief, 7 plausible Zuege je Stellung, kein Alpha-Beta.
+# Die Engine richtet sich nicht nach der Uhr, die Staerke kommt nur aus Tiefe und Breite.
+# AlphaBeta aendert den gewaehlten Zug nicht, nur die Rechenzeit.
+# Jede Stufe setzt alle Werte selbst, damit ein Wechsel nichts von der vorigen Stufe uebrig laesst.
+
+[DEFAULT]
+Depth = 4
+Width = 7
+AlphaBeta = false
+Selective = false
+ModernExtras = false
+TreeMode = lastmax
+
+# Original 1957
+[Original]
+Depth = 4
+Width = 7
+AlphaBeta = false
+Selective = false
+ModernExtras = false
+
+# Bernsteins eigener selektiver Modus (belegt): nur Zuege, die nicht schlechter
+# werden, werden weiter untersucht. Im Original 2 statt 8 Minuten pro Zug.
+[Selective]
+Depth = 4
+Width = 7
+AlphaBeta = true
+Selective = true
+ModernExtras = false
+
+# Erweitert: Matt zuerst, alle Schachantworten, Schachgebote (nicht im Original)
+[Enhanced]
+Depth = 4
+Width = 7
+AlphaBeta = true
+Selective = false
+ModernExtras = true
+
+[Level@1]
+Depth = 2
+Width = 5
+AlphaBeta = false
+Selective = false
+ModernExtras = false
+
+[Level@2]
+Depth = 2
+Width = 7
+AlphaBeta = false
+Selective = false
+ModernExtras = false
+
+[Level@3]
+Depth = 4
+Width = 5
+AlphaBeta = true
+Selective = false
+ModernExtras = false
+
+# wie Original
+[Level@4]
+Depth = 4
+Width = 7
+AlphaBeta = true
+Selective = false
+ModernExtras = false
+
+[Level@5]
+Depth = 4
+Width = 10
+AlphaBeta = true
+Selective = false
+ModernExtras = false

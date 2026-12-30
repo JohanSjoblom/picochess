@@ -1491,8 +1491,11 @@ function exports.startplugin()
       local ok, factory = pcall(chunk)
       if ok and type(factory) == "function" then
         local marker = io.open(plugin_path .. "/prefer-realistic-artwork", "rb")
+        local desired = marker and marker:read("*a") or false
         if marker then marker:close() end
-        artwork_update = factory(marker ~= nil, report_artwork_view)
+        local bridge = io.open(plugin_path .. "/pico-boardbridge-enabled", "rb")
+        if bridge then bridge:close() end
+        artwork_update = factory(desired, report_artwork_view, bridge ~= nil)
       end
     end
   end

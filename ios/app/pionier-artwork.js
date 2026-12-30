@@ -2,7 +2,7 @@
 // Original Pionier 0.7 artwork, a read-only projection of real opponent UCI
 // messages and the canonical PicoChess board. No engine/search changes.
 class PicoPionierArtwork{
- constructor(channel,log){this.channel=channel;this.log=log;this.shown=false;this.ready=false;this.artworkEnabled=true;this.metrics={viewReady:true,viewCycle:false};this.options={};this.current={};this.lastSearch={};this.mode="";this.analysis=false;}
+ constructor(channel,log){this.channel=channel;this.log=log;this.shown=false;this.ready=false;this.artworkEnabled=false;this.metrics={viewReady:true,viewCycle:false};this.options={};this.current={};this.lastSearch={};this.mode="";this.analysis=false;}
  show(value){this.shown=!!value;document.getElementById("artworkPanel").hidden=!value;if(value&&!this.frame){const f=document.createElement("iframe");f.title="Pionier 0.7 research console";f.id="pionierArtwork";f.style.cssText="display:block;width:100%;height:100%;border:0";f.src="./pionier-artwork/index.html";document.getElementById("artHost").append(f);this.frame=f;}if(value)this.tick();}
  viewerReady(win){if(this.frame?.contentWindow!==win)return;this.ready=true;this.tick();if(!this.timer)this.timer=setInterval(()=>this.tick(),250);}
  command(line){line=line.trim();if(line==="ucinewgame"){this.current={};this.lastSearch={};this.mode="";this.analysis=false;}let m=line.match(/^setoption name (.+?)(?: value (.+))?$/i);if(m&&m[2]!=null)this.options[m[1]]=m[2];if(/^position /.test(line))this.position=line.slice(9);if(/^go(?: |$)/.test(line)){this.analysis=/\b(infinite|ponder)\b/.test(line);this.mode=this.analysis?"ANALYSIS":"ENGINE MOVE";this.current={mode:this.mode,rootPosition:this.position,trajectory:{zones:[],links:[],forks:[],reviews:[],candidates:[]}};}}

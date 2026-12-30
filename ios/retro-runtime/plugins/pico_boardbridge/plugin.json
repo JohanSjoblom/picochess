@@ -1,0 +1,9 @@
+{
+  "plugin": {
+    "name": "pico_boardbridge",
+    "description": "Confirmed local PicoChess artwork board",
+    "version": "0.1.0",
+    "type": "plugin",
+    "start": "false"
+  }
+}

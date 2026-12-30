@@ -194,7 +194,7 @@ onmessage=async({data:d})=>{
    if(selectedBook?.enabled&&!(await ensureBook(selectedBook.value)))py.runPython("from utilities import write_picochess_ini; write_picochess_ini('book','books/a-nobook.bin')");
 
    receive=py.runPython('bp.feed_line');exited=py.runPython('bp.feed_exit');
-   for(const n of ['submit_move','new_game','take_back','snapshot','artwork_visible','import_pgn','boot_for_browser'])api[n]=py.runPython('boot.'+n);
+   for(const n of ['submit_move','new_game','take_back','snapshot','artwork_visible','import_pgn','retro_artwork_snapshot','retro_artwork_intent','boot_for_browser'])api[n]=py.runPython('boot.'+n);
    api.board_receive=py.runPython('board.receive');api.http=py.runPython('http.request');api.websocket_snapshot=py.runPython('http.websocket_snapshot');
    await restoreArchive();
    emit('stage',{message:'Starting chess engines and original interface…'});
@@ -203,9 +203,9 @@ onmessage=async({data:d})=>{
    let lastPrefs='';setInterval(()=>{try{const data=api.exportPrefs();if(data!==lastPrefs){lastPrefs=data;emit('preferences',{data})}}catch(e){console.warn('Preference export:',String(e))}},2000);
    emit('ready',{state:JSON.parse(result)});
   }else if(d.type==='request'){
-   if(!api[d.action]||!['submit_move','new_game','take_back','snapshot','artwork_visible','import_pgn','board_receive','http','websocket_snapshot'].includes(d.action))throw Error('Command unavailable');
+   if(!api[d.action]||!['submit_move','new_game','take_back','snapshot','artwork_visible','import_pgn','retro_artwork_snapshot','retro_artwork_intent','board_receive','http','websocket_snapshot'].includes(d.action))throw Error('Command unavailable');
    const result=await api[d.action](...(d.args||[]));if(d.action==='http'&&d.args[0]==='POST')savePrefsSoon();
-   emit('response',{id:d.id,result:['snapshot','http','websocket_snapshot','import_pgn'].includes(d.action)?JSON.parse(result):null});
+   emit('response',{id:d.id,result:['snapshot','http','websocket_snapshot','import_pgn','retro_artwork_snapshot'].includes(d.action)?JSON.parse(result):null});
   }
  }catch(e){emit(d.type==='request'?'response':'error',{id:d.id,error:String(e)});}
 };

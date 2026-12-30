@@ -4,7 +4,7 @@
 class PicoBattleArtwork {
  constructor(channel, log) {
   this.channel=channel; this.log=log; this.disposed=false;
-  this.artworkEnabled=true; this.metrics={viewReady:true,viewCycle:false};
+  this.artworkEnabled=false; this.metrics={viewReady:true,viewCycle:false};
   this.ready=false; this.shown=false; this.last=null; this.movePending=false;
  }
  show(value) {

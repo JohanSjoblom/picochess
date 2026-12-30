@@ -35,10 +35,11 @@ local function preference(label, custom_green)
     return 0
 end
 
-local function choose(target)
+local function choose(target, wanted)
     local initial, selected = target.view_index, target.view_index
     local ok, err = pcall(function()
         local names = target.view_names
+        if wanted and wanted ~= "1" then for i=1,#names do if names[i]==wanted then selected=i;return end end end
         local score = preference(names[initial] or "", false)
         for i = 1, #names do
             local name, custom_green = names[i], false
@@ -91,7 +92,7 @@ local function bind(items)
     return false
 end
 
-return function(prefer_realistic, report_view)
+return function(prefer_realistic, report_view, interactive)
     local state, next_update = {}, -1
     return function(machine, board)
         if not board then return end
@@ -103,12 +104,14 @@ return function(prefer_realistic, report_view)
         local view = target.current_view
         if not view then return end
         if prefer_realistic then
+            local wanted=prefer_realistic
             prefer_realistic = false
-            choose(target)
+            choose(target, wanted)
             if report_view then report_view(target.view_names[target.view_index]) end
             view = target.current_view
             if not view then return end
         end
+        if interactive then return end
         if state.index ~= target.view_index or state.target ~= target then
             state = {index=target.view_index, target=target, squares=bind(view.items)}
         end

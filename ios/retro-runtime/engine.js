@@ -40,6 +40,9 @@ for(const name of ['pointerup','touchend','click'])document.addEventListener(nam
 
 const post=(type,fields={})=>parent.postMessage({type,...fields},parentOrigin);
 const path=(prefix,n)=>'/session/'+prefix+'-'+String(n).padStart(6,'0');
+const boardDir='/session/pico-boardbridge';let boardBridge=false,boardState=null;
+function writeBoardState(state){if(!boardBridge||!running)return;const fs=moduleInstance.FS;fs.writeFile(boardDir+'/state.tmp',state);fs.rename(boardDir+'/state.tmp',boardDir+'/state')}
+function receiveBoardIntent(){if(!boardBridge||!running)return;const fs=moduleInstance.FS,p=boardDir+'/request';if(fs.analyzePath(p).exists){const text=fs.readFile(p,{encoding:'utf8'});fs.unlink(p);post('retro-board-intent',{request:text})}}
 const files=['boot.lua','picochessbridge/init.lua','picochessbridge/plugin.json','picochessbridge/artwork_board.lua','layout/init.lua','layout/plugin.json'];
 const decode64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function getBytes(url){const response=await fetch(url);if(!response.ok)throw Error('Missing local asset: '+url);return new Uint8Array(await response.arrayBuffer());}
@@ -82,10 +85,10 @@ function receive(){
   if(f.analyzePath('/session/closed').exists){running=false;stopNovag();post('retro-error',{message:'MAME session ended'});}
  } catch(e){running=false;stopNovag();post('retro-error',{message:String(e)});}
 }
-async function boot(driver,roms,art,artRequested,launchArgs=[],soundRequested=false,requiresRenderClock=false,visible=false){
+async function boot(driver,roms,art,artRequested,launchArgs=[],soundRequested=false,requiresRenderClock=false,visible=false,defaultView=null,bridgeRequested=false){
  novagDriver=driver;novagVisible=!!visible;
  soundEnabled=soundRequested===true;
- artworkEnabled=artRequested===true;renderClock=requiresRenderClock===true;
+ artworkEnabled=artRequested===true;boardBridge=artworkEnabled&&bridgeRequested===true;renderClock=requiresRenderClock===true;
  if(starting||running)return;starting=true;
  if(!Array.isArray(launchArgs)||launchArgs.some(a=>typeof a!=='string'||!/^[-a-zA-Z0-9_,=+]+(?::[a-zA-Z0-9_+-]+)?$/.test(a)))throw Error('Invalid original launch arguments');
  try{
@@ -97,17 +100,18 @@ async function boot(driver,roms,art,artRequested,launchArgs=[],soundRequested=fa
   for(const p of ['/session','/session/plugins','/session/plugins/picochessbridge','/session/plugins/picochessbridge/interfaces','/session/plugins/layout','/session/hash','/session/roms','/session/artwork','/session/cfg','/session/nvram','/session/artwork/chess'])fs.mkdir(p);
   if(artworkEnabled)for(const piece of ['wp','wn','wb','wr','wq','wk','bp','bn','bb','br','bq','bk'])fs.writeFile('/session/artwork/chess/'+piece+'.svg',await getBytes('artwork/chess/'+piece+'.svg'));
   for(const file of files)if(artworkEnabled||(!file.endsWith('/artwork_board.lua')&&!file.startsWith('layout/')))fs.writeFile('/session/plugins/'+file,await getBytes('plugins/'+file));
+  if(boardBridge){fs.mkdir(boardDir);fs.mkdir('/session/plugins/pico_boardbridge');for(const file of ['init.lua','plugin.json'])fs.writeFile('/session/plugins/pico_boardbridge/'+file,await getBytes('plugins/pico_boardbridge/'+file));fs.writeFile('/session/plugins/picochessbridge/pico-boardbridge-enabled','1');}
   if(novagAudio){fs.mkdir('/session/plugins/novagsound');for(const file of ['init.lua','plugin.json'])fs.writeFile('/session/plugins/novagsound/'+file,await getBytes('plugins/novagsound/'+file));}
   for(const [filename,code] of Object.entries(interfaces)){if(!/^[a-zA-Z0-9_+-]+\.lua$/.test(filename))throw Error('Invalid interface filename');fs.writeFile('/session/plugins/picochessbridge/interfaces/'+filename,decode64(code));}
   for(const [filename,xml] of Object.entries(hashes)){if(!/^[a-zA-Z0-9_+-]+\.xml$/.test(filename))throw Error('Invalid hash XML filename');fs.writeFile('/session/hash/'+filename,decode64(xml));}
   for(const [filename,rom] of Object.entries(roms)){if(!/^[a-z0-9_+-]+\.zip$/.test(filename)||!(rom instanceof ArrayBuffer))throw Error('Invalid private ROM archive');fs.writeFile('/session/roms/'+filename,new Uint8Array(rom));}
-  if(artworkEnabled&&art){fs.writeFile('/session/artwork/'+driver+'.zip',new Uint8Array(art));fs.writeFile('/session/plugins/picochessbridge/prefer-realistic-artwork','1');}
-  running=true;syncNovag();lease();for(const line of pending)send(line);pending=[];
-  setInterval(lease,15000);setInterval(receive,50);
+  if(artworkEnabled&&art){fs.writeFile('/session/artwork/'+driver+'.zip',new Uint8Array(art));fs.writeFile('/session/plugins/picochessbridge/prefer-realistic-artwork',defaultView||'1');}
+  running=true;if(boardBridge&&boardState)writeBoardState(boardState);syncNovag();lease();for(const line of pending)send(line);pending=[];
+  setInterval(lease,15000);setInterval(receive,50);if(boardBridge)setInterval(receiveBoardIntent,50);
   setInterval(reportMetrics,1000);
   post('retro-status',{message:'MAME '+driver+' starting…'});
-  try{moduleInstance.callMain([driver,...launchArgs,'-plugins','-pluginspath','/session/plugins','-plugin',artworkEnabled?(novagAudio?'picochessbridge,layout,novagsound':'picochessbridge,layout'):'picochessbridge','-rompath','/session/roms','-hashpath','/session/hash','-artpath','/session/artwork','-cfg_directory','/session/cfg','-nvram_directory','/session/nvram','-skip_gameinfo',...(artworkEnabled?['-window','-video','soft','-uifont','default']:renderClock?['-window','-video','soft','-uifont','default','-noreadconfig']:['-video','none','-noreadconfig']),...(soundEnabled?['-sound','sdl']:['-sound','none'])]);}catch(e){if(String(e)!=='unwind')throw e;}
+  try{moduleInstance.callMain([driver,...launchArgs,'-plugins','-pluginspath','/session/plugins','-plugin',artworkEnabled?((novagAudio?'picochessbridge,layout,novagsound':'picochessbridge,layout')+(boardBridge?',pico_boardbridge':'')):'picochessbridge','-rompath','/session/roms','-hashpath','/session/hash','-artpath','/session/artwork','-cfg_directory','/session/cfg','-nvram_directory','/session/nvram','-skip_gameinfo',...(artworkEnabled?['-window','-video','soft','-uifont','default']:renderClock?['-window','-video','soft','-uifont','default','-noreadconfig']:['-video','none','-noreadconfig']),...(soundEnabled?['-sound','sdl']:['-sound','none'])]);}catch(e){if(String(e)!=='unwind')throw e;}
  }catch(e){running=false;stopNovag();post('retro-error',{message:String(e)});}
 }
-addEventListener('message',e=>{if(e.origin!==parentOrigin||e.source!==parent)return;const d=e.data||{};try{if(d.type==='retro-frame-tick'){const cb=frameRequests.get(d.id);if(cb){frameRequests.delete(d.id);framesRun++;lastFrame=performance.now();if(running&&Date.now()-lastLease>10000){lease();lastLease=Date.now();}cb(lastFrame);if(running&&novagAudio)receiveNovag();if(running&&framesRun%3===0)receive();if(running&&framesRun%60===0)reportMetrics();}}else if(d.type==='retro-boot'&&d.roms)boot(d.driver,d.roms,d.art,d.artworkEnabled,d.launchArgs,d.soundEnabled,d.requiresRenderClock,d.visible);else if(d.type==='retro-command')send(d.line);}catch(err){post('retro-error',{message:String(err)});}});
+addEventListener('message',e=>{if(e.origin!==parentOrigin||e.source!==parent)return;const d=e.data||{};try{if(d.type==='retro-frame-tick'){const cb=frameRequests.get(d.id);if(cb){frameRequests.delete(d.id);framesRun++;lastFrame=performance.now();if(running&&Date.now()-lastLease>10000){lease();lastLease=Date.now();}cb(lastFrame);if(running&&novagAudio)receiveNovag();if(running&&framesRun%3===0)receive();if(running&&framesRun%60===0)reportMetrics();}}else if(d.type==='retro-boot'&&d.roms)boot(d.driver,d.roms,d.art,d.artworkEnabled,d.launchArgs,d.soundEnabled,d.requiresRenderClock,d.visible,d.defaultView,d.boardBridge);else if(d.type==='retro-board-state'&&typeof d.state==='string'&&d.state.length<16000){boardState=d.state;writeBoardState(boardState)}else if(d.type==='retro-command')send(d.line);}catch(err){post('retro-error',{message:String(err)});}});
 post('retro-frame-ready');

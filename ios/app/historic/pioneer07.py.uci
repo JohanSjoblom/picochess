@@ -1,4 +1,7 @@
 # Pionier 0.7
+[DEFAULT]
+Show Artwork = true
+Overlay = true
 [Selective]
 Trace = false
 Historical Model = true

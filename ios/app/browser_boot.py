@@ -77,19 +77,12 @@ def install_browser_bootstrap():
         return ("Local browser", "", "")
 
     mainloop.get_location = browser_location
+    mainloop.get_window_command = lambda *_: None  # Browser artwork has no native OS window.
 
     def browser_tags():
         return []
 
     browser_menu.get_tags = browser_tags
-
-    class BrowserWebClock(server.WebVr):
-        async def initialize(self):
-            # Keep the actual local display as the single source of clock ticks.
-            self.shared["browser_web_clock"] = self
-            await super().initialize()
-
-    picochess.WebVr = BrowserWebClock
 
     class PortMainLoop(mainloop.MainLoop):
         def __init__(self, *args, **kwargs):
@@ -368,6 +361,8 @@ def create_local_catalog():
                     "[" + name + "]\n" + "".join(key + " = " + value + "\n" for key, value in options.items())
                     for name, options in entry["profiles"].items()
                 )
+                if not entry.get("own") and entry.get("artwork") and "DEFAULT" not in entry["profiles"]:
+                    profile_text = "[DEFAULT]\nShow Artwork = true\nOverlay = true\n\n" + profile_text
             Path(str(path) + ".uci").write_text(profile_text)
         (engine_dir / filename).write_text("\n".join(entries) + "\n")
     (engine_dir / "stockfish16-classical").touch(exist_ok=True)
@@ -498,12 +493,6 @@ async def snapshot():
             "blackSeconds": max(0, remaining[chess.BLACK]),
             "running": tc.internal_running(),
         }
-    web_clock = (main_instance.shared or {}).get("browser_web_clock")
-    if clock is not None and web_clock is not None:
-        left, right = web_clock.l_time, web_clock.r_time
-        if 0 <= left < 36000 and 0 <= right < 36000:
-            white, black = (right, left) if s.dgtmenu.get_flip_board() else (left, right)
-            clock.update(whiteSeconds=white, blackSeconds=black)
     return json.dumps(
         {
             "language": str(getattr(s.dgttranslate, "language", "en")),
@@ -559,6 +548,56 @@ async def import_pgn(text):
         raise ValueError("PicoChess could not load this PGN")
     await browser_host.persist_archive()
     return json.dumps({"gameid": game_id})
+
+
+_retro_consumed_revision = None
+
+def retro_board_state():
+    import hashlib
+    from dgt.util import EBoard, Mode
+    s=main_instance.state
+    fen=s.game.fen(); display_fen,_,_=artwork_display_position(s)
+    engine=main_instance.engine.get_name()
+    identity=[s.game_generation,fen,engine,str(s.engine_file),getattr(s,"user_move_revision",None)]
+    revision=hashlib.sha256(json.dumps(identity,default=str).encode()).hexdigest()[:24]
+    allowed=bool(main_instance.board_type==EBoard.NOEBOARD and not browser_board.snapshot()['configured'] and s.interaction_mode==Mode.NORMAL and s.variant=='chess' and getattr(main_instance,'browser_artwork_visible',False) and main_instance.engine.is_mame_engine() and not getattr(main_instance,'browser_retro_restarting',False) and not getattr(main_instance,'browser_engine_switching',False) and not s.done_computer_fen and not s.done_move and not s.is_not_user_turn() and not s.game.is_game_over())
+    if allowed:
+        from board_position import board_fen_after_move
+        move=next(iter(s.game.legal_moves),None)
+        allowed=move is not None and board_fen_after_move(s.game,move) in s.legal_fens
+    legal=[m.uci() for m in s.game.legal_moves] if allowed else []
+    setup=allowed and main_instance.engine.get_mame_capabilities().position
+    return {'revision':revision,'fen':fen,'display_fen':display_fen,'engine':engine,'legal':legal,'enabled':allowed,'setup':bool(setup)}
+
+async def retro_artwork_snapshot():
+    return json.dumps(retro_board_state())
+
+async def retro_artwork_intent(revision,kind,payload):
+    from urllib.parse import urlencode
+    global _retro_consumed_revision
+    current=retro_board_state()
+    if revision!=current['revision']:raise ValueError('Stale artwork revision')
+    if revision==_retro_consumed_revision:raise ValueError('Artwork revision already consumed')
+    if kind=='move':
+        if not current['enabled'] or payload not in current['legal']:raise ValueError('Artwork move locked or illegal')
+        _retro_consumed_revision = revision
+        try: await submit_move(payload)
+        except Exception:
+            if _retro_consumed_revision == revision: _retro_consumed_revision = None
+            raise
+    elif kind=='setup':
+        if not current['setup']:raise ValueError('Artwork setup locked')
+        board=chess.Board(payload)
+        if not board.is_valid() or board.chess960:raise ValueError('Invalid artwork position')
+        _retro_consumed_revision = revision
+        try: result=json.loads(await browser_http.request('POST','/channel',urlencode({'action':'set_position','fen':board.fen(),'uci960':'false'})))
+        except Exception:
+            if _retro_consumed_revision == revision: _retro_consumed_revision = None
+            raise
+        if result['status']!=200:
+            if _retro_consumed_revision == revision: _retro_consumed_revision = None
+            raise ValueError('PicoChess rejected artwork setup')
+    else:raise ValueError('Unsupported artwork action')
 
 
 async def submit_move(uci):

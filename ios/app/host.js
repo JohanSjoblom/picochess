@@ -119,7 +119,7 @@ window.picoBrowserUnlockAudio=(gesture=false)=>{
  const C=window.AudioContext||window.webkitAudioContext;
  if(gesture){
   requestMediaSession();
-  if(window.picoBrowserPreferNative?.()&&(battle instanceof PicoBattleArtwork||$('engine')?.value==='pico-battle-chess'))primeBattleAudio();
+  if(window.picoBrowserPreferNative?.()&&(battle instanceof PicoBattleArtwork&&battle.artworkEnabled))primeBattleAudio();
   if(!nativeVoice){nativeVoice=new Audio(silentWave());nativeVoice.preload='auto';nativeVoice.playsInline=true;nativeVoice.hidden=true;document.body.appendChild(nativeVoice);nativeVoice.play().catch(e=>log('Native audio activation: '+e.message));}
   if(C&&!sharedAudioContext){sharedAudioContext=new C();sharedAudioGain=sharedAudioContext.createGain();sharedAudioGain.gain.value=window.picoBrowserVoiceVolume();sharedAudioGain.connect(sharedAudioContext.destination);sharedAudioContext.addEventListener('statechange',()=>{log('Audio context: '+sharedAudioContext.state);if(isDosEngine(retro))retro.syncSound?.();});}
   if(sharedAudioContext){try{const n=sharedAudioContext.createBufferSource();n.buffer=sharedAudioContext.createBuffer(1,1,sharedAudioContext.sampleRate);n.connect(sharedAudioGain);n.start();audioWarm=true;}catch(e){log('Audio warm-up: '+e.message);}}
@@ -195,14 +195,55 @@ window.addEventListener('pagehide',()=>{if(isDosEngine(retro))retro.onAudioReady
 for(const type of ['touchend','click'])document.addEventListener(type,e=>{if(e.isTrusted&&isDosEngine(retro)&&!localAudioMuted()&&sharedAudioContext?.state!=='running')window.picoBrowserUnlockAudio(true).then(()=>retro?.syncSound?.()).catch(()=>{})},{capture:true,passive:true});
 // Registered engine artwork and historical information are separate views.
 let historyPage=false;window.picoHeritageLanguage='en';
-function activeBattle(){return battle?.artworkEnabled!==false?battle:null;}
+function explicitArtwork(record){
+ const o=record.artworkOptions||{};
+ const selected=o["show artwork"]??o.graphics??o.artwork??false;
+ return o.overlay===true&&selected===true;
+}
+const ARTWORK_CHECKS={"show artwork":"Show Artwork","overlay":"Overlay","graphics":"Graphics","artwork":"Artwork"};
+function artworkUciLine(record,line){
+ if(!record?.entry.artwork)return [line];
+ const m=line.trim().match(/^option name (.+?) type (\S+)/i);
+ if(m){
+   const key=m[1].toLowerCase();
+   record.nativeOptions.add(key);
+   if(Object.hasOwn(ARTWORK_CHECKS,key)&&m[2].toLowerCase()==='check')return ['option name '+ARTWORK_CHECKS[key]+' type check default false'];
+ }
+ if(line.trim()==='uciok')return [...Object.entries(ARTWORK_CHECKS).filter(([k])=>!record.nativeOptions.has(k)).map(([,name])=>'option name '+name+' type check default false'),line];
+ return [line];
+}
+function setArtworkOption(record,line){
+ if(!record?.entry.artwork)return false;
+ const m=line.trim().match(/^setoption name (Show Artwork|Overlay|Graphics|Artwork) value (true|false)$/i);
+ if(!m)return false;
+ const name=m[1].toLowerCase();record.artworkOptions[name]=m[2].toLowerCase()==='true';
+ if(name==='overlay')record.gestureOverlay=record.artworkOptions.overlay;
+ return !record.nativeOptions.has(name); // shadow-only flag: never send to native worker
+}
+function refreshInteractive(record,channel){
+ const art=battle;if(!art||art.channel!==channel||!record.entry.artwork)return;
+ const enabled=explicitArtwork(record);
+ if(art.artworkEnabled!==enabled){
+  const wasCurrent=currentArtwork()===art, wasVisible=visible;
+  if(wasCurrent&&wasVisible)artwork(false);
+  if(!enabled){
+   art.show(false);art.frame?.remove();art.frame=null;art.ready=false;
+   clearInterval(art.timer);art.timer=null;
+  }
+  art.artworkEnabled=enabled;historyPage=false;
+  if(enabled){art.autoOpened=false;if(wasVisible){heritage?.show(false);artwork(true);}}
+  else if(wasVisible&&heritage?.channel===channel)artwork(true);
+ }
+ const current=currentArtwork();$('artToggle').disabled=!(current?.artworkEnabled&&current?.metrics?.viewReady);
+}
+function activeBattle(){return battle?.artworkEnabled===true?battle:null;}
 function hasHistoryPage(){const active=activeBattle();return !!active&&!!heritage&&active.channel===heritage.channel;}
 function currentArtwork(){return historyPage&&hasHistoryPage()?heritage:activeBattle()||retro||heritage;}
 function artworkPager(){const b=$('overlayPage');if(!b)return;b.hidden=!(visible&&hasHistoryPage());const dock=hasHistoryPage()||currentArtwork()?.dockBack===true;$('artworkControls').dataset.dockBack=dock?'1':'0';$('artHost').style.height=dock?'calc(100% - 46px - env(safe-area-inset-bottom,0px))':'100%';if(hasHistoryPage()&&battle.frame)battle.frame.style.display=historyPage?'none':'block';const de=window.picoHeritageLanguage==='de';b.textContent=historyPage?(de?'‹ Engine-Grafik':'‹ Engine Artwork'):(de?'Geschichte ›':'History ›');}
 async function artworkLanguage(){try{const s=await window.picoBrowserSnapshot();if(s?.language)window.picoHeritageLanguage=s.language;}catch{}artworkPager();}
 async function turnArtworkPage(){if(!visible||!hasHistoryPage())return;currentArtwork().show(false);historyPage=!historyPage;artwork(true);}
 // Like the MAME artwork: a historical engine brings its artwork to the front once per load.
-async function autoOpenArtwork(channel){const art=currentArtwork();if(!art||art===retro||art.channel!==channel||art.autoOpened||!(art===heritage||hasHistoryPage())||!document.body.classList.contains('started'))return;art.autoOpened=true;await artworkLanguage();if(currentArtwork()===art&&!visible)artwork(true);}
+async function autoOpenArtwork(channel){const art=currentArtwork();if(!art||art===retro||art.channel!==channel||art.autoOpened||!(art===heritage||art===activeBattle()||hasHistoryPage())||!document.body.classList.contains('started'))return;art.autoOpened=true;await artworkLanguage();if(currentArtwork()===art&&!visible)artwork(true);}
 function closeHeritage(channel){if(heritage?.channel!==channel)return;if(currentArtwork()===heritage)artwork(false);heritage.dispose();heritage=null;if(!currentArtwork()){$("artToggle").disabled=true;$("artNext").disabled=true;$("overlayNext").hidden=false;}}
 function artwork(show){
  const art=currentArtwork();if(!art)return;if(show&&(!art.artworkEnabled||!art.metrics?.viewReady))return;
@@ -571,7 +612,14 @@ $('start').onclick=async()=>{
    const entry=catalog.find(e=>d.exe.endsWith('/'+e.file)||(e.kind==='retro'&&d.exe.endsWith('/'+e.file+'_art')));
    const artworkEnabled=entry?.kind==='retro'&&d.exe.endsWith('/'+entry.file+'_art');
    const fail=message=>{log(message);core.postMessage({type:'uci-exit',channel:d.channel,code:1})};
-   const line=line=>{const record=engines.get(d.channel),overlay=line.trim().match(/^option name Overlay type check default (true|false)$/i);if(record&&overlay)record.gestureOverlay=overlay[1].toLowerCase()==='true';core.postMessage({type:'uci-line',channel:d.channel,line});if(line.trim()==='uciok')autoOpenArtwork(d.channel);};
+   const line=line=>{const record=engines.get(d.channel),overlay=line.trim().match(/^option name Overlay type check default (true|false)$/i);
+     if(record&&overlay&&!record.entry.artwork)record.gestureOverlay=overlay[1].toLowerCase()==='true';
+     for(const output of artworkUciLine(record,line))core.postMessage({type:'uci-line',channel:d.channel,line:output});
+     if(record?.entry.artwork&&line.trim()==='readyok'){refreshInteractive(record,d.channel);autoOpenArtwork(d.channel);}
+     // The history card is safe to open at uciok, independent of moving-art opt-in.
+     // Some level selections do not issue another readyok after configuration.
+     else if(line.trim()==='uciok')autoOpenArtwork(d.channel);
+   };
    if(!entry||!enabledPackEngine(entry)){fail('Unavailable engine '+d.exe);return;}
    if(entry.kind==='dos'){
     if(retro){fail('An existing emulator session is still active');return;}
@@ -591,7 +639,7 @@ $('start').onclick=async()=>{
       if(retro===session){session.dispose();retro=null;$('artworkPanel').hidden=true;$('artworkControls').hidden=true;$('artToggle').disabled=true;$('artNext').disabled=true;visible=false;}
       notifyError(message);fail(message);
     });
-    retro=session;session.channel=d.channel;session.artworkEnabled=artworkEnabled;session.onMetrics=metrics=>{if(retro===session){$('artToggle').disabled=!(artworkEnabled&&metrics.viewReady);$('artNext').disabled=!(artworkEnabled&&visible&&metrics.viewCycle);$('overlayNext').disabled=!(artworkEnabled&&visible&&metrics.viewCycle);}};
+    retro=session;session.channel=d.channel;session.artworkEnabled=artworkEnabled;session.defaultView=entry.artworkDefaultView||null;session.boardBridge=entry.artworkBoardBridge===true;session.isActive=()=>retro===session&&currentArtwork()===session;session.canBoardMove=()=>coreBoardMode==='screen'&&!boardBridge&&!$('virtualBoard').checked;session.onMetrics=metrics=>{if(retro===session){$('artToggle').disabled=!(artworkEnabled&&metrics.viewReady);$('artNext').disabled=!(artworkEnabled&&visible&&metrics.viewCycle);$('overlayNext').disabled=!(artworkEnabled&&visible&&metrics.viewCycle);}};
     try{
      const assets=await assetsFor(entry,false,artworkEnabled);
      if(session.disposed||retro!==session)return;
@@ -604,27 +652,38 @@ $('start').onclick=async()=>{
     return;
    }
    if(entry.privatePreview&&!previewPaired){const available=localFamilies.has(previewFamily(entry.worker))||(entry.retroResearch?retroResearchOfflineReady:entry.id==='gaia-452-wasm'?gaiaOfflineReady:entry.id==='matilda-030'?matildaOfflineReady:entry.id==='lc0-gyal-zerofish'?gyalOfflineReady:entry.worker?.includes('/rodent3/')?rodent3OfflineReady:entry.worker?.includes('/randy-python/')?randyPythonOfflineReady:extraModernFamily(entry)?extraModernReady.has(extraModernFamily(entry)):entry.id==='maia2-original'?maia2OfflineReady:entry.worker?.includes('/personalities-champions/hybrid/')?championsHybridOfflineReady:entry.worker?.includes('/personalities-champions/pure/')?championsPureOfflineReady:entry.worker?.includes('/personalities-hybrid/')?personalitiesHybridOfflineReady:entry.worker?.includes('/personalities-pure/')?personalitiesPureOfflineReady:entry.id==='maia-pfleger100'?pfleger100OfflineReady:previewOfflineReady);if(!available){const message=entry.id==='gaia-452-wasm'?'Gaia requires its optional offline model pack or the private Home Server connection.':(['matilda-030','lc0-gyal-zerofish','maia2-original','maia-pfleger100'].includes(entry.id)||entry.worker?.includes('/rodent3/')||entry.worker?.includes('/randy-python/')||extraModernFamily(entry)||entry.manufacturer==='Pico Personalities')?entry.name+' needs its optional offline model pack or the private Home Server connection.':'This experimental engine requires the paired private Home Server connection.';notifyError(message);fail(message);return;}}
-   const w=entry.retroResearch?retroResearchWorker(entry):new Worker('./'+entry.worker);engines.set(d.channel,{w,entry});
+   const w=entry.retroResearch?retroResearchWorker(entry):new Worker('./'+entry.worker);engines.set(d.channel,{w,entry,nativeOptions:new Set(),artworkOptions:{},gestureOverlay:entry.artwork?false:undefined});
    if(entry.artwork==='pionier'){
      if(battle&&battle.channel!==d.channel)closeBattle(battle.channel);
-     battle=new PicoPionierArtwork(d.channel,log);$('artToggle').disabled=false;
+     battle=new PicoPionierArtwork(d.channel,log);$('artToggle').disabled=true;
    }
    if(entry.artwork==='crayblitz'){
      if(battle&&battle.channel!==d.channel)closeBattle(battle.channel);
-     battle=new PicoCrayArtwork(d.channel,log);$('artToggle').disabled=false;
+     battle=new PicoCrayArtwork(d.channel,log);$('artToggle').disabled=true;
    }
    if(entry.artwork==='battle'){
      if(battle&&battle.channel!==d.channel)closeBattle(battle.channel);
-     battle=new PicoBattleArtwork(d.channel,log);$('artToggle').disabled=false;
+     battle=new PicoBattleArtwork(d.channel,log);$('artToggle').disabled=true;
    }
-   if(entry.heritageCard){if(heritage)closeHeritage(heritage.channel);heritage=new PicoHeritageArtwork(d.channel,entry,()=>coreBoardMode==='screen'&&!boardBridge&&!$('virtualBoard').checked,()=>currentArtwork()===heritage&&heritage?.channel===d.channel,()=>{if(currentArtwork()===heritage&&heritage?.channel===d.channel){log('Heritage artwork unavailable; original game unchanged');artwork(false);}});if(!battle&&!retro)$('artToggle').disabled=false;}
+   if(entry.heritageCard){if(heritage)closeHeritage(heritage.channel);heritage=new PicoHeritageArtwork(d.channel,entry,()=>coreBoardMode==='screen'&&!boardBridge&&!$('virtualBoard').checked,()=>currentArtwork()===heritage&&heritage?.channel===d.channel,()=>{if(currentArtwork()===heritage&&heritage?.channel===d.channel){log('Heritage artwork unavailable; original game unchanged');artwork(false);}});if(!activeBattle()&&!retro)$('artToggle').disabled=false;}
    w.onmessage=e=>{if(entry.kind==='python'){if(e.data.type==='line'&&e.data.channel===entry.id){if(entry.artwork==='pionier'&&battle?.channel===d.channel)battle.line(e.data.line);if(entry.id==='pgn_engine'&&!e.data.sync&&e.data.line.startsWith('bestmove '))pgnAudioQueue.then(()=>{if(engines.get(d.channel)?.w===w)line(e.data.line)});else line(e.data.line);}else if(e.data.type==='pgn-audio')pgnAudio(d.channel,e.data.action,e.data.file,e.data,w);else if(e.data.type==='error')fail(e.data.message);}else String(e.data).split('\n').filter(Boolean).forEach(text=>{if(entry.artwork==='battle'&&text.startsWith('id name '))text='id name Pico Battle Chess (Patricia 5.1)';line(text);});};
    w.onerror=e=>fail(e.message);return;
   }
   if(d.type==='engine-command'){if(retro?.channel===d.channel){
      if(d.line.trim()==='quit'){artwork(false);retro.dispose();retro=null;$('artToggle').disabled=true;$('artNext').disabled=true;core.postMessage({type:'uci-exit',channel:d.channel,code:0});}
      else retro.send(d.line);
-   }else {const record=engines.get(d.channel);if(record){if(d.line.trim()==='quit'){clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);record.w.terminate();engines.delete(d.channel);core.postMessage({type:'uci-exit',channel:d.channel,code:0});}else {const overlay=d.line.trim().match(/^setoption name Overlay value (true|false)$/i);if(overlay)record.gestureOverlay=overlay[1].toLowerCase()==='true';if(record.entry.artwork==='pionier'&&battle?.channel===d.channel)battle.command(d.line);record.w.postMessage(record.entry.kind==='python'?{channel:record.entry.id,line:d.line,key:privateKey(),files:d.files}:d.line);}}}return;}
+   }else {const record=engines.get(d.channel);if(record){if(d.line.trim()==='quit'){clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);record.w.terminate();engines.delete(d.channel);core.postMessage({type:'uci-exit',channel:d.channel,code:0});}else {const overlay=d.line.trim().match(/^setoption name Overlay value (true|false)$/i);if(overlay)record.gestureOverlay=overlay[1].toLowerCase()==='true';const shadow=setArtworkOption(record,d.line);
+      if(record.entry.artwork){
+       const explicitCanonical=record.artworkOptions?.["show artwork"]===true&&record.artworkOptions.overlay===true;
+       const search=/^go(?: |$)/.test(d.line);
+       // Explicit canonical opt-in is complete once both flags arrive.
+       // Do not open on legacy aliases until readyok/go, allowing a later
+       // explicit canonical false to take precedence over a legacy true.
+       if(!explicitArtwork(record)||search||explicitCanonical)refreshInteractive(record,d.channel);
+       if(search||explicitCanonical)autoOpenArtwork(d.channel);
+      }
+      if(record.entry.artwork==='pionier'&&battle?.channel===d.channel)battle.command(d.line);
+      if(!shadow)record.w.postMessage(record.entry.kind==='python'?{channel:record.entry.id,line:d.line,key:privateKey(),files:d.files}:d.line);}}}return;}
   if(d.type==='engine-close'){if(retro?.channel===d.channel){artwork(false);retro.dispose();retro=null;$('artToggle').disabled=true;$('artNext').disabled=true;}else{clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);engines.get(d.channel)?.w.terminate();engines.delete(d.channel);}core.postMessage({type:'uci-exit',channel:d.channel,code:0});return;}
   if(d.type==='web-event'){heritage?.onEvent(d.event);if(d.event.event==='BrowserBoardOutput'&&boardBridge){const msg=d.event.message;if(msg.type==='virtual-transport-ready')boardBridge.run();else boardBridge.send(msg);}if(d.event.event==='WebAudio')audioEvents++;if(d.event.event==='WebAudio'&&!audioStreamReady){if(initialAudio.length<32)initialAudio.push(d.event);return;}if(d.event.event==='BrowserShowArtwork'){artwork(true);return;}if(d.event.event==='BrowserToggleArtwork'){const art=currentArtwork(),record=engines.get(art?.channel);if(coreBoardMode!=='screen'&&art?.artworkEnabled!==false&&art?.metrics?.viewReady&&record?.gestureOverlay!==false)artwork(!visible);return;}for(const listener of listeners)listener(d.event);return;}
   if(d.type==='ready'){try{await mountOriginal();$('status').textContent='Original kernel + original web interface';document.body.classList.add('started');{const art=currentArtwork();if(art&&art!==retro)autoOpenArtwork(art.channel);}log('Startup completed in '+((performance.now()-startAt)/1000).toFixed(1)+' s');}catch(e){$('status').textContent=e.message;log(e.stack)}return;}

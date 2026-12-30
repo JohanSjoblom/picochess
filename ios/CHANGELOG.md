@@ -1,5 +1,19 @@
 # PicoChess iOS Changelog
 
+## 0.20.49
+
+- Add optional registered MAME artwork board input and explicit position setup through the existing PicoChess move/position APIs. Guard physical-board, hidden, stale and duplicate intents; require provider support.
+- Honor per-level explicit Artwork/Overlay opt-in for registered artwork; plain engines stay headless.
+- Synchronize 24 generic Randy MAME interface updates.
+
+## 0.20.48
+
+- Remove the decorative Pionier 0.7 game-clock cells; keep the last move and actual engine search diagnostics. The normal PicoChess clock is unchanged.
+
+## 0.20.47
+
+- Remove special artwork clock coupling to the shared core display device. Generic browser state continues to expose ordinary time-control values; depth and node levels remain untimed. The normal PicoChess clock and UCI search limits are unchanged.
+
 ## 0.20.46
 
 - Artwork no longer shows the core's internal marker of 11:11 as a clock on depth and node levels. Real 671-second levels are unchanged.

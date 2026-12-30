@@ -15,7 +15,7 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         names = {"_clear_set_position_ack", "_begin_set_position_ack",
                  "_finish_set_position_ack", "_begin_mame_start_board_check", "_check_mame_start_board",
-                 "_placement_board_connected", "process_fen", "process_main_events"}
+                 "_placement_board_connected", "process_fen", "process_main_events", "_process_local_event"}
         self.show = AsyncMock()
         self.sleep = AsyncMock()
         show_patch = patch.object(mainloop.DisplayMsg, "show", self.show)

@@ -1844,6 +1844,25 @@ class MainLoop:
         self.state.pb_move = pb_move
         self.state.legal_fens_after_cmove = compute_legal_fens(game_copy, vb_after)
 
+    async def assign_user_to_move(self):
+        """Keep the position intact and give the user the current side to move."""
+        old_mode = self.state.play_mode
+        self.state.play_mode = (
+            PlayMode.USER_WHITE if self.state.game.turn == chess.WHITE else PlayMode.USER_BLACK
+        )
+        if old_mode != self.state.play_mode:
+            logger.debug("new play mode: %s", self.state.play_mode)
+            text = self.state.play_mode.value  # type: str
+            if self.picotutor_mode():
+                await self._require_picotutor().set_user_color(
+                    self.state.get_user_color(), self.pgn_mode() or not self.eng_plays()
+                )
+            await DisplayMsg.show(
+                Message.PLAY_MODE(
+                    play_mode=self.state.play_mode, play_mode_text=self.state.dgttranslate.text(text)
+                )
+            )
+
     async def set_wait_state(self, msg: Message, start_search=True, preserve_play_mode=False):
         """Enter engine waiting (normal mode) and maybe (by parameter) start pondering."""
         if not self.state.done_computer_fen:
@@ -1860,22 +1879,7 @@ class MainLoop:
                         self.state.get_user_color(), self.pgn_mode() or not self.eng_plays()
                     )
             else:
-                old_mode = self.state.play_mode
-                self.state.play_mode = (
-                    PlayMode.USER_WHITE if self.state.game.turn == chess.WHITE else PlayMode.USER_BLACK
-                )
-                if old_mode != self.state.play_mode:
-                    logger.debug("new play mode: %s", self.state.play_mode)
-                    text = self.state.play_mode.value  # type: str
-                    if self.picotutor_mode():
-                        await self._require_picotutor().set_user_color(
-                            self.state.get_user_color(), self.pgn_mode() or not self.eng_plays()
-                        )
-                    await DisplayMsg.show(
-                        Message.PLAY_MODE(
-                            play_mode=self.state.play_mode, play_mode_text=self.state.dgttranslate.text(text)
-                        )
-                    )
+                await self.assign_user_to_move()
         if start_search:
             if not self._require_engine().is_waiting():
                 logger.warning("engine not waiting")
@@ -4366,6 +4370,16 @@ class MainLoop:
 
     async def expired_fen_timer(self):
         """Handle times up for an unhandled fen string send from board."""
+        external = getattr(self, "external", None)
+        if external is not None:
+            if external.session.active:
+                return
+            # Continue Last Game can load a PGN after a delay.
+            with external.local_transition():
+                return await self._handle_expired_fen()
+        return await self._handle_expired_fen()
+
+    async def _handle_expired_fen(self):
         game_fen = ""
         self.state.fen_timer_running = False
         external_fen = ""
@@ -5469,8 +5483,20 @@ class MainLoop:
     async def process_main_events(self, event):
         """Consume event from evt_queue"""
         external = getattr(self, "external", None)
-        if external is not None and await external.event(event):
-            return
+        if external is not None:
+            if await external.event(event):
+                return
+            # Event tasks run concurrently. Reserve local transitions before their
+            # first await so neither web nor clock entry can interrupt them.
+            if isinstance(event, (
+                Event.SET_INTERACTION_MODE, Event.READ_GAME, Event.NEW_GAME, Event.NEW_ENGINE,
+                Event.SETUP_POSITION, Event.RESTORE_POSITION_CHECKPOINT, Event.SWITCH_SIDES,
+            )):
+                with external.local_transition():
+                    return await self._process_local_event(event)
+        return await self._process_local_event(event)
+
+    async def _process_local_event(self, event):
         if (
             not isinstance(event, Event.CLOCK_TIME)
             and not isinstance(event, Event.NEW_DEPTH)

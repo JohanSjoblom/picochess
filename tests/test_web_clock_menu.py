@@ -54,6 +54,54 @@ class TestWebClockMenu(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
+    def test_mode_pages_keep_remote_choices_on_second_grid(self):
+        definitions = self.template.split("var _remoteModePage", 1)[1].split("function renderModeTiles", 1)[0]
+        result = self.run_node(
+            ("showMode", "renderModeTiles", "updateModeSubpanel"),
+            "var _remoteModePage" + definitions + r"""
+var window = {_picoSystemInfo: {interaction_mode: 'normal'}};
+var actions = [];
+function menuKey(key) { return key; }
+function modeLabel(mode) { return mode; }
+function normalizeTutorSettings() { return {}; }
+function showSubpanel() {}
+function handleSubpanelAction(action) { actions.push(action); }
+function _doAnalysisReturn() { actions.push('return'); }
+var grid = document.getElementById('ovl-mode-tile-grid');
+function labels() { return grid.children.map(t => t.textContent || labelOf(t)); }
+function click(i) { grid.children[i].listeners.click(); }
+showMode();
+var first = labels();
+click(8);
+var offline = labels();
+click(1);
+window.externalOpponentEnabled = true;
+updateModeSubpanel();
+var online = labels();
+click(2);
+click(0);
+var back = labels();
+click(8);
+window._picoSystemInfo = {interaction_mode:'ponder', position_checkpoint_available:true};
+updateModeSubpanel();
+var analysis = labels();
+showMode();
+click(4);
+console.log(JSON.stringify({first, offline, online, back, analysis, actions}));
+""")
+        first = result["first"]
+        self.assertEqual(len(first), 9)
+        self.assertIn("Two-Player Game", first[7])
+        self.assertIn("game.next", first[8])
+        self.assertEqual(first, result["back"])
+        for page in ("offline", "online", "analysis"):
+            tiles = result[page]
+            self.assertEqual(len(tiles), 9)
+            self.assertIn("game.previous", tiles[0])
+            self.assertIn("Two-Player Remote", tiles[1])
+            self.assertEqual(tiles[2:], (["🌍 External"] + [""] * 6) if page == "online" else [""] * 7)
+        self.assertEqual(result["actions"], ["mode-remote", "mode-external", "return"])
+
     def test_side_to_move_controls_change_backend_side_only_in_ponder(self):
         overlay_click_handler = _block(self.template, "overlay.addEventListener('click', function(e) {") + ");"
         result = self.run_node(

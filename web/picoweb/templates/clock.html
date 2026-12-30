@@ -1347,6 +1347,7 @@
                 setOverlayPath('PicoChess Menu');
             }
             function showScan()   { showSubpanel('overlay-scan'); }
+            var _remoteModePage = false;
             var _modeDefs = [
                 { icon:'♟️',  label:'Play',        action:'mode-normal',    key:'normal'    },
                 { icon:'🎓',  label:'Practice',    action:'mode-training',  key:'training'  },
@@ -1355,7 +1356,9 @@
                 { icon:'⏳',  label:'Analysis',    action:'mode-ponder',    key:'ponder'    },
                 { icon:'📖',  label:'PGN Replay',  action:'mode-pgnreplay', key:'pgnreplay' },
                 { icon:'🧠',  label:'Hand & Brain',action:'mode-handbrain', key:'handbrain' },
-                { icon:'👁️', label:'Two-Player Game', action:'mode-observe', key:'observe'   },
+                { icon:'👁️', label:'Two-Player Game', action:'mode-observe', key:'observe'   }
+            ];
+            var _remoteModeDefs = [
                 { icon:'🌐',  label:'Two-Player Remote', action:'mode-remote', key:'remote'   }
             ];
 
@@ -1374,8 +1377,19 @@
                     ? 'Hand & Brain'
                     : modeLabel(checkpointReturnMode);
 
-                var modes = _modeDefs.slice();
-                if (window.externalOpponentEnabled && current === 'normal') {
+                // Keep remote modes together even when External is unavailable.
+                var nav = document.createElement('button');
+                nav.className = 'pico-sub-tile pico-nav-tile';
+                nav.textContent = _remoteModePage
+                    ? '◄ ' + menuKey('game.previous')
+                    : menuKey('game.next') + ' ►';
+                nav.addEventListener('click', function() {
+                    _remoteModePage = !_remoteModePage;
+                    renderModeTiles();
+                });
+                if (_remoteModePage) gridEl.appendChild(nav);
+                var modes = _remoteModePage ? _remoteModeDefs.slice() : _modeDefs;
+                if (_remoteModePage && window.externalOpponentEnabled && current === 'normal') {
                     modes.push({icon:'🌍', label:'External', action:'mode-external', key:'external'});
                 }
                 modes.forEach(function(def) {
@@ -1405,6 +1419,14 @@
                     });
                     gridEl.appendChild(btn);
                 });
+                if (!_remoteModePage) gridEl.appendChild(nav);
+                while (gridEl.children.length < 9) {
+                    var filler = document.createElement('button');
+                    filler.className = 'pico-sub-tile pico-empty-tile';
+                    filler.setAttribute('aria-hidden', 'true');
+                    filler.tabIndex = -1;
+                    gridEl.appendChild(filler);
+                }
             }
 
             function showModeHandBrainGrid() {
@@ -1475,6 +1497,7 @@
             }
 
             function showMode() {
+                _remoteModePage = false;
                 showSubpanel('overlay-mode');
                 var mg = document.getElementById('ovl-mode-tile-grid');
                 var sp = document.getElementById('ovl-mode-hb-panel');

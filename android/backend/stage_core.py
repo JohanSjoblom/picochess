@@ -18,7 +18,7 @@ VOICE_DIRS = {"de/gust", "de/christina", "en/christina", "en/beeper"}
 OUT = Path(__file__).resolve().parents[1] / "app/src/main/assets/picochess-core.payload"
 
 def android_display_patch(name, data):
-    """Mirror the actual WebVr pair and cache only a successfully loaded engine's label."""
+    """Temporary shared-core fixes for #700 and #701."""
     if name == "mainloop.py":
         changes = [(
             b"            self.state.engine_text = self.state.dgtmenu.get_current_engine_name()",
@@ -55,18 +55,11 @@ def android_display_patch(name, data):
             b"                                return\n"
             b"                            # Push the move and sync variant boards (e.g. 3check counter)\n",
         )]
-    elif name == "server.py":
-        publish = b'        self.shared["android_web_clock"] = (self.l_time, self.r_time)\n'
-        # Publish even while a temporary move or text hides the numeric clock.
-        changes = []
-        for marker in (b"        self.l_time = time_left\n        self.r_time = time_right\n",
-                       b"            self.r_time = time_right\n"):
-            changes.append((marker, marker + publish))
     else:
         raise ValueError(name)
     for old, new in changes:
         if data.count(old) != 1:
-            raise ValueError(f"Review Android clock adapter for changed {name}: {old!r}")
+            raise ValueError(f"Review Android core fixes for changed {name}: {old!r}")
         data = data.replace(old, new)
     return data
 
@@ -464,7 +457,6 @@ def main():
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "server.py":
                     original = inner.extractfile(info).read()
-                    original = android_display_patch(info.name, original)
                     if not a.pristine_web:
                         original = narrator.settings_data(original)
                     needle = b'    return (system_name or platform.system()) == "Linux"'

@@ -28,30 +28,37 @@ def test():
  state.done_move=chess.Move.from_uci('b8c6');expected=game.copy();expected.push(state.done_move);state.done_computer_fen=expected.board_fen()
  d.board_type='yes';board_type[0]='yes'
  announced=snapshot(d,imports,g);public=announced['heritageBoard']
- # The main web clock ticks even when fixed internal values remain stationary.
- state.time_control.internal_time={True:5,False:5}
- d.shared={'android_web_clock':(5,3)}
- state.dgtmenu.get_flip_board=lambda:False
- for pair in [(5,3),(5,2),(5,1),(5,0),(5,5),(300,303),(5400,7200)]:
-  d.shared['android_web_clock']=pair
-  for flipped in (False,True):
-   state.dgtmenu.get_flip_board=lambda:flipped
-   view=snapshot(d,imports,g)
-   for panel in [view,view["heritageBoard"]]:
-    assert (panel['whiteSeconds'],panel['blackSeconds'])==(pair[::-1] if flipped else pair)
- assert state.time_control.internal_time=={True:5,False:5}
- state.dgtmenu.get_flip_board=lambda:False
- # Depth and node levels only carry the core's 671-second marker: no clock.
- d.shared['android_web_clock']=(671,671)
+ # The optional view uses only ordinary TimeControl values, in chess-color order.
+ from unittest.mock import patch
+ tc=state.time_control
+ for pair in [(5,3),(5,0),(300,303),(5400,7200),(671,671)]:
+  tc.internal_time={True:pair[0],False:pair[1]}
+  view=snapshot(d,imports,g)
+  for panel in [view,view["heritageBoard"]]:
+   assert (panel['whiteSeconds'],panel['blackSeconds'])==pair
+  assert tc.internal_time=={True:pair[0],False:pair[1]}
+ # Ordinary running timer projects elapsed time but never mutates the game clock.
+ tc.internal_time={True:300,False:303};tc.active_color=False;tc.start_time=100
+ with patch('android_engine_view.time.time',return_value=102.2):
+  view=snapshot(d,imports,g)
+  assert (view['whiteSeconds'],view['blackSeconds'])==(300,301)
+ assert tc.internal_time=={True:300,False:303}
+ tc.active_color=True;tc.start_time=100
+ with patch('android_engine_view.time.time',return_value=500):
+  view=snapshot(d,imports,g)
+  assert (view['whiteSeconds'],view['blackSeconds'])==(0,303)
+ tc.active_color=None;tc.start_time=None
+ # Depth and node limits carry the 671-second sentinel; no duration is displayed.
+ tc.internal_time={True:671,False:671}
  for limit in ('depth','node'):
-  setattr(state.time_control,limit,4);view=snapshot(d,imports,g)
+  setattr(tc,limit,4);view=snapshot(d,imports,g)
   for panel in [view,view["heritageBoard"]]:
    assert panel.get('whiteSeconds') is None and panel.get('blackSeconds') is None
   assert view["heritageBoard"]["clockText"]==""
-  setattr(state.time_control,limit,0)
- # Real 671 seconds per move, and the way back to a timed level, stay visible.
+  setattr(tc,limit,0)
+ # The same 671 seconds is valid in a real timed level.
  for pair in [(671,671),(180,178)]:
-  d.shared['android_web_clock']=pair;view=snapshot(d,imports,g)
+  tc.internal_time={True:pair[0],False:pair[1]};view=snapshot(d,imports,g)
   assert (view['whiteSeconds'],view['blackSeconds'])==pair==(view["heritageBoard"]['whiteSeconds'],view["heritageBoard"]['blackSeconds'])
  assert announced['fen']==public['fen']==expected.fen() and announced['moves']==public['moves']==['e2e4','b8c6']
  assert public['pendingMove']=='pending' and not public['yourMove'] and public['legalMoves']==[] and len(game.move_stack)==1

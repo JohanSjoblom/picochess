@@ -197,17 +197,11 @@ def snapshot(daemon, imports, heritage_gate=None):
     moves = [m.uci() for m in game.move_stack]
     tc = getattr(state, "time_control", None)
     clocks = {}
-    # Use the same whole seconds as WebVr. Fixed time has no running
-    # internal timer, and rounding a second timer can drift in timed games.
-    pair = (getattr(daemon, "shared", None) or {}).get("android_web_clock")
     # Depth and node levels have no clock; the core only keeps a marker of
     # 671 seconds (11:11) for them. Real 671-second levels stay visible.
     untimed = any(int(getattr(tc, name, 0) or 0) > 0 for name in ("depth", "node"))
     if untimed:
         pass
-    elif pair is not None and all(0 <= value < 36000 for value in pair):
-        white, black = reversed(pair) if state.dgtmenu.get_flip_board() else pair
-        clocks = {"whiteSeconds": white, "blackSeconds": black}
     elif tc is not None:
         now = time.time()
         for color, key in ((True, "whiteSeconds"), (False, "blackSeconds")):

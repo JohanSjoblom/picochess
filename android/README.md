@@ -2,7 +2,7 @@
 
 Dirk Mollmann's Android developer snapshot, originally version 0.1.132
 (versionCode 133), imported for development on branch `666-android`. The
-current source is 0.1.203 (versionCode 207), see [0.1.203 update](#01203-update).
+current source is 0.1.205 (versionCode 209), see [0.1.205 update](#01205-update).
 The prepared Android runtime is based on the verified PicoChess 4.4.2 master
 commit `c4bb7f98ae2e25f5972d9c2c95aac7714c86e957`. The original 0.1.132
 import was based on `22952c90f9c893bbf44c055992be5ee399e2a23b`.
@@ -174,6 +174,14 @@ Before an official Android release:
 The source was imported from `PicoChess Android - Randy Developer Package.zip`
 (SHA-256 `7a76ac531cd937541479064f6a10ec9ed5f5baffca2a915fbc82a3dc5b526ff6`).
 The complete original ZIP remains the baseline for reproducing the import.
+
+### 0.1.205 update
+
+- Remove the artwork-specific WebVr clock coupling. Artwork snapshots use only
+  the existing generic TimeControl state and do not alter the PicoChess clock.
+  Depth and node limits remain untimed; real timed levels remain available.
+- Keep the existing interim #700/#701 fixes. No new clock hooks are installed
+  in the Android host or staged PicoChess core.
 
 ### 0.1.203 update
 

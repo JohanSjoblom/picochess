@@ -143,6 +143,74 @@ public final class EmbeddedMameView implements AutoCloseable {
 
     private final class ProportionalSurface extends TextureView {
         ProportionalSurface(){super(activity);}
+        // The native donor TextureView is display-only. Forward only a
+        // fresh, explicitly marked synthetic PicoChess artwork view to its
+        // own private Lua mailbox, not to the emulated computer's keypad.
+        private int touchSequence;
+        private String downView;
+        private boolean forwardTouch(MotionEvent event, String kind, String viewName) {
+            if(workDir==null || getWidth()<=0 || getHeight()<=0 || touchSequence>=999999) return false;
+            if(event.getPointerCount()!=1) return false;
+            float x=event.getX()/getWidth(), y=event.getY()/getHeight();
+            if(x<0 || x>1 || y<0 || y>1) return false;
+            String payload=(System.currentTimeMillis()/1000L)+"|"+kind+"|"+x+"|"+y+"|"+viewName+"\n";
+            File next=new File(workDir,String.format(java.util.Locale.ROOT,"touch-%06d",++touchSequence));
+            File part=new File(workDir,"touch.tmp");
+            try(java.io.FileOutputStream out=new java.io.FileOutputStream(part)) {
+                out.write(payload.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } catch(java.io.IOException failure) { touchSequence--;return false; }
+            if(!part.renameTo(next)){touchSequence--;part.delete();return false;}
+            return true;
+        }
+        private boolean nativeDown;
+        private void nativeTouch(int action,MotionEvent event) {
+            if(remote==null || getWidth()<=0 || getHeight()<=0)return;
+            Bundle data=new Bundle(); data.putFloat("x",Math.max(0,Math.min(1,event.getX()/getWidth())));
+            data.putFloat("y",Math.max(0,Math.min(1,event.getY()/getHeight())));
+            Message msg=Message.obtain(null,RetroWorkerService.TOUCH,action,0); msg.setData(data);
+            try{remote.send(msg);}catch(RemoteException ignored){}
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_CANCEL || action==MotionEvent.ACTION_POINTER_DOWN) {
+                if(nativeDown)nativeTouch(3,event);
+                nativeDown=false;downView=null;return true;
+            }
+            if(!showing || closed || sessionPaused || workDir==null || !ready || !receivedFrame) return super.onTouchEvent(event);
+            if(action==MotionEvent.ACTION_DOWN) {
+                downView=null;nativeDown=false;
+                File marker=new File(workDir,"pico-touch-enabled");
+                if(marker.isFile()) {
+                    long age=System.currentTimeMillis()-marker.lastModified();
+                    if(age<0 || age>2500 || marker.length()>16384)return true;
+                    try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.FileReader(marker))) {
+                        String name=reader.readLine(),line;
+                        float x=event.getX()/getWidth(),y=event.getY()/getHeight();
+                        if(name==null || !name.endsWith(" - PicoChess"))return true;
+                        boolean synthetic=false;int count=0;
+                        while((line=reader.readLine())!=null) {
+                            String[] parts=line.split(" ");if(parts.length!=4)return true;
+                            float x0=Float.parseFloat(parts[0]),y0=Float.parseFloat(parts[1]),x1=Float.parseFloat(parts[2]),y1=Float.parseFloat(parts[3]);
+                            if(x>=x0 && x<=x1 && y>=y0 && y<=y1)synthetic=true;count++;
+                        }
+                        if(count<64)return true;
+                        if(synthetic) {if(forwardTouch(event,"down",name))downView=name;return true;}
+                    } catch(java.io.IOException | NumberFormatException failure) {return true;}
+                }
+                nativeDown=true;nativeTouch(2,event);return true;
+            }
+            if(downView!=null) {
+                if(action==MotionEvent.ACTION_UP) {forwardTouch(event,"up",downView);downView=null;performClick();}
+                return true;
+            }
+            if(nativeDown) {
+                if(action==MotionEvent.ACTION_UP){nativeTouch(3,event);nativeDown=false;performClick();}
+                else if(action==MotionEvent.ACTION_MOVE)nativeTouch(1,event);
+                return true;
+            }
+            return super.onTouchEvent(event);
+        }
+        @Override public boolean performClick(){super.performClick();return true;}
         @Override protected void onMeasure(int widthSpec,int heightSpec){
             int w=MeasureSpec.getSize(widthSpec),h=MeasureSpec.getSize(heightSpec);
             if(w>0&&h>0&&(w!=drawableWidth||h!=drawableHeight)){

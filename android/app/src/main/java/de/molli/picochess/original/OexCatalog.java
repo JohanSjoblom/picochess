@@ -116,6 +116,7 @@ final class OexCatalog {
         final Context context;
         final ViewerAssetRoot root;
         ViewerAssets(Context context,ViewerAssetRoot root){this.context=context;this.root=root;}
+        boolean isTurk(){return root.readOnly && "de.molli.picochess.chessturk".equals(context.getPackageName()) && "pico-engine-view/libpico_python_chess_turk.so/".equals(root.prefix);}
     }
     ViewerAssets viewerAssets(String id) {
         Entry entry=find(id);
@@ -161,7 +162,7 @@ final class OexCatalog {
     }
     boolean viewerIsHeritage(String id) {
         ViewerAssets owner=viewerAssets(id);
-        return owner!=null&&owner.root.readOnly;
+        return owner!=null&&(owner.root.readOnly||owner.root.pioneer);
     }
     boolean viewerNeedsTelemetry(String id) {
         ViewerAssets owner=viewerAssets(id);

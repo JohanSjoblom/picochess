@@ -114,10 +114,15 @@ class EngineOptionsBridge:
         startup = engine_type.startup
         async def validated_startup(engine, options, rating=None):
             opts = dict(options or {})
+            from android_engine_view import ARTWORK_MARKER, interactive_artwork, artwork_levels, overlay_level_value, explicit_graphics
+            marker = opts.pop(ARTWORK_MARKER, None)
+            selected_artwork = None if marker is None else str(marker).casefold()=="true"
             from provider_presets import PROVIDER_MARKER, resolve_provider_preset
+            stock_name = opts.get(PROVIDER_MARKER)
+            custom_level = MARKER in opts
             if PROVIDER_MARKER in opts:
                 try:
-                    if set(opts)!={PROVIDER_MARKER}:
+                    if marker is not None or set(opts)!={PROVIDER_MARKER}:
                         raise ValueError("mixed provider preset")
                     _, id = self.engine_id(engine.get_file())
                     if not id.startswith("oex:"):
@@ -129,6 +134,7 @@ class EngineOptionsBridge:
                     selected = await asyncio.wait_for(asyncio.to_thread(resolve_provider_preset,
                         self.launcher,id,revision,engine.engine,opts[PROVIDER_MARKER],caps), 5)
                     overlay = self.imports.overlay_for(id, opts[PROVIDER_MARKER])
+                    selected_artwork = self.imports.artwork_for(id, opts[PROVIDER_MARKER])
                     opts = dict(selected)
                     if overlay is not None:
                         opts["Overlay"] = overlay
@@ -154,10 +160,49 @@ class EngineOptionsBridge:
                 if overlay is not None:
                     opts["Overlay"] = overlay
             native_options = getattr(engine.engine, "options", {})
+            if selected_artwork is None and provider_id and getattr(getattr(engine,'transport',None),'_historic',None):
+                selected_artwork=self.imports.artwork_for(provider_id)
+            # Signed stock provider presets must inherit the current viewer's
+            # named or DEFAULT profile, not a stale cached artwork marker.
+            # Custom user levels and explicit native flags retain precedence.
+            if provider_id and stock_name is not None and not custom_level:
+                try:
+                    settings=artwork_levels(self.launcher.viewerLevelConfig(provider_id))
+                    signed_view=overlay_level_value(settings,stock_name) or {}
+                    signed_graphics=explicit_graphics(signed_view)
+                    if signed_graphics is not None and explicit_graphics(opts) is None:
+                        selected_artwork=signed_graphics
+                        if 'overlay' in signed_view:
+                            opts['Overlay']=signed_view['overlay']
+                except Exception:
+                    pass
+            show_artwork = interactive_artwork(opts, selected_artwork)
+            if provider_id == 'oex:de.molli.picochess.chessturk:libpico_python_chess_turk.so' and "Show Artwork" in native_options:
+                opts["Show Artwork"] = "true" if show_artwork else "false"
+            if provider_id and getattr(getattr(engine,'transport',None),'_historic',None):
+                log.info('Historical artwork startup: stock=%s custom=%s selected=%s overlay=%s visible=%s',
+                         stock_name is not None,custom_level,selected_artwork,opts.get('Overlay'),show_artwork)
+            # Old provider binaries may not advertise Show Artwork. No shadow
+            # artwork marker or unknown alias is sent to their native UCI.
+            for name in tuple(opts):
+                if str(name).strip().casefold() in ("show artwork","graphics","artwork") and name not in native_options:
+                    opts.pop(name)
+
             thread = native_options.get("Threads")
             if (thread and thread.type == "spin" and isinstance(thread.min, int) and isinstance(thread.max, int)
                     and thread.min <= 1 <= thread.max
                     and not any(k.casefold() == "threads" for k in opts)):
                 opts[thread.name] = "1"
-            return await startup(engine, opts, rating)
+            historic=getattr(getattr(engine,"transport",None),"_historic",None)
+            if historic:
+                historic.opted=show_artwork
+                if historic.kind=="turochamp" and "PaperTrace" in native_options:opts["PaperTrace"]="true" if show_artwork else "false"
+                if historic.kind=="ajedrecista" and "ShowReason" in native_options:opts["ShowReason"]="true" if show_artwork else "false"
+                if historic.kind in {"machack_dec_enhanced","machack_its","chess46"} and "Show Artwork" in native_options:
+                    opts["Show Artwork"]="true" if show_artwork else "false"
+                if historic.kind in {"machack_dec_enhanced","machack_its"}:opts["Analysis"]="false"
+            result = await startup(engine, opts, rating)
+            if result is not False:
+                engine._android_show_artwork = show_artwork
+            return result
         engine_type.startup = validated_startup

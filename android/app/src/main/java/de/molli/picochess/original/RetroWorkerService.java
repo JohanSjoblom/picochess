@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** One disposable native MAME runtime per private Android process. */
 public final class RetroWorkerService extends Service {
-    static final int READY=1, SURFACE=2, SIZE=3, ACK=4, CLOSED=5, FRAME=6, STOP=7, SESSION_PAUSE=8, ARTWORK_VISIBLE=9;
+    static final int READY=1, SURFACE=2, SIZE=3, ACK=4, CLOSED=5, FRAME=6, STOP=7, SESSION_PAUSE=8, ARTWORK_VISIBLE=9, TOUCH=10;
     private static final String TAG="PicoRetroWorker";
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final Messenger inbound=new Messenger(new Handler(Looper.getMainLooper(),this::receive));
@@ -27,7 +27,8 @@ public final class RetroWorkerService extends Service {
     private volatile Messenger client;
     private volatile boolean initialized, ending, nativeRunning;
     private volatile boolean sessionPaused;
-    private boolean artworkVisible,surfaceAvailable;
+    private boolean artworkVisible,surfaceAvailable,nativeTouchDown;
+    private void releaseNativeTouch(){if(nativeTouchDown){Emulator.setTouchData(0,3,-1,-1);nativeTouchDown=false;}}
     private NovagMechanicalAudio novagAudio;
     private void refreshNovag(){
         if(novagAudio!=null)novagAudio.setEnabled(artworkVisible&&surfaceAvailable&&usableGeneration==surfaceGeneration&&!sessionPaused&&!ending);
@@ -83,7 +84,7 @@ public final class RetroWorkerService extends Service {
             case SURFACE:
                 Surface next=msg.getData().getParcelable("surface");
                 int w=msg.arg1,h=msg.arg2;
-                surfaceAvailable=next!=null&&next.isValid();
+                surfaceAvailable=next!=null&&next.isValid();if(!surfaceAvailable)releaseNativeTouch();
                 long generation=++surfaceGeneration;refreshNovag();
                 checkStartupAcknowledgement(false);
                 if(gl!=null)gl.post(()->setSurface(next,w,h,generation));
@@ -96,10 +97,18 @@ public final class RetroWorkerService extends Service {
                 checkStartupAcknowledgement(true);
                 break;
             case SESSION_PAUSE:
-                sessionPaused=msg.arg1!=0;refreshNovag();
+                sessionPaused=msg.arg1!=0;if(sessionPaused)releaseNativeTouch();refreshNovag();
                 if(initialized&&nativeRunning)applySessionPause(sessionPaused);
                 break;
-            case ARTWORK_VISIBLE: artworkVisible=msg.arg1!=0;refreshNovag();break;
+            case ARTWORK_VISIBLE: artworkVisible=msg.arg1!=0;if(!artworkVisible)releaseNativeTouch();refreshNovag();break;
+            case TOUCH:
+                if(!initialized||!nativeRunning||sessionPaused||!artworkVisible||!surfaceAvailable||usableGeneration!=surfaceGeneration){releaseNativeTouch();break;}
+                int action=msg.arg1;
+                float x=msg.getData().getFloat("x",-1),y=msg.getData().getFloat("y",-1);
+                if(!Float.isFinite(x)||!Float.isFinite(y)||x<0||x>1||y<0||y>1)break;
+                if(action==2){releaseNativeTouch();Emulator.setTouchData(0,1,x*Emulator.emulatedWidth,y*Emulator.emulatedHeight);Emulator.setTouchData(0,2,x*Emulator.emulatedWidth,y*Emulator.emulatedHeight);nativeTouchDown=true;}
+                else if(nativeTouchDown&&(action==1||action==3)){Emulator.setTouchData(0,action,x*Emulator.emulatedWidth,y*Emulator.emulatedHeight);if(action==3)nativeTouchDown=false;}
+                break;
             case STOP: endProcess(); break;
             default: break;
         }

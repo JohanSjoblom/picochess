@@ -14,7 +14,7 @@ def test():
  api.Event=N(REMOTE_MOVE=lambda **kwargs: N(**kwargs))
  options={'Graphics':'true','Overlay':'true'}
  game=chess.Board()
- engine=N(_android_heritage_view=True,get_pgn_options=lambda:options,is_thinking=lambda:False)
+ engine=N(_android_heritage_view=True,_android_show_artwork=True,get_pgn_options=lambda:options,is_thinking=lambda:False)
  state=N(game=game,interaction_mode=N(name='NORMAL'),play_mode=N(name='USER_WHITE'),variant='chess',time_control=N(internal_time={True:42,False:59},active_color=None,start_time=None),game_declared=False,dgtmenu=N(inside_main_menu=lambda:False),is_user_turn=lambda:game.turn==chess.WHITE,get_move_check_board=lambda:game,game_generation=3,user_move_revision=1)
  d=N(engine=engine,state=state,board_type="no",online_mode=lambda:False,pgn_mode=lambda:False,emulation_mode=lambda:False)
  g=h.HeritageMoveGate()
@@ -28,6 +28,31 @@ def test():
  state.done_move=chess.Move.from_uci('b8c6');expected=game.copy();expected.push(state.done_move);state.done_computer_fen=expected.board_fen()
  d.board_type='yes';board_type[0]='yes'
  announced=snapshot(d,imports,g);public=announced['heritageBoard']
+ # The main web clock ticks even when fixed internal values remain stationary.
+ state.time_control.internal_time={True:5,False:5}
+ d.shared={'android_web_clock':(5,3)}
+ state.dgtmenu.get_flip_board=lambda:False
+ for pair in [(5,3),(5,2),(5,1),(5,0),(5,5),(300,303),(5400,7200)]:
+  d.shared['android_web_clock']=pair
+  for flipped in (False,True):
+   state.dgtmenu.get_flip_board=lambda:flipped
+   view=snapshot(d,imports,g)
+   for panel in [view,view["heritageBoard"]]:
+    assert (panel['whiteSeconds'],panel['blackSeconds'])==(pair[::-1] if flipped else pair)
+ assert state.time_control.internal_time=={True:5,False:5}
+ state.dgtmenu.get_flip_board=lambda:False
+ # Depth and node levels only carry the core's 671-second marker: no clock.
+ d.shared['android_web_clock']=(671,671)
+ for limit in ('depth','node'):
+  setattr(state.time_control,limit,4);view=snapshot(d,imports,g)
+  for panel in [view,view["heritageBoard"]]:
+   assert panel.get('whiteSeconds') is None and panel.get('blackSeconds') is None
+  assert view["heritageBoard"]["clockText"]==""
+  setattr(state.time_control,limit,0)
+ # Real 671 seconds per move, and the way back to a timed level, stay visible.
+ for pair in [(671,671),(180,178)]:
+  d.shared['android_web_clock']=pair;view=snapshot(d,imports,g)
+  assert (view['whiteSeconds'],view['blackSeconds'])==pair==(view["heritageBoard"]['whiteSeconds'],view["heritageBoard"]['blackSeconds'])
  assert announced['fen']==public['fen']==expected.fen() and announced['moves']==public['moves']==['e2e4','b8c6']
  assert public['pendingMove']=='pending' and not public['yourMove'] and public['legalMoves']==[] and len(game.move_stack)==1
  assert g.prepare(d,'fixture-provider',r) is None
@@ -38,8 +63,9 @@ def test():
  assert acknowledged['heritageBoard']['pendingMove'] is None
  game.pop();d.board_type='no';board_type[0]='no'
  game.push_uci('b8c6');state.user_move_revision+=1;s=g.snapshot(d,'fixture-provider');assert s['moves']==['e2e4','b8c6'] and s['lastMove']=='b8c6' and s['yourMove'] is True and s['fen']==game.fen()
- options.update(Graphics='false',Overlay='true');s=g.snapshot(d,'fixture-provider');assert s['graphics'] is False and s['overlay'] is True and s['yourMove'] is True
- options.update(Graphics='true',Overlay='false');s=g.snapshot(d,'fixture-provider');assert s['graphics'] is True and s['overlay'] is False
+ # The board is drawn only when the level switched artwork on.
+ engine._android_show_artwork=False;options.update(Overlay='true');s=g.snapshot(d,'fixture-provider');assert s['graphics'] is False and s['overlay'] is True and s['yourMove'] is True
+ engine._android_show_artwork=True;options.update(Overlay='false');s=g.snapshot(d,'fixture-provider');assert s['graphics'] is True and s['overlay'] is False
  d.board_type='yes';s=g.snapshot(d,'fixture-provider');assert s['inputMode']=='eboard' and s['yourMove'] is False and s['legalMoves']==[];assert g.prepare(d,'fixture-provider',r) is None
  d.board_type='no';board_type[0]='yes';assert g.snapshot(d,'fixture-provider')['yourMove'] is False
  board_type[0]='no';game.pop();state.user_move_revision+=1;assert g.snapshot(d,'fixture-provider')['moves']==['e2e4']

@@ -26,7 +26,7 @@ final class EngineViewFeed {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final OexCatalog catalog;
     private final Runnable tick=this::poll;
-    private boolean closed, sessionPaused, polling;
+    private boolean closed, sessionPaused, polling, interactiveOptIn;
     private OexCatalog.ViewerAssets packageAssets;
     private String current="";
     private String resolved="";
@@ -39,13 +39,13 @@ final class EngineViewFeed {
         this.origin="http://127.0.0.1:"+port;
         timer.post(tick);
     }
-    boolean available(){return !closed&&packageAssets!=null;}
+    boolean available(){return !closed&&packageAssets!=null&&(packageAssets.root.readOnly||interactiveOptIn);}
     boolean showing(){return !closed&&view!=null&&view.showing();}
-    void hide(){if(view!=null)try{view.show(false);}catch(RuntimeException optionalFailure){disableViewer();}}
+    void hide(){if(packageAssets!=null&&packageAssets.isTurk())sendCommand("turkVisibility",false);if(view!=null)try{view.show(false);}catch(RuntimeException optionalFailure){disableViewer();}}
     void show(){
         if(!available())return;
         try {
-            if(view==null)view=new ExternalEngineView(host,parent,packageAssets,this::hide,this::disableViewer,this::setOwnBook,this::gameAction,this::heritageMove);
+            if(view==null)view=new ExternalEngineView(host,parent,packageAssets,this::hide,this::disableViewer,this::setOwnBook,this::gameAction,this::heritageMove,this::historicRelease,this::turkCommand);
             else view.show(true);
             if(last!=null)view.snapshot(last);
         } catch(RuntimeException optionalFailure) { disableViewer(); }
@@ -77,8 +77,9 @@ final class EngineViewFeed {
         polling=true;
         final boolean wasVisible=showing()&&available();
         final String oldId=resolved;
+        final String visible=wasVisible&&view!=null&&view.ready()&&packageAssets!=null&&(packageAssets.root.historical||packageAssets.isTurk())&&interactiveOptIn?current:"";
         worker.execute(()->{
-            JSONObject response=read();
+            JSONObject response=read(visible);
             String id=response==null?"":response.optString("provider","");
             // Only resolve on a changed identity or after a fresh core launch.
             OexCatalog.ViewerAssets candidate=resolveOptionalViewer(id,oldId);
@@ -89,12 +90,19 @@ final class EngineViewFeed {
                     // Like the MAME artwork: a newly loaded engine brings its
                     // own artwork to the front, once per load.
                     boolean bringToFront=false;
-                    if(!id.equals(current)){
+                    boolean previousOptIn=interactiveOptIn;
+                    interactiveOptIn=response.optBoolean("showArtwork",false);
+                    boolean identityChanged=!id.equals(current);
+                    if(identityChanged){
                         destroyView();
                         current=id;
                         resolved=id;
                         packageAssets=candidate;
-                        bringToFront=candidate!=null;
+                        bringToFront=available();
+                        changed.run();
+                    } else if(previousOptIn!=interactiveOptIn){
+                        if(!available())destroyView();
+                        else if(!previousOptIn&&interactiveOptIn)bringToFront=true;
                         changed.run();
                     }
                     if(available()){
@@ -120,16 +128,17 @@ final class EngineViewFeed {
         ExternalEngineView owner=view;
         String provider=current;
         if(owner==null)return;
-        if(sessionPaused||!available()||!packageAssets.root.readOnly||!showing()||last==null
-                ||!"no-eboard".equals(last.optString("inputMode"))||!last.optBoolean("yourMove")
-                ||!last.isNull("pendingMove")||!last.optString("session").equals(request.optString("session"))
-                ||last.optLong("generation",-1)!=request.optLong("generation",-2)
-                ||!last.optString("fen").equals(request.optString("fen"))){
+        JSONObject authority=last==null?null:packageAssets.root.pioneer?last.optJSONObject("heritageBoard"):last;
+        if(sessionPaused||!available()||!(packageAssets.root.readOnly||packageAssets.root.pioneer)||!showing()||authority==null
+                ||!"no-eboard".equals(authority.optString("inputMode"))||!authority.optBoolean("yourMove")
+                ||!authority.isNull("pendingMove")||!authority.optString("session").equals(request.optString("session"))
+                ||authority.optLong("generation",-1)!=request.optLong("generation",-2)
+                ||!authority.optString("fen").equals(request.optString("fen"))){
             owner.heritageMoveResult(false);return;
         }
         // Verify against the last filtered legal list as well; the backend
         // re-reads current state and consumes a one-use input lease.
-        org.json.JSONArray legal=last.optJSONArray("legalMoves");
+        org.json.JSONArray legal=authority.optJSONArray("legalMoves");
         boolean found=false;
         if(legal!=null)for(int n=0;n<legal.length();n++)
             if(request.optString("move").equals(legal.optString(n))){found=true;break;}
@@ -184,10 +193,22 @@ final class EngineViewFeed {
             finally{if(conn!=null)conn.disconnect();}
         });
     }
-    private JSONObject read(){
+    private void turkCommand(JSONObject cmd){
+        if(packageAssets==null||!packageAssets.isTurk()||!interactiveOptIn||view==null||!available())return;
+        if(cmd.has("turkVisibility")&&!cmd.optBoolean("turkVisibility")){sendCommand("turkVisibility",false);return;}
+        if(sessionPaused||!view.ready())return;
+        if(cmd.has("turkOrder"))sendCommand("turkOrder",cmd.optBoolean("turkOrder"));
+        else if(cmd.has("turkVisibility"))sendCommand("turkVisibility",true);
+        else if(cmd.optInt("turkRelease",-1)>=0)sendCommand("turkRelease",cmd.optInt("turkRelease"));
+    }
+    private void historicRelease(int key){
+        if(sessionPaused||!available()||packageAssets==null||!packageAssets.root.historical||!interactiveOptIn||view==null||!view.ready())return;
+        sendCommand("historicRelease",key);
+    }
+    private JSONObject read(String visible){
         HttpURLConnection conn=null;
         try{
-            conn=(HttpURLConnection)new URL(origin+"/android/engine-view/state").openConnection(Proxy.NO_PROXY);
+            conn=(HttpURLConnection)new URL(origin+"/android/engine-view/state?visible="+java.net.URLEncoder.encode(visible,"UTF-8")).openConnection(Proxy.NO_PROXY);
             conn.setRequestProperty("Cookie","pico_session="+secret);
             conn.setConnectTimeout(700);conn.setReadTimeout(700);conn.setInstanceFollowRedirects(false);
             if(conn.getResponseCode()!=200)return null;
@@ -195,7 +216,7 @@ final class EngineViewFeed {
             try(InputStream in=conn.getInputStream()){
                 int n;
                 while((n=in.read(buf))!=-1) {
-                    if(data.size()+n>100000)throw new IOException("Engine view snapshot too large");
+                    if(data.size()+n>600000)throw new IOException("Engine view snapshot too large");
                     data.write(buf,0,n);
                 }
             }

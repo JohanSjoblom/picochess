@@ -128,9 +128,10 @@ class HeritageMoveGate:
             opts=daemon.engine.get_pgn_options()
             def option_enabled(name):
                 return next((str(value).strip().casefold()!="false" for key,value in opts.items() if str(key).casefold()==name.casefold()),True)
-            graphics,overlay=option_enabled("Graphics"),option_enabled("Overlay")
+            graphics=bool(getattr(daemon.engine,"_android_show_artwork",False))
+            overlay=option_enabled("Overlay")
         except Exception:
-            graphics=overlay=True
+            graphics=overlay=False
         shown=display_game(daemon.state)
         return dict(fen=shown.fen(),initialFen=shown.root().fen(),moves=[m.uci() for m in shown.move_stack],
                     graphics=graphics,overlay=overlay,gameOver=game.is_game_over(),

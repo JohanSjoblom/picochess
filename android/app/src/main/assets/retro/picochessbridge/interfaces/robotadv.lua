@@ -13,18 +13,9 @@ interface.edit = false
 local throttled = true
 
 -- the level is kept at 0xceb0, the move list at 0xd46e (battery RAM)
-local memory_reported = false
+-- looked up on each use: on Android this file can load before the machine is running
 local function program_memory()
-    local cpu = machine.devices[":maincpu"]
-    local spaces = cpu and cpu.spaces
-    local mem = spaces and spaces.program
-    if not memory_reported then
-        local keys = ""
-        if spaces then for k,v in pairs(spaces) do keys = keys .. tostring(k) .. ";" end end
-        print("PICO_ROBOT_MEMORY cpu=" .. tostring(cpu) .. " spaces=" .. keys .. " program=" .. tostring(mem))
-        memory_reported = true
-    end
-    return mem
+	return machine.devices[":maincpu"].spaces["program"]
 end
 local adr = 0xd46e
 local led = 2

@@ -7,16 +7,22 @@ def swap(s,old,new):
 CSS=r'''        html.pico-android-clock #pico-footer .android-footer-artwork {
             display: inline-flex; align-items: center; flex-wrap: nowrap; gap: .22rem;
         }
+        html.pico-android-clock #pico-footer { position: relative; }
         html.pico-android-clock #pico-footer #androidEngineLevelBtn {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
             display: inline-flex; align-items: center; justify-content: center;
-            flex: 0 0 34px; width: 34px; height: 34px; padding: 0;
-            color: var(--bs-emphasis-color, #222); touch-action: manipulation;
+            gap: 6px; width: auto; min-width: 34px; height: 34px; padding: 0 4px;
+            white-space: nowrap; color: var(--bs-emphasis-color, #222); touch-action: manipulation;
         }
-        html.pico-android-clock #androidEngineLevelBtn svg {
-            width: 19px; height: 19px; flex: 0 0 19px; pointer-events: none;
+        html.pico-android-clock #pico-footer #androidEngineLevelBtn svg {
+            width: 24px; height: 24px; flex: 0 0 24px; pointer-events: none;
         }
+        html.pico-android-clock #pico-footer #androidEngineLevelBtn .android-engine-name {
+            flex: 0 0 auto; white-space: nowrap; font-size: inherit; font-weight: 650;
+        }
+        #androidEngineLevelBtn .android-engine-name[hidden] { display: none !important; }
         html.pico-boox-reading #pico-footer #androidEngineLevelBtn {
-            flex: 0 0 50px; width: 50px; height: 50px;
+            min-width: 50px; height: 50px; padding-inline: 8px;
         }
         html.pico-android-clock #androidEngineLevelBtn:focus-visible {
             outline: 2px solid currentColor; outline-offset: 1px;
@@ -159,17 +165,79 @@ WIRING=r'''                    var engineShortcut = document.createElement('butt
                     engineShortcut.type = 'button';
                     engineShortcut.id = 'androidEngineLevelBtn';
                     engineShortcut.className = 'pico-clock-action';
-                    engineShortcut.title = _androidCurrentLevelText(window._picoCurrentSettings || {}).title;
-                    engineShortcut.setAttribute('aria-label',engineShortcut.title);
                     engineShortcut.setAttribute('aria-haspopup','dialog');
-                    engineShortcut.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h11M4 17h10c0-3-1-5-4-7l-4 2-3-3L8 4l1-2 2 3c3 0 5 2 6 5M8 7h.01"/><circle cx="18" cy="16" r="3"/><path d="M18 11.5v1.5m0 6v1.5m-4.5-4.5H15m6 0h1.5m-7.7-3.2 1.1 1.1m4.2 4.2 1.1 1.1m0-6.4-1.1 1.1m-4.2 4.2-1.1 1.1"/></svg>';
+                    engineShortcut.innerHTML = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><g transform=\"rotate(0 12 12)\"><rect x=\"6\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/><rect x=\"11\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/><rect x=\"16\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/></g><g transform=\"rotate(90 12 12)\"><rect x=\"6\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/><rect x=\"11\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/><rect x=\"16\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/></g><g transform=\"rotate(180 12 12)\"><rect x=\"6\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/><rect x=\"11\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/><rect x=\"16\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/></g><g transform=\"rotate(270 12 12)\"><rect x=\"6\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/><rect x=\"11\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/><rect x=\"16\" y=\"0\" width=\"2\" height=\"4\" rx=\"0.65\" fill=\"currentColor\"/></g><rect x=\"4\" y=\"4\" width=\"16\" height=\"16\" rx=\"2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"9.1\" r=\"2.85\"/><path d=\"M10.5 11H13.5Q13.4 14 16.5 15.5V17H7.5V15.5Q10.6 14 10.5 11\"/></svg>" + '<span class="android-engine-name" hidden></span>';
+                    engineShortcut.querySelector('svg').setAttribute('aria-hidden','true');
                     engineShortcut.addEventListener('click', function () {
-                        engineShortcut.title = _androidCurrentLevelText(window._picoCurrentSettings || {}).title;
-                        engineShortcut.setAttribute('aria-label',engineShortcut.title);
                         open();
                         navigateTo(showAndroidCurrentLevel);
                     });
-                    footerArtwork.appendChild(engineShortcut);
+                    footer.appendChild(engineShortcut);
+                    // Preserve the artwork / board theme / volume / version groups.
+                    // Measure their real edges; the shortcut is an independent sibling.
+                    requestAnimationFrame(function installEngineSettingsLayout() {
+                        var nameNode = engineShortcut.querySelector('.android-engine-name');
+                        var labels = {en:'Engine Settings',de:'Engine-Einstellungen',nl:'Engine-instellingen',fr:'Réglages du moteur',es:'Ajustes del motor',it:'Impostazioni del motore'};
+                        var name = '', lang = 'en', pending = false, refreshing = false, catalog = null, catalogKey = '';
+                        if (!boardShortcut || !footerRight || !footer.contains(engineShortcut)) return;
+                        function layout() {
+                            pending = false;
+                            var f = footer.getBoundingClientRect(), r = footerRight.getBoundingClientRect(), art = footerArtwork.getBoundingClientRect();
+                            var right = art.width > 0 && !artworkAction.hidden && getComputedStyle(artworkAction).display !== 'none' ? art.left : r.left;
+                            var cs = getComputedStyle(footer), innerLeft = f.left + parseFloat(cs.paddingLeft || 0) + footer.clientLeft;
+                            var icon = parseFloat(getComputedStyle(engineShortcut).minWidth) || 34;
+                            var limit = Math.floor(Math.max(0,right - innerLeft - icon - 8)) + 'px';
+                            if (boardShortcut.style.maxWidth !== limit) boardShortcut.style.maxWidth = limit;
+                            var left = boardShortcut.getBoundingClientRect().right, gap = right - left;
+                            engineShortcut.style.left = ((left + right) / 2 - f.left - footer.clientLeft) + 'px';
+                            nameNode.hidden = !name;
+                            var whole = engineShortcut.getBoundingClientRect().width;
+                            nameNode.hidden = !name || whole > gap - 8;
+                        }
+                        function schedule() { if (!pending) { pending = true; requestAnimationFrame(layout); } }
+                        function caption(settings, entry) {
+                            lang = String((settings || {}).language || document.documentElement.lang || navigator.language || 'en').toLowerCase().split('-')[0];
+                            name = String(entry && entry.name || (settings || {}).engine_name || '');
+                            nameNode.textContent = name;
+                            var title = (labels[lang] || labels.en) + (name ? ' — ' + name : '');
+                            engineShortcut.title = title; engineShortcut.setAttribute('aria-label',title);
+                            schedule();
+                        }
+                        async function refresh(settings) {
+                            if (refreshing) return;
+                            refreshing = true;
+                            try {
+                                if (!settings || !settings.engine_file) {
+                                    var rs = await fetch('/info?action=get_current_settings',{cache:'no-store'});
+                                    if (!rs.ok) return;
+                                    settings = await rs.json();
+                                }
+                                var key = String(settings.engine_file || '') + '|' + String(settings.engine_profile_id || '');
+                                if (!catalog || key !== catalogKey) {
+                                    var rc = await fetch('/info?action=get_engines',{cache:'no-store'});
+                                    if (!rc.ok) return;
+                                    catalog = await rc.json(); catalogKey = key;
+                                }
+                                var entries = Array.isArray(catalog.engines) ? catalog.engines : [];
+                                var entry = _androidExactCurrentEngine(settings,entries);
+                                caption(settings,entry);
+                            } catch (e) { /* A missing footer label cannot affect the game or picker. */ }
+                            finally { refreshing = false; }
+                        }
+                        engineShortcut.picoRefreshCaption = refresh;
+                        if (typeof ResizeObserver === 'function') {
+                            var ro = new ResizeObserver(schedule);
+                            [footer,boardShortcut,footerArtwork,footerRight,footerVersion].forEach(function(n) { if (n) ro.observe(n); });
+                        }
+                        new MutationObserver(schedule).observe(footerRight,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','disabled','style']});
+                        new MutationObserver(schedule).observe(footerArtwork,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','disabled','style']});
+                        new MutationObserver(schedule).observe(boardShortcut,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden']});
+                        window.addEventListener('resize',schedule);
+                        var timer = setInterval(function() { if (!document.hidden) refresh(); },2000);
+                        window.addEventListener('pagehide',function() {clearInterval(timer);},{once:true});
+                        caption(window._picoCurrentSettings || {},null);
+                        refresh(); schedule();
+                    });
 '''
 
 def patch(source):
@@ -178,7 +246,7 @@ def patch(source):
     source=swap(source,'            function showEngine() {',VIEW+'\n            function showEngine() {')
     # Reset dedicated level-only UI whenever an ordinary page (or root) is opened.
     source=swap(source,'            function showSubpanel(id, path) {','            function showSubpanel(id, path) {\n                document.getElementById(\'ovl-engine-sub-panel\').classList.remove(\'android-current-level-only\');\n                var shortcutLabel = document.querySelector(\'#ovl-level-col .pico-picker-col-label[data-android-normal-label]\');\n                if (shortcutLabel) { shortcutLabel.textContent = shortcutLabel.dataset.androidNormalLabel; delete shortcutLabel.dataset.androidNormalLabel; }')
-    source=swap(source,'            function applyMenuText(settings) {','            function applyMenuText(settings) {\n                var engineShortcut = document.getElementById(\'androidEngineLevelBtn\');\n                if (engineShortcut) { engineShortcut.title = _androidCurrentLevelText(settings).title; engineShortcut.setAttribute(\'aria-label\', engineShortcut.title); }')
+    source=swap(source,'            function applyMenuText(settings) {','            function applyMenuText(settings) {\n                var engineShortcut = document.getElementById(\'androidEngineLevelBtn\');\n                if (engineShortcut && engineShortcut.picoRefreshCaption) engineShortcut.picoRefreshCaption(settings);')
     source=swap(source,'            function populateLevels(file, levels, applyWhenEmpty) {','            function populateLevels(file, levels, applyWhenEmpty, onSelected) {')
     source=swap(source,'                        setTimeout(function() { applyEngine(file, level); }, 180);','                        if (onSelected) onSelected(file, level);\n                        else setTimeout(function() { applyEngine(file, level); }, 180);')
     source=swap(source,'                    footerArtwork.appendChild(artworkAction);',WIRING+'                    footerArtwork.appendChild(artworkAction);')

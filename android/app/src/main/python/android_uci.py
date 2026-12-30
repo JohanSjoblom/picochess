@@ -53,11 +53,15 @@ def create_heritage_view(launcher,provider):
 
 
 class AndroidTransport:
-    def __init__(self, process, protocol, artwork=None):
+    def __init__(self, process, protocol, artwork=None, provider=None):
         self._loop = asyncio.get_running_loop()
         self._process = process
         self._protocol = protocol
         self._artwork = artwork
+        from android_historic_art import IDS, HistoricCapture
+        self._historic = HistoricCapture(IDS[provider],self._loop,lambda b:protocol.pipe_data_received(1,b)) if provider in IDS else None
+        from android_turk_order import TURK_ID, TurkCapture
+        if provider == TURK_ID:self._historic=TurkCapture(self._loop,lambda b:protocol.pipe_data_received(1,b))
         self._returncode = None
         self._closed = False
         self._writes = asyncio.Queue(maxsize=64)
@@ -89,6 +93,7 @@ class AndroidTransport:
         try:
             self._writes.put_nowait(bytes(data))
             self._capture("in", bytes(data))
+            if self._historic:self._historic.input(bytes(data))
         except asyncio.QueueFull:
             self._failure = RuntimeError("UCI input queue overflow")
             self.kill()
@@ -116,6 +121,7 @@ class AndroidTransport:
         if self._returncode is not None or (self._closed and not force):
             return
         self._closed = True
+        if self._historic:self._historic.discard()
         self._loop.create_task(asyncio.to_thread(self._process.stop, force))
 
     async def _reader(self, fd):
@@ -123,12 +129,14 @@ class AndroidTransport:
             while True:
                 data = await self._loop.run_in_executor(self._io, self._process.read, fd)
                 if data is None or len(data) == 0:
+                    if fd==1 and self._historic:self._historic.eof()
                     return
                 # JNI's 'byte' is signed; normalize payload bytes before python-chess framing.
                 payload = bytes((n & 255 for n in data))
                 if fd == 1:
                     self._capture("out", payload)
-                self._protocol.pipe_data_received(fd, payload)
+                if fd==1 and self._historic:self._historic.output(payload)
+                else:self._protocol.pipe_data_received(fd, payload)
         except Exception as exc:
             self._failure = exc
             self.kill()
@@ -347,7 +355,7 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None,
             self.engine.output_label = self.whoami
             self.engine.discard_stopped_info = self.whoami == "best picotutor"
         self._android_heritage_view = create_heritage_view(launcher,id)
-        self.transport = AndroidTransport(process, self.engine, create_artwork_capture(launcher, id))
+        self.transport = AndroidTransport(process, self.engine, create_artwork_capture(launcher, id),id)
         try:
             await asyncio.wait_for(self.engine.initialize(), 82 if rid else (100 if did == "gambit-dos-original" else (45 if did else 10)))
             if rid:

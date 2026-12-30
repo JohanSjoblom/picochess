@@ -17,6 +17,60 @@ DIRS = {"dgt", "eboard", "uci", "web", "talker", "manual", "relay"}
 VOICE_DIRS = {"de/gust", "de/christina", "en/christina", "en/beeper"}
 OUT = Path(__file__).resolve().parents[1] / "app/src/main/assets/picochess-core.payload"
 
+def android_display_patch(name, data):
+    """Mirror the actual WebVr pair and cache only a successfully loaded engine's label."""
+    if name == "mainloop.py":
+        changes = [(
+            b"            self.state.engine_text = self.state.dgtmenu.get_current_engine_name()",
+            b"            # ENGINE_READY may still be queued on the DGT consumer.\n"
+            b"            if not engine_fallback:\n"
+            b'                self.state.engine_text = event.eng.get("text") or event.eng_text',
+        ), (
+            # Interim fix for issue #700, until the shared core has its own.
+            b"                        game_copy = self.state.game.copy()\n"
+            b"                        game_copy.push(event.move)\n"
+            b"                        self._prepare_engine_move(\n"
+            b"                            game_copy,\n"
+            b"                            event.move,\n",
+            b"                        announced_game = self.state.game\n"
+            b"                        announced_key = (self.state.game_generation, announced_game.fen(), event.move)\n"
+            b"                        game_copy = self.state.game.copy()\n"
+            b"                        game_copy.push(event.move)\n"
+            b"                        self._prepare_engine_move(\n"
+            b"                            game_copy,\n"
+            b"                            event.move,\n",
+        ), (
+            b"                            await asyncio.sleep(0.5)\n"
+            b"                            # Push the move and sync variant boards (e.g. 3check counter)\n",
+            b"                            await asyncio.sleep(0.5)\n"
+            b"                            # New Game, take-back, set position or an engine change may have\n"
+            b"                            # run while the move was only announced. Never push it onto\n"
+            b"                            # another position; the interrupting event owns the state now.\n"
+            b"                            if self.state.game is not announced_game or announced_key != (\n"
+            b"                                self.state.game_generation,\n"
+            b"                                self.state.game.fen(),\n"
+            b"                                self.state.done_move,\n"
+            b"                            ):\n"
+            b"                                logger.info(\"engine move [%s] became stale before execution\", event.move)\n"
+            b"                                return\n"
+            b"                            # Push the move and sync variant boards (e.g. 3check counter)\n",
+        )]
+    elif name == "server.py":
+        publish = b'        self.shared["android_web_clock"] = (self.l_time, self.r_time)\n'
+        # Publish even while a temporary move or text hides the numeric clock.
+        changes = []
+        for marker in (b"        self.l_time = time_left\n        self.r_time = time_right\n",
+                       b"            self.r_time = time_right\n"):
+            changes.append((marker, marker + publish))
+    else:
+        raise ValueError(name)
+    for old, new in changes:
+        if data.count(old) != 1:
+            raise ValueError(f"Review Android clock adapter for changed {name}: {old!r}")
+        data = data.replace(old, new)
+    return data
+
+
 def git(repo, *a):
     return subprocess.check_output(["git", "-C", str(repo), *a])
 
@@ -318,6 +372,7 @@ def main():
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "mainloop.py":
                     original = narrator.patch(info.name, inner.extractfile(info).read())
+                    original = android_display_patch(info.name, original)
                     needle = b"level_name=self.state.old_engine_level,"
                     if original.count(needle) != 1:
                         raise ValueError("Upstream engine-level fallback changed; review Android fallback")
@@ -409,6 +464,7 @@ def main():
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "server.py":
                     original = inner.extractfile(info).read()
+                    original = android_display_patch(info.name, original)
                     if not a.pristine_web:
                         original = narrator.settings_data(original)
                     needle = b'    return (system_name or platform.system()) == "Linux"'

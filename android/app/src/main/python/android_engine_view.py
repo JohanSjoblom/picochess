@@ -27,6 +27,30 @@ def overlay_levels(profile):
     except ConfigError:
         return {}
 
+ARTWORK_MARKER = "PicoChess_AndroidArtwork"
+
+def explicit_graphics(options):
+    folded = {str(k).strip().casefold():v for k,v in options.items()}
+    for key in ("show artwork", "graphics", "artwork"):
+        if key in folded:
+            return str(folded[key]).strip().casefold() == "true"
+    return None
+
+def artwork_levels(profile):
+    parser = ConfigParser(interpolation=None)
+    try:
+        parser.read_string(str(profile or ""))
+        return {name:dict(parser[name]) for name in ("DEFAULT", *parser.sections())}
+    except ConfigError:
+        return {}
+
+def interactive_artwork(options, fallback=None):
+    folded={str(k).strip().casefold():v for k,v in options.items()}
+    value = (str(folded["show artwork"]).strip().casefold()=="true" if "show artwork" in folded
+             else fallback if fallback is not None else explicit_graphics(options))
+    overlay = str(folded.get("overlay","false")).strip().casefold()=="true"
+    return overlay and value is True
+
 def overlay_level_value(settings, name):
     return settings.get(name, settings.get("Default", settings.get("DEFAULT")))
 
@@ -173,7 +197,18 @@ def snapshot(daemon, imports, heritage_gate=None):
     moves = [m.uci() for m in game.move_stack]
     tc = getattr(state, "time_control", None)
     clocks = {}
-    if tc is not None:
+    # Use the same whole seconds as WebVr. Fixed time has no running
+    # internal timer, and rounding a second timer can drift in timed games.
+    pair = (getattr(daemon, "shared", None) or {}).get("android_web_clock")
+    # Depth and node levels have no clock; the core only keeps a marker of
+    # 671 seconds (11:11) for them. Real 671-second levels stay visible.
+    untimed = any(int(getattr(tc, name, 0) or 0) > 0 for name in ("depth", "node"))
+    if untimed:
+        pass
+    elif pair is not None and all(0 <= value < 36000 for value in pair):
+        white, black = reversed(pair) if state.dgtmenu.get_flip_board() else pair
+        clocks = {"whiteSeconds": white, "blackSeconds": black}
+    elif tc is not None:
         now = time.time()
         for color, key in ((True, "whiteSeconds"), (False, "blackSeconds")):
             seconds = tc.internal_time.get(color)
@@ -190,10 +225,23 @@ def snapshot(daemon, imports, heritage_gate=None):
     if heritage_gate is not None:
         try:
             board=heritage_gate.snapshot(daemon,engine_id,clocks)
-            if board is not None:heritage["heritageBoard"]=board
+            if board is not None:
+                capture=getattr(getattr(daemon.engine,'transport',None),'_historic',None)
+                if capture and capture.kind=='turk':
+                    board['turkPresentation']=capture.snapshot()
+                    if untimed:
+                        # The mechanical clock has no blank state and would
+                        # otherwise keep the time of an earlier level.
+                        board.update(whiteSeconds=0,blackSeconds=0)
+                elif capture and board.get('graphics') and board.get('overlay'):
+                    from android_historic_art import historical_artwork_detail
+                    board['historical']={'detail':historical_artwork_detail(state,moves),'capture':capture.snapshot()}
+                    if capture.kind in {"machack_dec_enhanced","machack_its","chess46"}:
+                        board["activeClock"]= ("w" if tc.active_color else "b") if tc is not None and tc.active_color is not None and tc.start_time is not None else None
+                heritage["heritageBoard"]=board
         except Exception:
             pass  # the optional card never interferes with normal view or game
-    return {"available": True, "provider": engine_id, "fen": game.fen(),
+    return {"available": True, "provider": engine_id, "showArtwork": bool(getattr(daemon.engine,"_android_show_artwork",False)), "fen": game.fen(),
             "gameOver": game.is_game_over(), **artwork_telemetry(daemon.engine), **heritage,
             "initialFen": game.root().fen(), "moves": moves,
             "lastMove": moves[-1] if moves else "",
@@ -203,17 +251,55 @@ def routes(app, daemon_getter, imports):
     from tornado.web import RequestHandler
     from android_heritage_move import HeritageMoveGate
     heritage_gate=HeritageMoveGate()
+    def turk_probe(capture):
+        from android_turk_order import physical_context
+        daemon=daemon_getter()
+        if getattr(getattr(daemon.engine,'transport',None),'_historic',None) is not capture:return None
+        return physical_context(daemon,provider_for(daemon,imports))
     class ViewerState(RequestHandler):
         def set_default_headers(self):
             self.set_header("Cache-Control", "no-store")
         def get(self):
-            self.write(snapshot(daemon_getter(), imports, heritage_gate))
+            daemon=daemon_getter();provider=provider_for(daemon,imports)
+            capture=getattr(getattr(daemon.engine,'transport',None),'_historic',None)
+            if capture:
+                if capture.kind=='turk':
+                    from android_turk_order import physical_context
+                    # Fresh authority at bestmove, not stale browser state.
+                    capture.probe=lambda: turk_probe(capture)
+                capture.visible(self.get_query_argument('visible','')==provider)
+            self.write(snapshot(daemon, imports, heritage_gate))
         async def post(self):
             if len(self.request.body) > 1024:
                 self.set_status(400)
                 return
             try:
                 payload = json.loads(self.request.body)
+                if isinstance(payload,dict) and any(k in payload for k in ('turkOrder','turkVisibility','turkRelease')):
+                    from android_turk_order import TURK_ID, physical_context
+                    daemon=daemon_getter();provider=provider_for(daemon,imports)
+                    capture=getattr(getattr(daemon.engine,'transport',None),'_historic',None)
+                    keys=set(payload)-{'provider'}
+                    if len(keys)!=1 or payload.get('provider')!=TURK_ID or provider!=TURK_ID or not capture or capture.kind!='turk':
+                        self.set_status(409);return
+                    key=next(iter(keys));value=payload[key]
+                    capture.probe=lambda: turk_probe(capture)
+                    accepted=(key=='turkOrder' and type(value) is bool and capture.set_order(value) or
+                              key=='turkVisibility' and type(value) is bool and capture.set_visible(value) or
+                              key=='turkRelease' and type(value) is int and capture.acknowledge(value))
+                    if not accepted:self.set_status(409);return
+                    self.write({'accepted':True});return
+                if isinstance(payload,dict) and set(payload)=={"provider","historicRelease"}:
+                    daemon=daemon_getter();provider=provider_for(daemon,imports)
+                    capture=getattr(getattr(daemon.engine,'transport',None),'_historic',None)
+                    if capture and capture.kind in {'machack_dec_enhanced','machack_its','chess46'} and payload['provider']==provider:
+                        from android_console_control import dispatch
+                        if not await dispatch(daemon,imports,provider,capture,payload['historicRelease']):
+                            self.set_status(409);return
+                        self.write({'accepted':True});return
+                    if not capture or capture.kind!='turochamp' or payload['provider']!=provider or type(payload['historicRelease']) is not int or not capture.release(payload['historicRelease']):
+                        self.set_status(409);return
+                    self.write({'accepted':True});return
                 if isinstance(payload,dict) and set(payload)=={"provider","heritageMove"}:
                     daemon=daemon_getter()
                     provider=provider_for(daemon,imports)

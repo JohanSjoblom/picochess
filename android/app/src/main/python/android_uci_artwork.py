@@ -66,12 +66,19 @@ class UciArtwork:
         if cost > self.LINE_LIMIT:
             return
         if len(self.search) >= self.MAX_LINES or self.size + cost > self.LIMIT:
-            # Retain the completed move even after a verbose trace. Remove
-            # enough tail records to stay within both bounds.
-            if not BESTMOVE.fullmatch(line):
+            # A verbose trace must not freeze depth, nodes, time and score.
+            # New search figures and the completed move replace the latest
+            # trace records; without any, the oldest search figures.
+            if not (BESTMOVE.fullmatch(line) or INFO_DEPTH.fullmatch(line)):
                 return
-            while self.search and (len(self.search) >= self.MAX_LINES or self.size + cost > self.LIMIT):
-                _, old = self.search.pop()
+            while len(self.search) >= self.MAX_LINES or self.size + cost > self.LIMIT:
+                index = next((i for i in range(len(self.search) - 1, -1, -1)
+                              if self.search[i][1].startswith("info string ")), None)
+                if index is None:
+                    index = next((i for i, (sent, _) in enumerate(self.search) if sent == "out"), None)
+                if index is None:
+                    return
+                _, old = self.search.pop(index)
                 self.size -= len(old.encode("utf-8")) + 32
         self.search.append((kind, line))
         self.size += cost

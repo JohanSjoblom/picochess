@@ -22,6 +22,7 @@ for apk in folder.glob("*.apk"):
 if candidate is None:
     raise SystemExit(f"Geprüfte MAME4droid-APK {pin['version']} fehlt im Ordner {folder.name}. Ungeprüfte APKs werden nicht übernommen.")
 destination = root / "app/src/main/jniLibs/arm64-v8a"
+destination.mkdir(parents=True, exist_ok=True)
 with ZipFile(candidate) as apk:
     for name in ("libMAME4droid.so", "libmame4droid-jni.so"):
         item = apk.getinfo("lib/arm64-v8a/" + name)

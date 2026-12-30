@@ -64,7 +64,7 @@ function interface.setlevel()
 	ioport.ports[":IN.1"]:field(key):set_value(1) -- Right/Left on
 	repeat
 		emu.wait(0.25)
-	until getdigit(4) == dig
+	until getdigit(4) == dig or (nl < 10 and getdigit(4) == 0x3f)
 	ioport.ports[":IN.1"]:field(key):set_value(0) -- Right/Left off
 
 	dig = getdigit(5)

@@ -11,28 +11,26 @@ local function output_value(name)
 	return out ~= nil and out:get() or 0
 end
 
+-- names as in retro.ini
+local module_names = {
+	feagv4  = "Fidelity Elite Avant Garde 2265 V4",
+	feagv4a = "Fidelity Elite Avant Garde 2265 V4 (set 2)",
+	feagv4b = "Fidelity Elite Avant Garde 2265 V4 (set 3)",
+	feagv5  = "Fidelity Elite Avant Garde 2265 V5",
+	feagv7  = "Fidelity Elite Avant Garde 2325 V7",
+	feagv7a = "Fidelity Elite Avant Garde 2325 V7 (set 2)",
+	feagv7b = "Fidelity Elite Avant Garde 2325 V7 (set 3)",
+	feagv7c = "Fidelity Elite Avant Garde 2325 V7 (set 4)",
+	feagv9  = "Fidelity Elite Avant Garde 2325 V9",
+	feagv9a = "Fidelity Elite Avant Garde 2325 V9 (set 2)",
+	feagv9b = "Fidelity Elite Avant Garde 2325 V9 (set 3)",
+	feagv9c = "Fidelity Elite Avant Garde 2325 V9 (set 4)",
+	feagv10 = "Fidelity Elite Avantgarde V10",
+	feagv11 = "Fidelity Elite Avantgarde V11",
+}
+
 function interface.get_module()
-	if machine.system.name == "feagv4" then
-		return "Fidelity Avant Garde v2"
-	elseif machine.system.name == "feagv4a" then
-		return "Fidelity Avant Garde v3"
-	elseif machine.system.name == "feagv5" then
-		return "Fidelity Avant Garde v4"
-	elseif machine.system.name == "feagv7" then
-		return "Fidelity Avant Garde 7 v1"
-	elseif machine.system.name == "feagv7a" then
-		return "Fidelity Avant Garde 7 v2"
-	elseif machine.system.name == "feagv7b" then
-		return "Fidelity Avant Garde 7 v3"
-	elseif machine.system.name == "feagv9" then
-		return "Fidelity Avant Garde 9"
-	elseif machine.system.name == "feagv10" then
-		return "Fidelity Avant Garde 10"
-	elseif machine.system.name == "feagv11" then
-		return "Fidelity Avant Garde 11"
-	else
-		return machine.system.description
-	end
+	return module_names[machine.system.name] or machine.system.description
 end
 
 function interface.get_author()

@@ -10,7 +10,7 @@ import re
 import tempfile
 import unicodedata
 from android_levels import levels
-from android_engine_view import overlay_level_value, overlay_levels
+from android_engine_view import overlay_level_value, overlay_levels, artwork_levels, explicit_graphics, ARTWORK_MARKER
 
 log = logging.getLogger(__name__)
 ID = re.compile(r"oex:[a-zA-Z0-9._]{1,255}:lib[A-Za-z0-9_][A-Za-z0-9_.+-]{0,117}\.so\Z")
@@ -79,6 +79,7 @@ class Imports:
         self._canonicalize_auto_board_shortcuts(base)
         self.discovered = {}
         self._viewer_levels = {}
+        self._viewer_artwork_levels = {}
         self.lock = None
         self.menu = None
         self.active_engine_file = lambda: ""
@@ -207,7 +208,8 @@ class Imports:
             error = record.get("error")
             if error is not None and not isinstance(error, str):
                 continue
-            fresh[id] = {"id": id, "name": name[:90], "package": package,
+            display_name, _ = engine_display_names(id, name, self.caps.get(id, {}).get("uci_name"))
+            fresh[id] = {"id": id, "name": display_name[:90], "package": package,
                          "error": error, "category": self.imports.get(id, "")}
         # A package may have been uninstalled via Android Settings. Keep its
         # imported entry manageable until the user removes it from PicoChess.
@@ -249,6 +251,16 @@ class Imports:
                 self._viewer_levels[id] = {}
         return overlay_level_value(self._viewer_levels[id], level)
 
+    def artwork_for(self, id, level="Default"):
+        if id not in self._viewer_artwork_levels:
+            read_config = getattr(self.launcher, "viewerLevelConfig", None)
+            try:
+                self._viewer_artwork_levels[id] = artwork_levels(read_config(id)) if read_config else {}
+            except Exception:
+                self._viewer_artwork_levels[id] = {}
+        options = overlay_level_value(self._viewer_artwork_levels[id], level) or {}
+        return explicit_graphics(options)
+
     def effective_levels(self, id, caps):
         generated = levels(caps)
         from provider_presets import PROVIDER_MARKER, MAX_PROVIDER_LEVELS, FAIRY14, ARASAN_STANDARD, _STANDARD_TRUSTED
@@ -279,6 +291,9 @@ class Imports:
             value = self.overlay_for(id, level)
             if value is not None:
                 options["Overlay"] = value
+            graphics = self.artwork_for(id, level)
+            if graphics is not None:
+                options[ARTWORK_MARKER] = "true" if graphics else "false"
         return generated
 
     def entry(self, id):
@@ -616,6 +631,7 @@ class Imports:
                 refreshed = await probe_oex(self.launcher, id)
                 if id in self.imports:
                     self._viewer_levels.pop(id, None)
+                    self._viewer_artwork_levels.pop(id, None)
                     self.record_caps(id, refreshed)
             except Exception:
                 # A stale provider marker can never launch (hash and live

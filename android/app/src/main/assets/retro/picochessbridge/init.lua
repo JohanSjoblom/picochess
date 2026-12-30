@@ -1501,7 +1501,7 @@ function exports.startplugin()
       if ok and type(factory) == "function" then
         local marker = io.open(plugin_path .. "/prefer-realistic-artwork", "rb")
         if marker then marker:close() end
-        artwork_update = factory(marker ~= nil)
+        artwork_update = factory(marker ~= nil, plugin_path .. "/../..")
       end
     end
   end

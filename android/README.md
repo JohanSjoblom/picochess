@@ -2,7 +2,7 @@
 
 Dirk Mollmann's Android developer snapshot, originally version 0.1.132
 (versionCode 133), imported for development on branch `666-android`. The
-current source is 0.1.174 (versionCode 178), see [0.1.174 update](#01174-update).
+current source is 0.1.203 (versionCode 207), see [0.1.203 update](#01203-update).
 The prepared Android runtime is based on the verified PicoChess 4.4.2 master
 commit `c4bb7f98ae2e25f5972d9c2c95aac7714c86e957`. The original 0.1.132
 import was based on `22952c90f9c893bbf44c055992be5ee399e2a23b`.
@@ -91,6 +91,43 @@ Use `--apk` with a built APK to include the APK verification. Physical board,
 clock, MAME and lifecycle checks are described in the
 [test suite guide](Tests/Android-Pr%C3%BCfsuite.md).
 
+### MAME4droid (needed for the Retro engines)
+
+MAME is part of the built app, but not of this repository. The app also builds
+without it. Only the Retro chess computers need it: without the MAME libraries
+they cannot start. `packaging/verify_original_apk.py` then reports the missing
+files, because it checks a complete app.
+
+1. Download the APK of MAME4droid-Current 1.41.2 from its
+   [release page](https://github.com/seleuco/MAME4droid-Current/releases/tag/v1.41.2).
+2. Create the folder `Aktuelle MAME-Installation` inside `android/` and put the
+   APK there. The file name does not matter.
+3. Run this in `android/`, then build as described above:
+
+```sh
+python3 packaging/stage_mame_native.py
+```
+
+The script accepts only the APK whose SHA-256 is pinned in
+`packaging/mame-native-pin.json`. It copies the two ARM64 libraries to
+`app/src/main/jniLibs/arm64-v8a/` and the support files to
+`app/src/main/assets/retro/mame-support.zip`. It takes no ROMs and no artwork.
+
+MAME is built in because the separate MAME4droid app pauses as soon as it is in
+the background, and because Android does not let PicoChess read that app's own
+folders. Another MAME version has to be tested with the bridge first; then
+change the version and checksum in the pin file.
+
+MAME4droid-Current is licensed under GPL-2.0-or-later. Its source code is in the
+[MAME4droid-Current repository](https://github.com/seleuco/MAME4droid-Current/tree/v1.41.2).
+Anyone who passes on a built APK also has to provide the license text and the
+corresponding source.
+
+**Lua scripts:** the scripts in `app/src/main/assets/retro/picochessbridge/` come
+from [RandyR99/chessengine](https://github.com/RandyR99/chessengine), merged with
+our Android changes. Updated in 0.1.203: `init.lua`, `artwork_board.lua`,
+`interfaces/emirage.lua`, `interfaces/feagv4.lua` and `interfaces/robotadv.lua`.
+
 ## Initial integration review
 
 This is a strong candidate for the initial native Android platform port.
@@ -137,6 +174,39 @@ Before an official Android release:
 The source was imported from `PicoChess Android - Randy Developer Package.zip`
 (SHA-256 `7a76ac531cd937541479064f6a10ec9ed5f5baffca2a915fbc82a3dc5b526ff6`).
 The complete original ZIP remains the baseline for reproducing the import.
+
+### 0.1.203 update
+
+- **Interim core fixes**, applied by `backend/stage_core.py` while the core is
+  staged. They can go as soon as the shared core has its own solution:
+  - #700: a computer move that was only announced is no longer played into the
+    new position after New Game, a take-back or an engine change.
+  - #701: after an engine change, the display and New Game show the name of the
+    engine that is really loaded, not the previous one.
+- **Clocks in engine artwork** use the same whole seconds as the main clock,
+  also with a fixed time per move and with a flipped board.
+- **Depth and node levels** show `--:--` (or a stopped clock) in engine artwork
+  instead of the core's internal marker of 11:11. Real 671-second levels are
+  unchanged.
+- **Long traces** no longer freeze depth, nodes, time and score in engine
+  artwork. The collected engine output stays bounded.
+- **Engine settings in the footer:** the shortcut now has a chip-and-pawn icon
+  and sits between board status and the other controls. The engine name appears
+  only when it fits completely.
+- **Artwork on request:** an engine package can offer levels with and without
+  artwork. Artwork from an engine package opens when the level switches on both
+  artwork (`Show Artwork`, `Graphics` or `Artwork`) and `Overlay`. Pure UCI play
+  has no artwork and no extra waiting time.
+- **Interactive historical artworks** of installed engine packages can show
+  their own state and controls. The chess turk package can also show its own
+  move first and announce it to the physical board afterwards. Without these
+  packages nothing changes; no engine and no artwork is part of the source.
+- **Retro computers without an e-board:** moves can be entered on the board
+  that newer MAME artworks draw beside the computer. The original views and
+  the computer's own keys keep working.
+- **Retro Lua plugin:** preferred start view per computer, move entry on that
+  board, and corrections for Mirage, Fidelity Elite Avant Garde and Novag Robot
+  Adversary.
 
 ### 0.1.174 update
 

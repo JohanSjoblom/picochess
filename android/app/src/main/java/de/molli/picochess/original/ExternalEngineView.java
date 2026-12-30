@@ -39,7 +39,7 @@ final class ExternalEngineView {
     private boolean loaded;
     private JSONObject last;
 
-    ExternalEngineView(Activity activity, FrameLayout parent, OexCatalog.ViewerAssets provider, Runnable back, Runnable broken, Consumer<Boolean> ownBook, Consumer<String> game, Consumer<JSONObject> heritageMove) {
+    ExternalEngineView(Activity activity, FrameLayout parent, OexCatalog.ViewerAssets provider, Runnable back, Runnable broken, Consumer<Boolean> ownBook, Consumer<String> game, Consumer<JSONObject> heritageMove, Consumer<Integer> historicRelease, Consumer<JSONObject> turkCommand) {
         this.parent = parent;
         final AssetManager assets = provider.context.getAssets();
         final boolean readOnly = provider.root.readOnly;
@@ -48,7 +48,12 @@ final class ExternalEngineView {
         view = new WebView(activity);
         view.setBackgroundColor(Color.BLACK);
         view.getSettings().setJavaScriptEnabled(true);
-        view.getSettings().setDomStorageEnabled(!readOnly);
+        if(provider.root.historical)view.addJavascriptInterface(new HistoricRelease(historicRelease),"PicoHistoricNative");
+        if (provider.isTurk()) {
+            view.addJavascriptInterface(new TurkOrderNative(turkCommand), "PicoTurkOrderNative");
+            view.addJavascriptInterface(new TurkQuality(activity), "PicoTurkNative");
+        }
+        view.getSettings().setDomStorageEnabled(!readOnly||provider.root.historical);
         view.getSettings().setAllowFileAccess(false);
         view.getSettings().setAllowContentAccess(false);
         view.getSettings().setSupportMultipleWindows(false);
@@ -57,7 +62,7 @@ final class ExternalEngineView {
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest request) {
                 String target=request.getUrl().toString();
-                if(readOnly&&request.isForMainFrame()&&request.hasGesture()&&loaded&&showing()&&
+                if((readOnly||provider.root.pioneer)&&request.isForMainFrame()&&request.hasGesture()&&loaded&&showing()&&
                         ENTRY.equals(w.getUrl())&&"GET".equals(request.getMethod())){
                     JSONObject move=heritageMoveRequest(request.getUrl());
                     if(move!=null){heritageMove.accept(move);return true;}
@@ -80,6 +85,7 @@ final class ExternalEngineView {
                         }
                     }
                 }
+                if(provider.root.historical&&!request.isForMainFrame()&&assetPath(request.getUrl())!=null)return false;
                 return !ENTRY.equals(target);
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest request) {
@@ -91,16 +97,18 @@ final class ExternalEngineView {
                     InputStream in = assets.open(provider.root.prefix + path, AssetManager.ACCESS_STREAMING);
                     Map<String,String> headers = new HashMap<>();
                     headers.put("X-Content-Type-Options","nosniff");
-                    headers.put("Content-Security-Policy", readOnly
+                    headers.put("Content-Security-Policy", provider.root.historical
+                        ? "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'self'; frame-src 'self'; form-action 'none'; base-uri 'none'"
+                        : readOnly
                         ? "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"
-                        : "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'");
+                        : "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'");
                     return new WebResourceResponse(mime, mime.startsWith("text/")||mime.equals("application/json") ? "utf-8" : null, 200,"OK",headers,in);
                 } catch (IOException e) { return reject(404, "Not Found"); }
             }
             @Override public void onPageFinished(WebView w,String url) {
                 if (closed || !ENTRY.equals(url)) return;
                 loaded = true;
-                if(readOnly)installHeritageMoveCallback();
+                if(readOnly||provider.root.pioneer)installHeritageMoveCallback();
                 visibleSignal();
                 if (last != null) snapshot(last);
             }
@@ -190,12 +198,61 @@ final class ExternalEngineView {
         if (path.endsWith(".jpg")||path.endsWith(".jpeg")) return "image/jpeg";
         if (path.endsWith(".svg")) return "image/svg+xml";
         if (path.endsWith(".webp")) return "image/webp";
+        if(path.endsWith(".bin"))return "application/octet-stream";
         return null;
     }
     private static WebResourceResponse reject(int code,String why){
         return new WebResourceResponse("text/plain","utf-8",code,why,Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
     }
 
+    private final class HistoricRelease {
+        final Consumer<Integer> callback;
+        HistoricRelease(Consumer<Integer> cb){callback=cb;}
+        @android.webkit.JavascriptInterface public void release(int key){view.post(()->{if(!closed&&loaded&&showing()&&!sessionPaused&&key>=0)callback.accept(key);});}
+    }
+    /** Synchronously persist the risky-session marker before WebGL can start. */
+    private static final class TurkQuality {
+        final android.content.SharedPreferences prefs;
+        final boolean knownBad;
+        boolean intentionalReload, recovered;
+        TurkQuality(Context context){
+            prefs=context.getSharedPreferences("turk-graphics-quality-v1",Context.MODE_PRIVATE);
+            String model=android.os.Build.MODEL==null?"":android.os.Build.MODEL;
+            knownBad=model.toLowerCase(java.util.Locale.ROOT).contains("noteair4c") || model.toLowerCase(java.util.Locale.ROOT).contains("boox");
+        }
+        private boolean valid(String tier){return "low".equals(tier)||"medium".equals(tier)||"high".equals(tier);}
+        @android.webkit.JavascriptInterface public synchronized String getQuality(){
+            String tier=prefs.getString("quality",knownBad?"low":"high");
+            if(!valid(tier))tier=knownBad?"low":"high";
+            if(knownBad&&prefs.getBoolean("risky_pending",false)&&!intentionalReload){
+                // A new viewer/process following an unacknowledged GPU attempt
+                // always starts Low, even on abnormal native process death.
+                tier="low";recovered=true;prefs.edit().putString("quality","low").putBoolean("risky_pending",false).commit();
+            }
+            intentionalReload=false;return tier;
+        }
+        @android.webkit.JavascriptInterface public synchronized boolean setQuality(String tier){
+            if(!valid(tier))return false;
+            boolean ok=prefs.edit().putString("quality",tier).putBoolean("risky_pending",knownBad&&!"low".equals(tier)).commit();
+            intentionalReload=ok;return ok;
+        }
+        @android.webkit.JavascriptInterface public synchronized boolean beginRisk(String tier){
+            if(!valid(tier)||"low".equals(tier))return false;
+            return !knownBad||prefs.edit().putBoolean("risky_pending",true).commit();
+        }
+        @android.webkit.JavascriptInterface public synchronized boolean wasRecovered(){return recovered;}
+        @android.webkit.JavascriptInterface public boolean knownBadGpu(){return knownBad;}
+    }
+
+    private final class TurkOrderNative {
+        final Consumer<JSONObject> callback;
+        TurkOrderNative(Consumer<JSONObject> cb){callback=cb;}
+        private void command(String key,Object value){view.post(()->{if(!closed&&loaded&&(ready()||"turkVisibility".equals(key)&&Boolean.FALSE.equals(value)))try{callback.accept(new JSONObject().put(key,value));}catch(Exception ignored){}});}
+        @android.webkit.JavascriptInterface public void setOrder(boolean on){command("turkOrder",on);}
+        @android.webkit.JavascriptInterface public void setVisible(boolean on){command("turkVisibility",on);}
+        @android.webkit.JavascriptInterface public void release(int id){if(id>=0)command("turkRelease",id);}
+    }
+    boolean ready(){return loaded&&showing()&&!sessionPaused;}
     private boolean sessionPaused;
     void setSessionPaused(boolean paused){
         if(closed)return;

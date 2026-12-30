@@ -138,3 +138,5 @@ def install_artwork_lifecycle(MainLoop, retro):
 
     MainLoop.android_embedded_retro = embedded
     MainLoop.android_update_retro_artwork = update
+    from android_retro_board import install as install_board_bridge
+    install_board_bridge(MainLoop, retro)

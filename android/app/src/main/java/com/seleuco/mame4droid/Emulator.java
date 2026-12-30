@@ -10,6 +10,7 @@ public final class Emulator {
     public static volatile Runnable renderCallback, videoCallback;
     public static volatile long frames;
     public static volatile long artworkFrame;
+    public static volatile int emulatedWidth=1,emulatedHeight=1;
     static { System.loadLibrary("mame4droid-jni"); }
     public static native void init(String lib,String work,int width,int height);
     public static native void runT();
@@ -18,9 +19,11 @@ public final class Emulator {
     public static native int newRenderer();
     public static native int onDrawFrame(int renderer,int hdr);
     public static native void setNativeSize(int width,int height);
+    public static native int setTouchData(int device,int action,float x,float y);
     public static native int setKeyData(int code,int action,char ch);
     public static void requestRenderFrame(){frames++; Runnable callback=renderCallback;if(callback!=null)callback.run(); GLSurfaceView s=surface;if(s!=null)s.requestRender();}
     public static void changeVideo(int width,int height,int visibleWidth,int visibleHeight){
+        emulatedWidth=width;emulatedHeight=height;
         long next = ArtworkFrameFit.visible(width,height,visibleWidth,visibleHeight);
         if (next != artworkFrame) {
             artworkFrame = next;

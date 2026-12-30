@@ -24,7 +24,7 @@ are the first intended providers. Their clients are separate projects. Use the
    venv/bin/python examples/event_api/opponent.py --url ws://127.0.0.1:8080/api/v1/opponent
    ```
 
-3. From Normal mode with a standard chess engine and no outstanding move,
+3. From Normal mode with a standard chess engine and no announced move awaiting board confirmation,
    choose **Mode → External**. On the DGT clock use the rightmost button to
    open and select, the second and fourth buttons to cycle, and the leftmost
    button to go back. Choose **Opponent → Simulator → 5+0 → White** or **Black**.
@@ -43,6 +43,22 @@ are the first intended providers. Their clients are separate projects. Use the
 The core is opt-in. The web server hosts both WebSockets even on a standalone
 DGT Pi. No browser needs to be connected. The regular local engine still
 initialises at startup. External mode stops its searches and disables Tutor.
+
+## Switching between local and online play
+
+Entering External pauses the local clock and cancels any local engine search.
+If a local mode change or position setup is still in progress, let it finish
+before selecting External. Play any already announced engine move on the
+physical board first.
+
+Wait for the platform to supply the initial position, move history and your
+colour. Until then PicoChess accepts no moves and reports no side to move.
+The online game can start from a different position or resume mid-game.
+
+Returning to Normal keeps the local position and move history. If the engine
+was thinking after you played 1.e4, you now have Black to move. Switch sides
+to ask the engine to play Black instead. The online colour has no effect on
+this choice. A completed local game stays finished.
 
 ## Architecture and ownership
 

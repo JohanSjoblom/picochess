@@ -1,3 +1,4 @@
+import asyncio
 import json
 import tempfile
 import unittest
@@ -7,6 +8,8 @@ from tornado.testing import AsyncHTTPTestCase, gen_test
 from tornado.web import Application
 from tornado.websocket import websocket_connect
 
+from dgt.api import Event
+from dgt.util import EBoard, Mode, PlayMode
 from opponent.session import Session
 from opponent.socket import OpponentSocket
 
@@ -55,6 +58,20 @@ class TestSession(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(s.busy)
         await s.receive("test", "cancelled", dict(request=s.saved["request"]))
         self.assertEqual(s.phase, "ready")
+
+    async def test_only_first_snapshot_establishes_turn(self):
+        s = self.session
+        end = dict(snapshot(s, ["e2e4"], 2), status="finished", result="*")
+        end["clock"]["running"] = None
+        await s.receive("test", "game_state", end)
+        await s.action("search", {})
+        self.assertIsNone(s.snapshot)
+        with self.assertRaises(ValueError):
+            await s.action("move", dict(uci="e7e5"))
+        data = dict(snapshot(s, ["d2d4"]), user_color="black")
+        await s.receive("test", "game_state", data)
+        await s.action("move", dict(uci="d7d5"))
+        self.assertEqual(s.pending.uci(), "d7d5")
 
     async def test_confirmation(self):
         s = self.session
@@ -131,7 +148,6 @@ class TestSocket(AsyncHTTPTestCase):
 
     @gen_test
     async def test_simulator_both_colours_and_reconnect(self):
-        import asyncio
         from examples.event_api.opponent import Simulator
 
         session = self.session
@@ -174,10 +190,103 @@ class TestSocket(AsyncHTTPTestCase):
             peer.socket.close()
 
 
+class TestLocalReturn(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        from mainloop import MainLoop
+        from opponent.core import ExternalOpponent
+        from picostate import PicochessState
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        session = Session(["test"], directory.name)
+        main = self.main = object.__new__(MainLoop)
+        main.state = self.state = PicochessState(asyncio.get_running_loop(), Mock(), Mock())
+        main.board_type = EBoard.DGT
+        main.shared = {"event_api": Mock(), "external_changed": Mock()}
+        main.args = Mock(remote_picochess_url="")
+        main.stop_search_with_outcome = AsyncMock()
+        main.think = AsyncMock()
+        main.picotutor_mode = Mock(return_value=True)
+        main.pgn_mode = Mock(return_value=False)
+        self.state.stop_clock = AsyncMock()
+        self.state.picotutor = AsyncMock()
+        main.external = self.handler = ExternalOpponent(session, main, AsyncMock())
+        self.handler.display._reset_moves_and_score = Mock()
+        self.handler.text = AsyncMock()
+
+    async def test_cancelled_engine_turn_goes_to_user(self):
+        for moves, old, new in [
+            (["e2e4"], PlayMode.USER_WHITE, PlayMode.USER_BLACK),
+            (["e2e4", "e7e5"], PlayMode.USER_BLACK, PlayMode.USER_WHITE),
+        ]:
+            with self.subTest(moves=moves):
+                state = self.state
+                state.game.reset()
+                for move in moves:
+                    state.game.push_uci(move)
+                state.play_mode = old
+                state.game_started = True
+                before = state.game.copy()
+                revision = state.engine_search_revision
+                await self.handler.control("enter", {})
+                self.assertGreater(state.engine_search_revision, revision)
+                await self.handler.control("leave", {})
+                self.assertEqual(state.interaction_mode, Mode.NORMAL)
+                self.assertEqual(state.game.fen(), before.fen())
+                self.assertEqual(state.game.move_stack, before.move_stack)
+                self.assertTrue(state.is_user_turn())
+                self.assertEqual(state.play_mode, new)
+                state.picotutor.set_user_color.assert_awaited_with(before.turn, False)
+                state.picotutor.set_analysis_enabled.assert_awaited_with(True)
+                self.main.think.assert_not_awaited()
+
+    async def test_finished_pgn_keeps_tutor_disabled(self):
+        self.state.game.push_uci("e2e4")
+        self.state.loaded_pgn_finished = True
+        await self.handler.control("enter", {})
+        await self.handler.control("leave", {})
+        self.state.picotutor.set_analysis_enabled.assert_awaited_with(False)
+        self.state.picotutor.set_user_color.assert_not_awaited()
+
+    async def test_local_switch_blocks_external_entry(self):
+        started, resume = asyncio.Event(), asyncio.Event()
+
+        async def stop():
+            started.set()
+            await resume.wait()
+
+        self.main.get_rid_of_engine_move = AsyncMock()
+        self.main.stop_search_and_clock = stop
+        self.main.engine_mode = AsyncMock()
+        self.main.set_wait_state = AsyncMock()
+        event = Event.SET_INTERACTION_MODE(mode=Mode.KIBITZ, mode_text="Kibitz", show_ok=True)
+        task = asyncio.create_task(self.main.process_main_events(event))
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            with self.assertRaises(ValueError):
+                await self.handler.control("enter", {})
+            await self.main.process_main_events(
+                Event.SET_INTERACTION_MODE(mode=Mode.EXTERNAL, mode_text="External", show_ok=True)
+            )
+        finally:
+            resume.set()
+            await task
+        self.assertFalse(self.handler.session.active)
+        self.assertEqual(self.state.interaction_mode, Mode.KIBITZ)
+        self.state.dgtmenu.set_mode.assert_called_with(Mode.KIBITZ)
+        self.main.shared["event_api"].suspend.assert_not_called()
+
+    async def test_external_blocks_local_switch(self):
+        await self.handler.control("enter", {})
+        event = Event.SET_INTERACTION_MODE(mode=Mode.KIBITZ, mode_text="Kibitz", show_ok=True)
+        await self.main.process_main_events(event)
+        self.assertEqual(self.state.interaction_mode, Mode.EXTERNAL)
+        self.assertTrue(self.handler.session.active)
+
+
 class TestBoard(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         from opponent.core import ExternalOpponent
-        from dgt.util import EBoard, Mode
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         session = self.session = Session(["test"], directory.name)
@@ -271,4 +380,7 @@ class TestWebControls(AsyncHTTPTestCase):
         self.assertNotIn(b"stockfish", page.body)
         response = await self.http_client.fetch(self.get_url("/opponent"))
         self.assertNotIn(self.session.tokens["test"].encode(), response.body)
-        self.assertTrue(json.loads(response.body)["active"])
+        status = json.loads(response.body)
+        self.assertTrue(status["active"])
+        self.assertIsNone(status["turn"])
+        self.assertIsNone(status["board"])

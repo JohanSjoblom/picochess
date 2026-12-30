@@ -1,5 +1,6 @@
 """Coordinate the external session with PicoChess. Keep the local game separate."""
 
+from contextlib import contextmanager
 
 import chess
 
@@ -23,8 +24,26 @@ class ExternalOpponent:
         self.menu = self.state.dgtmenu
         self.physical = main.board_type != EBoard.NOEBOARD
         self.previous_clock = None
+        self.local_transitions = 0
+        self.restore_menu_mode = False
         self.clock_menu = ClockMenu(self)
         self.session.handler = self
+
+    @contextmanager
+    def local_transition(self):
+        self.local_transitions += 1
+        try:
+            yield
+        finally:
+            self.local_transitions -= 1
+            if not self.local_transitions and self.restore_menu_mode:
+                # The clock saved External before its request was rejected.
+                self.restore_menu_mode = False
+                self._restore_local_menu()
+
+    def _restore_local_menu(self):
+        mode = self.state.interaction_mode
+        self.menu.set_mode(Mode.REMOTE if mode == Mode.ENGINE_MATCH else mode)
 
     async def text(self, value, duration=20):
         await DispatchDgt.fire(self.state.dgttranslate.text("B%02d_default" % duration, value))
@@ -40,7 +59,7 @@ class ExternalOpponent:
     async def enter(self):
         s = self.session
         state = self.state
-        require(state.interaction_mode in (Mode.NORMAL, Mode.EXTERNAL)
+        require(not self.local_transitions and state.interaction_mode in (Mode.NORMAL, Mode.EXTERNAL)
                 and state.variant == "chess" and not state.done_computer_fen
                 and not state.position_checkpoint_restore_pending)
         self.clock_menu.stack.clear()
@@ -79,16 +98,20 @@ class ExternalOpponent:
         self.display.time_control = self.previous_clock
         self.display._requested_clock_side = ClockSide.NONE
         await self.display._set_clock()
+        self.state.interaction_mode = Mode.NORMAL
+        # A cancelled local search has no reply to deliver. As on leaving
+        # analysis, give the user the move without changing the saved game.
+        if not self.state.loaded_pgn_finished and not self.main.playing_game_analysis_stopped():
+            await self.main.assign_user_to_move()
+        await self.state.picotutor.set_analysis_enabled(self.main.tutor_analysis_enabled_for_current_mode())
         self.menu.set_mode(Mode.NORMAL)
         self.menu.enter_top_menu()
-        self.state.interaction_mode = Mode.NORMAL
         self.menu.set_dgt_fen("")
         s.snapshot = None
         s.correct = False
         s.active = False
         self.main.shared["event_api"].suspended = False
         self.main.shared["external_changed"]()
-        await self.state.picotutor.set_analysis_enabled(True)
         await self.text("Normal")
 
     async def control(self, command, data):
@@ -116,7 +139,9 @@ class ExternalOpponent:
             try:
                 await self.control("enter", {})
             except ValueError:
-                self.menu.set_mode(self.state.interaction_mode)
+                if self.local_transitions:
+                    self.restore_menu_mode = True
+                self._restore_local_menu()
                 await self.text("Busy")
             return True
         if not s.active:

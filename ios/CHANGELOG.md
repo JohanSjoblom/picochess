@@ -1,8 +1,22 @@
 # PicoChess iOS Changelog
 
+## 0.20.46
+
+- Artwork no longer shows the core's internal marker of 11:11 as a clock on depth and node levels. Real 671-second levels are unchanged.
+
+## 0.20.45
+
+- Show the main clock’s white and black times in artwork, including seconds per move, pauses, increments, and reversed boards.
+- Interim core fixes, applied to the packed core by `backend/core_fixes.py` until the shared core has its own: no announced computer move is played into a new position after New Game, take-back or engine change (#700), and New Game shows the name of the engine that is really loaded (#701).
+
 ## 0.20.41
 
 - Added a one-tap Engine Level shortcut (knight and gear) to the responsive footer. It opens the currently loaded engine's exact level picker; opening or cancelling never changes the engine, and choosing its existing level is a no-op. The normal Engine menu is unchanged.
+
+## 0.20.44 (generic public-source update)
+
+- Center the engine settings shortcut in the actual gap between e-board status and the right-hand controls, using the chip-and-pawn icon. Show the complete current engine name only when it fits; keep the existing controls and level picker intact.
+- Show registered artwork in the full app viewport, hiding the underlying interface without changing the game. Keep Back and History controls clear of the artwork and account for safe-area insets.
 
 ## 0.20.43 (generic public-source update)
 

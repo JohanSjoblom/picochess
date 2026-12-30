@@ -83,6 +83,14 @@ def install_browser_bootstrap():
 
     browser_menu.get_tags = browser_tags
 
+    class BrowserWebClock(server.WebVr):
+        async def initialize(self):
+            # Keep the actual local display as the single source of clock ticks.
+            self.shared["browser_web_clock"] = self
+            await super().initialize()
+
+    picochess.WebVr = BrowserWebClock
+
     class PortMainLoop(mainloop.MainLoop):
         def __init__(self, *args, **kwargs):
             global main_instance
@@ -479,9 +487,9 @@ async def snapshot():
         legal_fens_are_current = board_fen_after_move(s.game, move) in s.legal_fens
     clock = None
     tc = s.time_control
-    if tc is not None:
-        # Project the original TimeControl without mutating its timers. In fixed-depth
-        # and fixed-time modes the original internal clock is deliberately stationary.
+    if tc is not None and not (tc.depth > 0 or tc.node > 0):
+        # Project the original TimeControl without mutating its timers. Depth and
+        # node levels have no clock, only the core's 671-second marker (11:11).
         remaining = dict(tc.internal_time)
         if tc.internal_running() and tc.start_time is not None:
             remaining[tc.active_color] = max(0, remaining[tc.active_color] - max(0, time.time() - tc.start_time))
@@ -490,6 +498,12 @@ async def snapshot():
             "blackSeconds": max(0, remaining[chess.BLACK]),
             "running": tc.internal_running(),
         }
+    web_clock = (main_instance.shared or {}).get("browser_web_clock")
+    if clock is not None and web_clock is not None:
+        left, right = web_clock.l_time, web_clock.r_time
+        if 0 <= left < 36000 and 0 <= right < 36000:
+            white, black = (right, left) if s.dgtmenu.get_flip_board() else (left, right)
+            clock.update(whiteSeconds=white, blackSeconds=black)
     return json.dumps(
         {
             "language": str(getattr(s.dgttranslate, "language", "en")),

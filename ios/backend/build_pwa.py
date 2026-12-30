@@ -11,6 +11,7 @@ as --inputs; see "Build inputs" in ios/README.md.
 
 import argparse, hashlib, io, json, re, shutil, subprocess, sys, tempfile, zipfile  # noqa: E401, F401
 from pathlib import Path
+from core_fixes import patch_mainloop
 from engine_level_shortcut import patch_clock
 
 IOS = Path(__file__).resolve().parent.parent
@@ -41,6 +42,13 @@ def patched_core(work):
         ["patch", "-p1", "--fuzz=0", "-s", "-d", str(work), "-i", str(IOS / "packaging/narrator/core.patch")],
         check=True,
     )
+    mainloop = work / "mainloop.py"
+    mainloop.write_text(patch_mainloop(mainloop.read_text()))
+
+
+def core_file(name):
+    data = (REPO / name).read_bytes()
+    return patch_mainloop(data.decode()).encode() if name == "mainloop.py" else data
 
 
 def voice(work, ffmpeg):
@@ -98,7 +106,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         patched_core(work)
-        archive(www / "upstream-core.zip", [(n, (REPO / n).read_bytes()) for n in CORE])
+        archive(www / "upstream-core.zip", [(n, core_file(n)) for n in CORE])
         archive(
             www / "templates.zip",
             [

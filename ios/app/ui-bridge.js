@@ -223,19 +223,22 @@
     try{parent.document.body.classList.add('pwa-footer-ready')}catch{}
     const style = document.createElement('style');
     style.textContent = `
-      #pico-footer[data-pwa-quick-toolbar] { gap:8px; align-items:center; }
-      #pico-footer .footer-board-status { min-width:0; flex:1 1 auto; }
+      #pico-footer[data-pwa-quick-toolbar] { gap:8px; align-items:center; position:relative; }
+      #pico-footer .footer-board-status { min-width:0; flex:0 1 auto; }
       #pico-footer .footer-version { white-space:nowrap; flex:0 0 auto; }
       @media (max-width:480px) { #pico-footer .footer-version { font-size:11px; }}
-      #pico-footer .pwa-footer-actions { display:flex; gap:5px; align-items:center; flex:0 0 auto; }
+      #pico-footer .pwa-footer-actions { display:flex; gap:5px; align-items:center; flex:0 0 auto; margin-left:auto; }
       #pico-footer .pwa-footer-actions button { box-sizing:border-box; color:inherit; border:1px solid rgba(128,128,128,.25); border-radius:50%; background:transparent; min-width:34px; min-height:34px; width:34px; height:34px; margin:0; padding:6px; justify-content:center; align-items:center; cursor:pointer; box-shadow:none; }
       #pico-footer .pwa-footer-actions button:not([hidden]):not(#btn-mute) { display:inline-flex; }
       #pico-footer .pwa-footer-actions button:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
       #pico-footer .pwa-footer-actions button:disabled { opacity:.45; cursor:default; }
       #pico-footer .pwa-footer-actions svg { width:20px; height:20px; display:block; stroke:currentColor; fill:none; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; pointer-events:none; }
 
-      #pico-footer .pwa-footer-actions #pwaEngineLevelShortcut { color:var(--bs-body-color,#181818); }
-      #pico-footer #pwaEngineLevelShortcut svg { width:19px; height:19px; stroke-width:1.7; }
+      #pico-footer #pwaEngineLevelShortcut { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); display:inline-flex; align-items:center; justify-content:center; gap:6px; height:34px; min-width:34px; box-sizing:border-box; white-space:nowrap; padding:5px 7px; color:var(--bs-body-color,#181818); background:transparent; border:1px solid rgba(128,128,128,.25); border-radius:17px; margin:0; font-size:12px; font-weight:600; cursor:pointer; }
+      #pico-footer #pwaEngineLevelShortcut:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+      #pico-footer #pwaEngineLevelShortcut svg { width:24px; height:24px; flex:none; display:block; pointer-events:none; }
+      #pico-footer #pwaEngineLevelShortcut .pwa-engine-name[hidden] { display:none!important; }
+      @media(max-width:380px){ #pico-footer #pwaEngineLevelShortcut { height:32px; min-width:32px; padding:3px; } }
       #pico-footer .footer-board-status { overflow:hidden; }
       #pico-footer .footer-status { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
       #pico-footer .footer-battery { flex-shrink:0; }
@@ -293,17 +296,18 @@
     // Directly open the native menu controller's current-engine level picker.
     // If an older/incompatible core does not offer the hook, expose no button.
     if (typeof window.picoOpenCurrentEngineLevel === 'function') {
-      const shortcut=button('pwaEngineLevelShortcut','Engine level',
-        '<path d="M3 19h11M4 17h10c0-3-1-5-4-7l-4 2-3-3L8 4l1-2 2 3c3 0 5 2 6 5M8 7h.01"/><circle cx="18" cy="16" r="3"/><path d="M18 11.5v1.5m0 6v1.5m-4.5-4.5H15m6 0h1.5m-7.7-3.2 1.1 1.1m4.2 4.2 1.1 1.1m0-6.4-1.1 1.1m-4.2 4.2-1.1 1.1"/>',
-        () => window.picoOpenCurrentEngineLevel());
-      group.prepend(shortcut);
-      const names={en:'Engine level',de:'Engine-Stufe',nl:'Engine-niveau',fr:'Niveau du moteur',es:'Nivel del motor',it:'Livello del motore'};
-      const syncLabel=lang=>{const key=String(lang||document.documentElement.lang||'en').toLowerCase().split('-')[0];
-        const value=names[key]||names.en;shortcut.title=value;shortcut.setAttribute('aria-label',value);};
-      syncLabel(window._picoCurrentSettings?.language);
-      if(parent!==window&&typeof parent.picoBrowserSubscribe==='function')
-        parent.picoBrowserSubscribe(msg=>{if(msg.event==='SystemInfo')syncLabel(msg.msg?.language||window._picoCurrentSettings?.language);});
-      fetch('/info?action=get_current_settings').then(r=>r.ok?r.json():{}).then(s=>syncLabel(s.language)).catch(()=>{});
+      const shortcut=document.createElement('button');shortcut.id='pwaEngineLevelShortcut';shortcut.type='button';shortcut.innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><g transform="rotate(0 12 12)"><rect x="6" y="0" width="2" height="4" rx="0.65" fill="currentColor"/><rect x="11" y="0" width="2" height="4" rx="0.65" fill="currentColor"/><rect x="16" y="0" width="2" height="4" rx="0.65" fill="currentColor"/></g><g transform="rotate(90 12 12)"><rect x="6" y="0" width="2" height="4" rx="0.65" fill="currentColor"/><rect x="11" y="0" width="2" height="4" rx="0.65" fill="currentColor"/><rect x="16" y="0" width="2" height="4" rx="0.65" fill="currentColor"/></g><g transform="rotate(180 12 12)"><rect x="6" y="0" width="2" height="4" rx="0.65" fill="currentColor"/><rect x="11" y="0" width="2" height="4" rx="0.65" fill="currentColor"/><rect x="16" y="0" width="2" height="4" rx="0.65" fill="currentColor"/></g><g transform="rotate(270 12 12)"><rect x="6" y="0" width="2" height="4" rx="0.65" fill="currentColor"/><rect x="11" y="0" width="2" height="4" rx="0.65" fill="currentColor"/><rect x="16" y="0" width="2" height="4" rx="0.65" fill="currentColor"/></g><rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="9.1" r="2.85"/><path d="M10.5 11H13.5Q13.4 14 16.5 15.5V17H7.5V15.5Q10.6 14 10.5 11"/></svg><span class="pwa-engine-name" hidden></span>`;shortcut.addEventListener('click',()=>window.picoOpenCurrentEngineLevel());footer.append(shortcut);
+      const nameNode=shortcut.querySelector('.pwa-engine-name'),leftGroup=footer.querySelector('.footer-board-status');
+      const labels={en:'Engine Settings',de:'Engine-Einstellungen',nl:'Engine-instellingen',fr:'Réglages du moteur',es:'Ajustes del motor',it:'Impostazioni del motore'};
+      let name='',language='en',layoutPending=false,refreshPending=false,catalog=null;
+      function layout(){layoutPending=false;const f=footer.getBoundingClientRect(),r=group.getBoundingClientRect(),cs=getComputedStyle(footer);const innerLeft=f.left+parseFloat(cs.paddingLeft)+footer.clientLeft;const icon=parseFloat(getComputedStyle(shortcut).minWidth)||34;const maxLeft=Math.max(0,r.left-innerLeft-icon-8);const limit=Math.floor(maxLeft)+'px';if(leftGroup.style.maxWidth!==limit)leftGroup.style.maxWidth=limit;
+        const l=leftGroup.getBoundingClientRect(),a=l.right,b=r.left,gap=b-a;const x=(a+b)/2-f.left-footer.clientLeft;shortcut.style.left=x+'px';nameNode.hidden=!name;const whole=shortcut.getBoundingClientRect().width;nameNode.hidden=!name||whole>gap-8;
+      }
+      function schedule(){if(!layoutPending){layoutPending=true;requestAnimationFrame(layout);}}
+      async function refresh(){if(refreshPending)return;refreshPending=true;try{const rs=await fetch('/info?action=get_current_settings');if(!rs.ok)return;const t=await rs.json();if(!catalog){const rc=await fetch('/info?action=get_engines');if(!rc.ok)return;catalog=await rc.json()}const c=catalog;const entries=(c.engines||[]).filter(e=>e.file===t.engine_file);const entry=entries.find(e=>e.category===t.engine_category&&e.manufacturer===t.engine_manufacturer)||entries.find(e=>e.category===t.engine_category)||entries[0];name=String(entry?.name||t.engine_name||'');language=String(t.language||'en').split('-')[0];nameNode.textContent=name;const title=(labels[language]||labels.en)+(name?' — '+name:'');shortcut.title=title;shortcut.setAttribute('aria-label',title);schedule();}catch{}finally{refreshPending=false}}
+      const ro=new ResizeObserver(schedule);for(const node of [footer,leftGroup,group,version])if(node)ro.observe(node);new MutationObserver(schedule).observe(group,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','disabled','style']});new MutationObserver(schedule).observe(leftGroup,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden']});
+      if(parent!==window&&typeof parent.picoBrowserSubscribe==='function')parent.picoBrowserSubscribe(msg=>{if(['SystemInfo','Header','EngineReady','Engine'].includes(msg.event)){refresh();setTimeout(refresh,450);setTimeout(refresh,1100);}});
+      const refreshTimer=setInterval(()=>{if(!document.hidden)refresh()},2000);window.addEventListener('pagehide',()=>clearInterval(refreshTimer),{once:true});refresh();schedule();
     }
     // Preserve original status and battery; expose the PWA's real board settings.
     const status=footer.querySelector('.footer-board-status');

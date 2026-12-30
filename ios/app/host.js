@@ -198,7 +198,7 @@ let historyPage=false;window.picoHeritageLanguage='en';
 function activeBattle(){return battle?.artworkEnabled!==false?battle:null;}
 function hasHistoryPage(){const active=activeBattle();return !!active&&!!heritage&&active.channel===heritage.channel;}
 function currentArtwork(){return historyPage&&hasHistoryPage()?heritage:activeBattle()||retro||heritage;}
-function artworkPager(){const b=$('overlayPage');if(!b)return;b.hidden=!(visible&&hasHistoryPage());$('artHost').style.height=hasHistoryPage()?'calc(100% - 32px)':'100%';if(hasHistoryPage()&&battle.frame)battle.frame.style.display=historyPage?'none':'block';const de=window.picoHeritageLanguage==='de';b.textContent=historyPage?(de?'‹ Engine-Grafik':'‹ Engine Artwork'):(de?'Geschichte ›':'History ›');}
+function artworkPager(){const b=$('overlayPage');if(!b)return;b.hidden=!(visible&&hasHistoryPage());const dock=hasHistoryPage()||currentArtwork()?.dockBack===true;$('artworkControls').dataset.dockBack=dock?'1':'0';$('artHost').style.height=dock?'calc(100% - 46px - env(safe-area-inset-bottom,0px))':'100%';if(hasHistoryPage()&&battle.frame)battle.frame.style.display=historyPage?'none':'block';const de=window.picoHeritageLanguage==='de';b.textContent=historyPage?(de?'‹ Engine-Grafik':'‹ Engine Artwork'):(de?'Geschichte ›':'History ›');}
 async function artworkLanguage(){try{const s=await window.picoBrowserSnapshot();if(s?.language)window.picoHeritageLanguage=s.language;}catch{}artworkPager();}
 async function turnArtworkPage(){if(!visible||!hasHistoryPage())return;currentArtwork().show(false);historyPage=!historyPage;artwork(true);}
 // Like the MAME artwork: a historical engine brings its artwork to the front once per load.
@@ -206,7 +206,7 @@ async function autoOpenArtwork(channel){const art=currentArtwork();if(!art||art=
 function closeHeritage(channel){if(heritage?.channel!==channel)return;if(currentArtwork()===heritage)artwork(false);heritage.dispose();heritage=null;if(!currentArtwork()){$("artToggle").disabled=true;$("artNext").disabled=true;$("overlayNext").hidden=false;}}
 function artwork(show){
  const art=currentArtwork();if(!art)return;if(show&&(!art.artworkEnabled||!art.metrics?.viewReady))return;
- visible=show;const top=document.querySelector('header').getBoundingClientRect().bottom+'px';$('artworkPanel').style.top=top;document.documentElement.style.setProperty('--art-top',top);$('artworkControls').hidden=!show;
+ visible=show;$('artworkPanel').style.top='0';document.documentElement.style.setProperty('--art-top','0px');$('artworkControls').hidden=!show;
  art.show(show);request('artwork_visible',show).catch(e=>log(e.message));$('artToggle').textContent=show?'Hide artwork':'Show artwork';
  if(show)artworkLanguage();else historyPage=false;artworkPager();
  const canCycle=show&&!!art.metrics?.viewCycle;$('artNext').disabled=!canCycle;$('overlayNext').disabled=!canCycle;$('overlayNext').hidden=!canCycle&&(!!battle||!!heritage||isDosEngine(art));

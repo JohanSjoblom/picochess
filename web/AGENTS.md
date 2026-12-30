@@ -182,6 +182,9 @@ explicitly requires it.
 - The settings gear target must remain visibly framed, not just invisibly
   enlarged.
 - Picker/menu rows should remain finger-sized and scrollable.
+- Keep each web Mode page at 3×3. Page one ends with Next. Page two
+  starts with Previous and Two-Player Remote. Show External there only
+  when configured and the backend is in Normal mode.
 - Overlay submenu tiles should preserve the main 3x3 tile size where practical.
 - Prefer a single one-step Back control in the overlay header over per-submenu
   titles or multiple nested Back buttons when vertical space is tight.

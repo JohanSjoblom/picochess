@@ -24,8 +24,9 @@ are the first intended providers. Their clients are separate projects. Use the
    venv/bin/python examples/event_api/opponent.py --url ws://127.0.0.1:8080/api/v1/opponent
    ```
 
-3. From Normal mode with a standard chess engine and no announced move awaiting board confirmation,
-   choose **Mode → External**. On the DGT clock use the rightmost button to
+3. Start in Normal mode with a standard chess engine. Confirm any announced
+   move on the board first. In the browser choose **Mode → Next → External**.
+   On the DGT clock choose **Mode → External**. Use the rightmost button to
    open and select, the second and fourth buttons to cycle, and the leftmost
    button to go back. Choose **Opponent → Simulator → 5+0 → White** or **Black**.
    Reopen the menu and choose **New game**. The browser presents the same

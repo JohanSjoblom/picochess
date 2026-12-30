@@ -98,12 +98,7 @@ class ExternalOpponent:
         self.display.time_control = self.previous_clock
         self.display._requested_clock_side = ClockSide.NONE
         await self.display._set_clock()
-        self.state.interaction_mode = Mode.NORMAL
-        # A cancelled local search has no reply to deliver. As on leaving
-        # analysis, give the user the move without changing the saved game.
-        if not self.state.loaded_pgn_finished and not self.main.playing_game_analysis_stopped():
-            await self.main.assign_user_to_move()
-        await self.state.picotutor.set_analysis_enabled(self.main.tutor_analysis_enabled_for_current_mode())
+        await self.main.resume_local_game()
         self.menu.set_mode(Mode.NORMAL)
         self.menu.enter_top_menu()
         self.menu.set_dgt_fen("")

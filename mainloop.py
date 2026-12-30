@@ -31,6 +31,7 @@ import gc
 import logging
 import math
 import traceback
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 import asyncio
@@ -1863,11 +1864,28 @@ class MainLoop:
                 )
             )
 
+    def _refresh_legal_fens(self):
+        self.state.legal_fens = compute_legal_fens(self.state.game, self.state.get_variant_board())
+        self.state.last_legal_fens = []
+
+    async def resume_local_game(self):
+        """Restore local move entry and Tutor after External stopped the search."""
+        state = self.state
+        state.interaction_mode = Mode.NORMAL
+        if not state.loaded_pgn_finished and not self.playing_game_analysis_stopped():
+            self._refresh_legal_fens()
+            state.legal_fens_after_cmove = []
+            await self.assign_user_to_move()
+        enabled = self.tutor_analysis_enabled_for_current_mode()
+        tutor = self._require_picotutor()
+        if enabled and self.picotutor_mode() and not boards_match_position_and_history(tutor.board, state.game):
+            await self.set_picotutor_position()
+        await tutor.set_analysis_enabled(enabled)
+
     async def set_wait_state(self, msg: Message, start_search=True, preserve_play_mode=False):
         """Enter engine waiting (normal mode) and maybe (by parameter) start pondering."""
         if not self.state.done_computer_fen:
-            self.state.legal_fens = compute_legal_fens(self.state.game, self.state.get_variant_board())
-            self.state.last_legal_fens = []
+            self._refresh_legal_fens()
         if self.state.interaction_mode in (Mode.NORMAL, Mode.BRAIN, Mode.ENGINE_MATCH):
             if self.state.done_computer_fen:
                 logger.debug("best move displayed, dont search and also keep play mode: %s", self.state.play_mode)
@@ -2780,27 +2798,30 @@ class MainLoop:
                         handled_fen = True
                         logger.info("current game fen      : %s", self.state.game.fen())
                         logger.info("undoing game until fen: %s", fen)
-                        self._invalidate_user_move_tasks()
-                        await self.stop_search_and_clock()
-                        while len(game_copy.move_stack) < len(self.state.game.move_stack):
-                            self.state.pop_move()
+                        # Guard only the takeback. A normal FEN may await an entire playing search.
+                        external = getattr(self, "external", None)
+                        with external.local_transition() if external is not None else nullcontext():
+                            self._invalidate_user_move_tasks()
+                            await self.stop_search_and_clock()
+                            while len(game_copy.move_stack) < len(self.state.game.move_stack):
+                                self.state.pop_move()
 
-                            if self.picotutor_mode():
-                                if self.state.best_move_posted:  # molli computer move already sent to tutor!
-                                    await self._require_picotutor().pop_posted_engine_move(self.state.game)
-                                    self.state.best_move_posted = False
-                                await self._require_picotutor().pop_last_move(self.state.game)
+                                if self.picotutor_mode():
+                                    if self.state.best_move_posted:  # molli computer move already sent to tutor!
+                                        await self._require_picotutor().pop_posted_engine_move(self.state.game)
+                                        self.state.best_move_posted = False
+                                    await self._require_picotutor().pop_last_move(self.state.game)
 
-                        # its a complete new pos, delete saved values
-                        self.state.done_computer_fen = None
-                        self.state.done_move = self.state.pb_move = chess.Move.null()
-                        self.state.searchmoves.reset()
-                        self.state.takeback_active = True
-                        self._update_variant_shared()  # sync check counts etc. after multi-pop
-                        self._resume_game_after_takeback()
-                        await self.set_wait_state(
-                            Message.TAKE_BACK(game=self.state.game.copy())
-                        )  # new: force stop no matter if picochess turn
+                            # its a complete new pos, delete saved values
+                            self.state.done_computer_fen = None
+                            self.state.done_move = self.state.pb_move = chess.Move.null()
+                            self.state.searchmoves.reset()
+                            self.state.takeback_active = True
+                            self._update_variant_shared()  # sync check counts etc. after multi-pop
+                            self._resume_game_after_takeback()
+                            await self.set_wait_state(
+                                Message.TAKE_BACK(game=self.state.game.copy())
+                            )  # new: force stop no matter if picochess turn
 
                 if self.pgn_mode():  # molli pgn
                     log_pgn(self.state)
@@ -5490,7 +5511,7 @@ class MainLoop:
             # first await so neither web nor clock entry can interrupt them.
             if isinstance(event, (
                 Event.SET_INTERACTION_MODE, Event.READ_GAME, Event.NEW_GAME, Event.NEW_ENGINE,
-                Event.SETUP_POSITION, Event.RESTORE_POSITION_CHECKPOINT, Event.SWITCH_SIDES,
+                Event.SETUP_POSITION, Event.RESTORE_POSITION_CHECKPOINT, Event.SWITCH_SIDES, Event.TAKE_BACK,
             )):
                 with external.local_transition():
                     return await self._process_local_event(event)

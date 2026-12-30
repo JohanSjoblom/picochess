@@ -206,10 +206,14 @@ class TestLocalReturn(unittest.IsolatedAsyncioTestCase):
         main.args = Mock(remote_picochess_url="")
         main.stop_search_with_outcome = AsyncMock()
         main.think = AsyncMock()
+        main.online_mode = Mock(return_value=False)
+        main.emulation_mode = Mock(return_value=False)
+        main.artwork_shown = Mock(return_value=False)
         main.picotutor_mode = Mock(return_value=True)
         main.pgn_mode = Mock(return_value=False)
         self.state.stop_clock = AsyncMock()
         self.state.picotutor = AsyncMock()
+        self.state.picotutor.board = self.state.game.copy()
         main.external = self.handler = ExternalOpponent(session, main, AsyncMock())
         self.handler.display._reset_moves_and_score = Mock()
         self.handler.text = AsyncMock()
@@ -239,6 +243,96 @@ class TestLocalReturn(unittest.IsolatedAsyncioTestCase):
                 state.picotutor.set_user_color.assert_awaited_with(before.turn, False)
                 state.picotutor.set_analysis_enabled.assert_awaited_with(True)
                 self.main.think.assert_not_awaited()
+
+    async def test_next_move_after_interrupted_search(self):
+        from board_position import compute_legal_fens
+
+        self.main.user_move = AsyncMock(return_value=True)
+        self.main.start_fen_timer = Mock()
+        for board_type, moves, reply in [
+            (EBoard.DGT, ["e2e4"], "e7e5"),
+            (EBoard.NOEBOARD, ["e2e4", "e7e5"], "g1f3"),
+        ]:
+            with self.subTest(board_type=board_type):
+                self.main.board_type = board_type
+                self.handler.physical = board_type != EBoard.NOEBOARD
+                state = self.state
+                state.game.reset()
+                for move in moves[:-1]:
+                    state.game.push_uci(move)
+                state.play_mode = PlayMode.USER_WHITE if state.game.turn else PlayMode.USER_BLACK
+                previous = compute_legal_fens(state.game)
+                state.game.push_uci(moves[-1])
+                state.game_started = True
+                self.main._publish_user_move_legal_fens(previous)
+                state.picotutor.board = state.game.copy()
+                await self.handler.control("enter", {})
+                await self.handler.control("leave", {})
+                board = state.game.copy()
+                move = board.push_uci(reply)
+                self.main.user_move.reset_mock()
+                await self.main.process_main_events(Event.FEN(fen=board.board_fen()))
+                self.main.user_move.assert_awaited_once_with(
+                    move, sliding=False, legal_fens_before_move=compute_legal_fens(state.game)
+                )
+                self.assertEqual(state.last_legal_fens, [])
+                self.main.start_fen_timer.assert_not_called()
+                state.picotutor.set_position.assert_not_awaited()
+
+    async def test_takeback_blocks_external_until_tutor_has_popped(self):
+        started, resume = asyncio.Event(), asyncio.Event()
+
+        async def stop():
+            started.set()
+            await resume.wait()
+
+        self.main.stop_search_and_clock = stop
+        self.main.engine = Mock()
+        self.main.engine.is_thinking.return_value = False
+        state = self.state
+        state.game.push_uci("e2e4")
+        state.game_started = True
+        state.picotutor.pop_last_move.side_effect = lambda game: state.picotutor.board.pop()
+        for event in (Event.TAKE_BACK(take_back="TAKEBACK"), Event.FEN(fen=state.game.board_fen())):
+            with self.subTest(event=type(event).__name__):
+                started.clear()
+                resume.clear()
+                state.game.push_uci("e7e5")
+                state.picotutor.board = state.game.copy()
+                task = asyncio.create_task(self.main.process_main_events(event))
+                try:
+                    await asyncio.wait_for(started.wait(), 2)
+                    with self.assertRaises(ValueError):
+                        await self.handler.control("enter", {})
+                    self.assertFalse(self.handler.session.active)
+                finally:
+                    resume.set()
+                    await task
+                self.assertEqual(state.game.ply(), 1)
+                self.assertEqual(state.picotutor.board.move_stack, state.game.move_stack)
+                await self.handler.control("enter", {})
+                await self.handler.control("leave", {})
+                state.picotutor.set_position.assert_not_awaited()
+
+    async def test_return_repairs_tutor_history_before_enabling_analysis(self):
+        from picotutor import PicoTutor
+
+        state = self.state
+        state.game.push_uci("e2e4")
+        state.play_mode = PlayMode.USER_BLACK
+        tutor = state.picotutor = PicoTutor(Mock(), i_player_color=state.game.turn)
+        tutor.watcher_on = True
+        tutor.board = state.game.copy(stack=False)
+
+        async def check_at_start():
+            self.assertEqual(tutor.board.fen(), state.game.fen())
+            self.assertEqual(tutor.board.move_stack, state.game.move_stack)
+            self.assertIsNot(tutor.board, state.game)
+
+        tutor.start = AsyncMock(side_effect=check_at_start)
+        await self.handler.control("enter", {})
+        await self.handler.control("leave", {})
+        tutor.start.assert_awaited_once()
 
     async def test_finished_pgn_keeps_tutor_disabled(self):
         self.state.game.push_uci("e2e4")

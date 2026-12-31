@@ -1,5 +1,9 @@
 # PicoChess iOS Changelog
 
+## 0.20.50
+
+- Keep the focused current-engine level shortcut and restore the actual engine catalogue Back path (manufacturer/model, category, Engine, main menu). Opening and browsing never change the active engine or level.
+
 ## 0.20.49
 
 - Add optional registered MAME artwork board input and explicit position setup through the existing PicoChess move/position APIs. Guard physical-board, hidden, stale and duplicate intents; require provider support.

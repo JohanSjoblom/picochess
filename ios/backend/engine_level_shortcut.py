@@ -25,6 +25,35 @@ OPEN = r"""
                 }) || candidates[0];
             }
 
+            // The focused picker is independent of the normal two-column engine list.
+            // Back, however, must follow the actual category/manufacturer hierarchy.
+            // A favorite is an alias only when the exact file AND profile identify one
+            // canonical catalog entry; otherwise retain the real Favorites category.
+            function shortcutNavigationEntry(entry, data) {
+                if (entry.category !== 'favorites' || !entry.profile_id) return entry;
+                var canonical = (data.engines || []).filter(function(e) {
+                    return e.category !== 'favorites' && e.file === entry.file && e.profile_id === entry.profile_id;
+                });
+                return canonical.length === 1 ? canonical[0] : entry;
+            }
+
+            function setShortcutNavigationParents(entry, data) {
+                var routeEntry = shortcutNavigationEntry(entry, data);
+                var category = routeEntry.category;
+                var manufacturer = routeEntry.manufacturer || '';
+                navStack = [showTiles, showEngine];
+                if (['modern', 'retro', 'special', 'favorites'].indexOf(category) !== -1) {
+                    if (manufacturer) {
+                        navStack.push(function() { openEngineCat(category); });
+                        navStack.push(function() { openEngineCat(category, manufacturer); });
+                    } else {
+                        navStack.push(function() { openEngineCat(category, ''); });
+                    }
+                }
+                updateOverlayBack();
+                return routeEntry;
+            }
+
             function showCurrentEngineLevel() {
                 var revision = navigationRevision;
                 showSubpanel('overlay-engine');
@@ -50,13 +79,18 @@ OPEN = r"""
                     window._picoCurrentSettings = settings;
                     applyMenuText(settings);
                     var entry = resolveShortcutEngine(settings, data);
-                    if (!entry || !Array.isArray(entry.levels) || !entry.levels.length) {
+                    if (!entry) {
                         showEngineInfo();
                         return;
                     }
-                    var cat = _engCatDefs.find(function(def) { return def.value === entry.category; });
+                    var routeEntry = setShortcutNavigationParents(entry, data);
+                    if (!Array.isArray(entry.levels) || !entry.levels.length) {
+                        showEngineInfo();
+                        return;
+                    }
+                    var cat = _engCatDefs.find(function(def) { return def.value === routeEntry.category; });
                     var name = entry.name || entry.file;
-                    var path = ['Engine', cat ? _engineCatLabel(cat) : entry.category, entry.manufacturer, name].filter(Boolean).join(' > ');
+                    var path = ['Engine', cat ? _engineCatLabel(cat) : routeEntry.category, routeEntry.manufacturer, name].filter(Boolean).join(' > ');
                     setOverlayPath(path);
                     label.textContent = name;
                     list.textContent = '';
@@ -96,6 +130,10 @@ OPEN = r"""
             window.picoOpenCurrentEngineLevel = function() {
                 open();
                 navigateTo(showCurrentEngineLevel);
+                // A very fast Back during loading has a real, safe parent too.
+                // The authoritative catalog request adds category/manufacturer parents.
+                navStack = [showTiles, showEngine];
+                updateOverlayBack();
             };
 
 """
@@ -138,18 +176,47 @@ def one(source, before, after):
 
 
 def patch_clock(source):
-    if "window.picoOpenCurrentEngineLevel =" in source:
-        return source
-    source = one(
-        source,
-        "            function populateLevels(file, levels, applyWhenEmpty) {",
-        OPEN + "            function populateLevels(file, levels, applyWhenEmpty, selectionCallback) {",
-    )
-    return one(
-        source,
-        "setTimeout(function() { applyEngine(file, level); }, 180);",
-        "setTimeout(function() { (selectionCallback || applyEngine)(file, level); }, 180);",
-    )
+    if "window.picoOpenCurrentEngineLevel =" not in source:
+        source = one(
+            source,
+            "            function populateLevels(file, levels, applyWhenEmpty) {",
+            OPEN + "            function populateLevels(file, levels, applyWhenEmpty, selectionCallback) {",
+        )
+        source = one(
+            source,
+            "setTimeout(function() { applyEngine(file, level); }, 180);",
+            "setTimeout(function() { (selectionCallback || applyEngine)(file, level); }, 180);",
+        )
+    elif "function setShortcutNavigationParents(" not in source:
+        # Upgrade exactly the earlier shortcut, without copying private template data.
+        start = "\n            // PWA direct current-engine page. Fresh authoritative file identity, never"
+        end = "            function populateLevels(file, levels, applyWhenEmpty, selectionCallback) {"
+        if source.count(start) != 1 or source.count(end) != 1:
+            raise ValueError("Previous shortcut block missing or ambiguous")
+        a = source.index(start)
+        b = source.index(end, a)
+        source = source[:a] + OPEN + source[b:]
+    if "function openEngineCat(cat, shortcutGroup)" not in source:
+        source = one(
+            source,
+            "            function openEngineCat(cat) {",
+            "            function openEngineCat(cat, shortcutGroup) {",
+        )
+        anchor = "                        var isCurrentCategory = settings.engine_category === cat;"
+        back_branch = """                        // Optional shortcut parent: show the ordinary list, never auto-open levels.
+                        // Always use the fresh catalog; a vanished group falls back to the category.
+                        if (shortcutGroup !== undefined) {
+                            var groupExists = shortcutGroup && _engAllData.some(function(eng) {
+                                return eng.category === cat && eng.manufacturer === shortcutGroup;
+                            });
+                            if (groupExists) _showEngineList(cat, shortcutGroup, false);
+                            else if (hasManufacturers) _showManufacturerList(cat);
+                            else _showEngineList(cat, '', false);
+                            return;
+                        }
+"""
+        source = one(source, anchor, back_branch + anchor)
+    return source
 
 
 def patch_bridge(source):

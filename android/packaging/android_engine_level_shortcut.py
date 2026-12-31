@@ -80,8 +80,52 @@ VIEW=r'''            function _androidCurrentLevelText(settings) {
                 if (!matches.every(function(e) { return (e.profile_id || '') === (first.profile_id || '') && JSON.stringify(Array.isArray(e.levels) ? e.levels : []) === levelsKey; })) return null;
                 return first;
             }
+            // The footer opens a dedicated levels-only view. Seed exactly the
+            // normal menu's ancestors, using the same fresh, exact catalog that
+            // resolved the active engine. Do not navigate through or click those
+            // views on the way in, which would expose other engines or select one.
+            function _androidCurrentLevelAncestors(settings, catalog, engine) {
+                navStack = [showTiles, showEngine];
+                var aliases = catalog.filter(function(e) {
+                    return e.file === engine.file && (e.profile_id || '') === (engine.profile_id || '');
+                });
+                var categories = Array.from(new Set(aliases.map(function(e) { return e.category || ''; })));
+                var category = categories.indexOf(settings.engine_category) >= 0 ? settings.engine_category :
+                    (categories.length === 1 ? categories[0] : '');
+                var definition = _engCatDefs.find(function(d) {
+                    return d.value === category && d.value !== 'sort' && d.value !== 'info';
+                });
+                // No fabricated parent when the same engine has indistinguishable
+                // category/manufacturer aliases and the active data does not resolve them.
+                if (!definition) { updateOverlayBack(); return; }
+                navStack.push(function() {
+                    showSubpanel('overlay-engine');
+                    openEngineCat(category);
+                });
+                var groups = Array.from(new Set(aliases.filter(function(e) {
+                    return e.category === category;
+                }).map(function(e) { return e.manufacturer || ''; })));
+                var manufacturer = groups.indexOf(settings.engine_manufacturer) >= 0 ? settings.engine_manufacturer :
+                    (groups.length === 1 ? groups[0] : '');
+                if (manufacturer) {
+                    navStack.push(function() {
+                        // _showEngineList is also the original manufacturer-click
+                        // handler. Reset the shortcut-only CSS and label first.
+                        showSubpanel('overlay-engine');
+                        document.getElementById('ovl-engine-cat-grid').style.display = 'none';
+                        document.getElementById('ovl-engine-cat-back').style.display = '';
+                        var label = document.getElementById('ovl-engine-sub-label');
+                        label.style.display = '';
+                        label.textContent = definition.icon + ' ' + _engineCatLabel(definition);
+                        document.getElementById('ovl-engine-sub-panel').style.display = 'flex';
+                        _showEngineList(category, manufacturer, false);
+                    });
+                }
+                updateOverlayBack();
+            }
             function showAndroidCurrentLevel() {
                 var revision = navigationRevision;
+                var favoriteRevision = _engFavoriteRevision;
                 var panel = document.getElementById('ovl-engine-sub-panel');
                 var list = document.getElementById('ovl-engine-list');
                 var levels = document.getElementById('ovl-level-col');
@@ -130,6 +174,10 @@ VIEW=r'''            function _androidCurrentLevelText(settings) {
                         setOverlayPath('Engine > ' + strings.title);
                         status(strings.unavailable); return;
                     }
+                    _engAllData = catalog;
+                    if (favoriteRevision !== _engFavoriteRevision) _applyFavoriteIds(_engFavoriteIds);
+                    window._picoEngineCatalogsLoaded = true;
+                    _androidCurrentLevelAncestors(settings, _engAllData, engine);
                     var name = engine.name || settings.engine_name || strings.title;
                     subtitle.textContent = name;
                     setOverlayPath('Engine > ' + strings.title + ' > ' + name);

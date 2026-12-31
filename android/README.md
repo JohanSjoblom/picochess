@@ -2,7 +2,7 @@
 
 Dirk Mollmann's Android developer snapshot, originally version 0.1.132
 (versionCode 133), imported for development on branch `666-android`. The
-current source is 0.1.205 (versionCode 209), see [0.1.205 update](#01205-update).
+current source is 0.1.207 (versionCode 211), see [0.1.207 update](#01207-update).
 The prepared Android runtime is based on the verified PicoChess 4.4.2 master
 commit `c4bb7f98ae2e25f5972d9c2c95aac7714c86e957`. The original 0.1.132
 import was based on `22952c90f9c893bbf44c055992be5ee399e2a23b`.
@@ -174,6 +174,10 @@ Before an official Android release:
 The source was imported from `PicoChess Android - Randy Developer Package.zip`
 (SHA-256 `7a76ac531cd937541479064f6a10ec9ed5f5baffca2a915fbc82a3dc5b526ff6`).
 The complete original ZIP remains the baseline for reproducing the import.
+
+### 0.1.207 update
+
+The current-engine footer shortcut still opens only the active engine levels. Back now follows the exact ordinary engine category and manufacturer hierarchy. Opening or browsing the shortcut does not select or restart an engine; explicitly selecting a different level uses the existing selection path. No clock or game-loop changes are involved.
 
 ### 0.1.205 update
 

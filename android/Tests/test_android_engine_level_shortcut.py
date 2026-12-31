@@ -8,6 +8,8 @@ class EngineLevelShortcutTest(unittest.TestCase):
   path=ROOT/'packaging/android_engine_level_shortcut.py';spec=importlib.util.spec_from_file_location('checked_android_engine_level_shortcut',path);module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
   for fragment in ("footer.appendChild(engineShortcut)","rotate(270 12 12)","engineShortcut.style.left","(left + right) / 2","whole > gap - 8","_androidExactCurrentEngine(settings,entries)","navigateTo(showAndroidCurrentLevel)","ResizeObserver","MutationObserver"):
    self.assertIn(fragment,module.WIRING)
+  for fragment in ("function _androidCurrentLevelAncestors(settings, catalog, engine)","navStack = [showTiles, showEngine]","openEngineCat(category);","_showEngineList(category, manufacturer, false)","_androidCurrentLevelAncestors(settings, _engAllData, engine)","if (favoriteRevision !== _engFavoriteRevision) _applyFavoriteIds(_engFavoriteIds)"):
+   self.assertIn(fragment,module.VIEW)
   self.assertIn("position: absolute",module.CSS)
   self.assertIn(".android-engine-name[hidden]",module.CSS)
   payload=Path(os.environ.get("PICOCHESS_TEST_CORE",ROOT/"app/src/main/assets/picochess-core.payload"))

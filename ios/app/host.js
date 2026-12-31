@@ -21,8 +21,33 @@ window.picoBrowserSubscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(f
 window.picoBrowserSnapshot=()=>request('snapshot');
 window.picoVirtualBoardSend=msg=>{if(!$('virtualBoard').checked)throw Error('Virtual board mode not selected');return request('board_receive',JSON.stringify(msg));};
 const PREF_KEY='picochess.browser.original.preferences.v1';
-function migrateStandardPrefs(raw){try{const prefs=JSON.parse(raw),alias={'stockfish19-full':'a-stockf','c-patricia':'patricia-wasm','rodent-wasm':'d-rodent4'};let changed=false;const old=prefs.engine?.value?.split('/').pop();if(alias[old]){prefs.engine.value=prefs.engine.value.slice(0,-old.length)+alias[old];changed=true;const lv=prefs['engine-level'];if(lv?.value&&old==='rodent-wasm'){const m=/^Elo@(\d+)$/.exec(lv.value);if(m){const elo=Number(m[1]);lv.value=String((elo-800)/100+1).padStart(2,'0')+' Elo '+String(elo).padStart(4,'0')}else if(lv.value==='Full strength')lv.value='21 Elo 2800';else lv.value=lv.value.replace(/ \(1400\)$/,'')}}const pLevel=prefs['engine-level'];if(pLevel?.value&&['patricia-wasm','c-patricia'].includes(old)&&/^Level \d+$/.test(pLevel.value)){pLevel.value='Skill@'+Number(pLevel.value.slice(6));changed=true}const fav=prefs['engine-favorites'];if(fav?.value){const list=JSON.parse(fav.value);const next=[...new Set(list.map(x=>alias[x]||x))];if(JSON.stringify(next)!==JSON.stringify(list)){fav.value=JSON.stringify(next);changed=true}}if(changed){raw=JSON.stringify(prefs);localStorage.setItem(PREF_KEY,raw)}return raw}catch{return raw}}
-function loadPreferences(){try{const raw=migrateStandardPrefs(localStorage.getItem(PREF_KEY)||'{}');const marker='picochess.browser.engine-menu-file-order.v1';if(localStorage.getItem(marker)==='1')return raw;const prefs=JSON.parse(raw);const sort=prefs['engine-menu-sort'];if(sort?.value==='manufacturer'){prefs['engine-menu-sort']={...sort,value:'file',enabled:true};localStorage.setItem(PREF_KEY,JSON.stringify(prefs));}localStorage.setItem(marker,'1');return JSON.stringify(prefs);}catch{return '{}'}}
+function migrateStandardPrefs(raw){
+ try{
+  const prefs=JSON.parse(raw),rules=PICO_CONFIG.preferenceAliases||{},old=prefs.engine?.value?.split('/').pop(),rule=rules[old]||{};let changed=false;
+  if(rule.target){prefs.engine.value=prefs.engine.value.slice(0,-old.length)+rule.target;changed=true;}
+  const lv=prefs['engine-level'];
+  if(lv?.value&&rule.levelTransform==='rating-grid-v1'){
+   const m=/^Elo@(\d+)$/.exec(lv.value);
+   if(m){const elo=Number(m[1]);lv.value=String((elo-800)/100+1).padStart(2,'0')+' Elo '+String(elo).padStart(4,'0');}
+   else if(lv.value==='Full strength')lv.value='21 Elo 2800';else lv.value=lv.value.replace(/ \(1400\)$/,'');changed=true;
+  }
+  if(lv?.value&&rule.levelTransform==='numbered-skill-v1'&&/^Level \d+$/.test(lv.value)){lv.value='Skill@'+Number(lv.value.slice(6));changed=true;}
+  const fav=prefs['engine-favorites'];if(fav?.value){const list=JSON.parse(fav.value),next=[...new Set(list.map(x=>rules[x]?.target||x))];if(JSON.stringify(next)!==JSON.stringify(list)){fav.value=JSON.stringify(next);changed=true}}
+  if(changed){raw=JSON.stringify(prefs);localStorage.setItem(PREF_KEY,raw)}return raw;
+ }catch{return raw;}
+}
+function migrateConfiguredEnginePrefs(raw){
+ try{const p=JSON.parse(raw),old=p.engine?.value?.split('/').pop(),level=p['engine-level']?.value;
+  for(const entry of catalog){for(const rule of entry.preferenceMigrations||[]){
+   if(rule.from!==old||!Object.hasOwn(rule.levels||{},level))continue;
+   const next=entry.file.split('/').pop(),backup=PREF_KEY+'.before-unified-personalities.v1';
+   if(localStorage.getItem(backup)===null)localStorage.setItem(backup,raw);
+   p.engine.value=p.engine.value.slice(0,-old.length)+next;p['engine-level'].value=rule.levels[level];
+   const updated=JSON.stringify(p);localStorage.setItem(PREF_KEY,updated);return updated;
+  }}return raw;
+ }catch{return raw;}
+}
+function loadPreferences(){try{const raw=migrateConfiguredEnginePrefs(migrateStandardPrefs(localStorage.getItem(PREF_KEY)||'{}'));const marker='picochess.browser.engine-menu-file-order.v1';if(localStorage.getItem(marker)==='1')return raw;const prefs=JSON.parse(raw);const sort=prefs['engine-menu-sort'];if(sort?.value==='manufacturer'){prefs['engine-menu-sort']={...sort,value:'file',enabled:true};localStorage.setItem(PREF_KEY,JSON.stringify(prefs));}localStorage.setItem(marker,'1');return JSON.stringify(prefs);}catch{return '{}'}}
 window.picoBrowserVoiceVolume=()=>{try{const p=JSON.parse(loadPreferences())['volume-voice'];return p?.enabled?Math.max(0,Math.min(1,Number(p.value)/20)):0.7}catch{return 0.7}};
 // The actual Start button gesture unlocks one top-level AudioContext before
 // any asynchronous loading. The original interface reuses that audio device.
@@ -30,13 +55,13 @@ const AUDIO_MUTE_KEY='picochess.browser.audio.muted';
 let sharedAudioContext=null,sharedAudioGain=null,initialAudio=[],audioStreamReady=false;
 let boardBridge=null,coreBoardMode=null,boardBusy=false;
 let nativeVoice=null,audioEvents=0,audioFailures=[],audioWarm=false,startAt=0;
-const nativeBattleAudio=new PicoNativeBattleAudio({isAllowed:()=>!!battle?.shown&&!localAudioMuted()});
 // Keep the current preference in memory as well, even in a browser which
 // denies storage writes. Read the stored preference until the first user tap.
 let localAudioMuteOverride=null;
 function localAudioMuted(){if(localAudioMuteOverride!==null)return localAudioMuteOverride;try{return localStorage.getItem(AUDIO_MUTE_KEY)==='true'}catch{return false}}
 window.picoBrowserAudioMuted=localAudioMuted;
-window.picoBrowserSetAudioMuted=muted=>{localAudioMuteOverride=!!muted;try{localStorage.setItem(AUDIO_MUTE_KEY,String(localAudioMuteOverride))}catch{}if(pgnVoice)pgnVoice.muted=localAudioMuteOverride;if(localAudioMuteOverride)nativeBattleAudio.stop();battle?.syncSound();retro?.syncSound?.();};
+const viewerServices=PicoViewerRegistry.createHostServices({getView:()=>battle,isMuted:localAudioMuted,preferNative:()=>window.picoBrowserPreferNative?.(),key:()=>privateKey(),log,notifyError});
+window.picoBrowserSetAudioMuted=muted=>{localAudioMuteOverride=!!muted;try{localStorage.setItem(AUDIO_MUTE_KEY,String(localAudioMuteOverride))}catch{}if(pgnVoice)pgnVoice.muted=localAudioMuteOverride;if(localAudioMuteOverride)for(const service of viewerServices)service.stop?.();battle?.syncSound();retro?.syncSound?.();};
 window.picoBrowserNarratorAck=(id,status)=>{if(core)core.postMessage({type:'narrator-ack',id,status})};
 window.picoBrowserAudioError=e=>{const message=String(e?.message||e);audioFailures.push(message);if(audioFailures.length>10)audioFailures.shift();log('Audio: '+message);notifyError('Audio: '+message+' — tap the speaker button or restart the app.');};
 function timeout(p,ms){return Promise.race([p,new Promise((_,reject)=>setTimeout(()=>reject(Error('Audio activation timed out')),ms))]);}
@@ -119,7 +144,7 @@ window.picoBrowserUnlockAudio=(gesture=false)=>{
  const C=window.AudioContext||window.webkitAudioContext;
  if(gesture){
   requestMediaSession();
-  if(window.picoBrowserPreferNative?.()&&(battle instanceof PicoBattleArtwork&&battle.artworkEnabled))primeBattleAudio();
+  for(const service of viewerServices)service.prime?.();
   if(!nativeVoice){nativeVoice=new Audio(silentWave());nativeVoice.preload='auto';nativeVoice.playsInline=true;nativeVoice.hidden=true;document.body.appendChild(nativeVoice);nativeVoice.play().catch(e=>log('Native audio activation: '+e.message));}
   if(C&&!sharedAudioContext){sharedAudioContext=new C();sharedAudioGain=sharedAudioContext.createGain();sharedAudioGain.gain.value=window.picoBrowserVoiceVolume();sharedAudioGain.connect(sharedAudioContext.destination);sharedAudioContext.addEventListener('statechange',()=>{log('Audio context: '+sharedAudioContext.state);if(isDosEngine(retro))retro.syncSound?.();});}
   if(sharedAudioContext){try{const n=sharedAudioContext.createBufferSource();n.buffer=sharedAudioContext.createBuffer(1,1,sharedAudioContext.sampleRate);n.connect(sharedAudioGain);n.start();audioWarm=true;}catch(e){log('Audio warm-up: '+e.message);}}
@@ -129,16 +154,6 @@ window.picoBrowserUnlockAudio=(gesture=false)=>{
 };
 window.picoBrowserAudioDevice=()=>({context:sharedAudioContext,gain:sharedAudioGain});
 window.picoBrowserNativeClip=()=>nativeVoice;
-function primeBattleAudio(){
- // 120 ms of silent signed PCM, separate from Christiana's original one-sample
- // warm-up. Real gesture only; no physical volume change or audible sample.
- const count=2646,b=new ArrayBuffer(44+count*2),d=new DataView(b);
- for(const [i,t] of [[0,'RIFF'],[8,'WAVE'],[12,'fmt '],[36,'data']])for(let j=0;j<t.length;j++)d.setUint8(i+j,t.charCodeAt(j));
- d.setUint32(4,b.byteLength-8,true);d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,22050,true);d.setUint32(28,44100,true);d.setUint16(32,2,true);d.setUint16(34,16,true);d.setUint32(40,count*2,true);
- nativeBattleAudio.prime('data:audio/wav;base64,'+btoa(String.fromCharCode(...new Uint8Array(b))));
-}
-window.picoBrowserPrimeBattleNative=()=>{if(window.picoBrowserPreferNative?.()&&navigator.userActivation?.isActive===true)primeBattleAudio();};
-
 window.picoBrowserPreferNative=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 window.picoBrowserAudioReport=()=>({context:sharedAudioContext?.state||'not started',warm:audioWarm,events:audioEvents,muted:localAudioMuted(),volume:sharedAudioGain?.gain.value,errors:audioFailures.slice(),sessionType:navigator.audioSession?.type||'unsupported',startupSeconds:startAt?((performance.now()-startAt)/1000).toFixed(1):null});
 window.picoBrowserTakeStartupAudio=()=>{audioStreamReady=true;const queued=initialAudio;initialAudio=[];return localAudioMuted()?[]:queued};
@@ -193,7 +208,7 @@ function bindDosAudio(session){
 document.addEventListener('visibilitychange',()=>{if(isDosEngine(retro))retro.syncSound?.()});
 window.addEventListener('pagehide',()=>{if(isDosEngine(retro))retro.onAudioReady?.(null)});
 for(const type of ['touchend','click'])document.addEventListener(type,e=>{if(e.isTrusted&&isDosEngine(retro)&&!localAudioMuted()&&sharedAudioContext?.state!=='running')window.picoBrowserUnlockAudio(true).then(()=>retro?.syncSound?.()).catch(()=>{})},{capture:true,passive:true});
-// Registered engine artwork and historical information are separate views.
+// Own engine artwork is always page 1; the historical information is page 2.
 let historyPage=false;window.picoHeritageLanguage='en';
 function explicitArtwork(record){
  const o=record.artworkOptions||{};
@@ -201,27 +216,50 @@ function explicitArtwork(record){
  return o.overlay===true&&selected===true;
 }
 const ARTWORK_CHECKS={"show artwork":"Show Artwork","overlay":"Overlay","graphics":"Graphics","artwork":"Artwork"};
+function historyRequiresOptIn(entry){
+ return !!entry?.heritageCard&&!entry.viewerProtocol&&entry.heritagePolicy==="explicit-v1";
+}
+function historyArtworkAllowed(record){const o=record?.artworkOptions||{};return (o["show artwork"]??o.graphics??o.artwork??false)===true;}
 function artworkUciLine(record,line){
- if(!record?.entry.artwork)return [line];
+ if(!record)return [line];
  const m=line.trim().match(/^option name (.+?) type (\S+)/i);
  if(m){
-   const key=m[1].toLowerCase();
-   record.nativeOptions.add(key);
-   if(Object.hasOwn(ARTWORK_CHECKS,key)&&m[2].toLowerCase()==='check')return ['option name '+ARTWORK_CHECKS[key]+' type check default false'];
+   const key=m[1].toLowerCase();record.nativeOptions.add(key);
+   (record.nativeOptionTypes??=new Map()).set(key,m[2].toLowerCase());
+   return [line]; // The provider owns its actual UCI type/default.
  }
- if(line.trim()==='uciok')return [...Object.entries(ARTWORK_CHECKS).filter(([k])=>!record.nativeOptions.has(k)).map(([,name])=>'option name '+name+' type check default false'),line];
+ if(line.trim()==='uciok'&&(record.viewer||historyRequiresOptIn(record.entry))){
+   const keys=historyRequiresOptIn(record.entry)?["show artwork"]:Object.keys(ARTWORK_CHECKS);
+   const missing=keys.filter(k=>!record.nativeOptions.has(k));record.shadowOptions=new Set(missing);return [...missing.map(k=>'option name '+ARTWORK_CHECKS[k]+' type check default false'),line];
+ }
  return [line];
 }
 function setArtworkOption(record,line){
- if(!record?.entry.artwork)return false;
+ if(!record)return false;
  const m=line.trim().match(/^setoption name (Show Artwork|Overlay|Graphics|Artwork) value (true|false)$/i);
  if(!m)return false;
- const name=m[1].toLowerCase();record.artworkOptions[name]=m[2].toLowerCase()==='true';
+ const name=m[1].toLowerCase(),advertised=record.nativeOptions.has(name);
+ // Preserve actual native string/combo/spin values (including literal true/false).
+ if(advertised&&record.nativeOptionTypes?.get(name)!=="check")return false;
+ if(!advertised&&!record.shadowOptions?.has(name))return false;
+ if(!record.viewer&&!historyRequiresOptIn(record.entry)){
+   if(advertised&&name==='overlay')record.gestureOverlay=m[2].toLowerCase()==='true';
+   return false;
+ }
+ record.artworkOptions[name]=m[2].toLowerCase()==='true';
  if(name==='overlay')record.gestureOverlay=record.artworkOptions.overlay;
- return !record.nativeOptions.has(name); // shadow-only flag: never send to native worker
+ return !advertised;
+}
+function gestureArtworkAllowed(record,art){
+ if(art===retro&&retro)return true; // Existing native MAME/DOS route owns its gesture contract.
+ if(!record)return false;
+ const offered=record.nativeOptionTypes?.get("overlay");
+ if(offered&&offered!=="check")return false;
+ if(record.gestureOverlay===true)return true;
+ return !record.viewer&&record.entry.historyGesture==="legacy-static-v1"&&!offered&&record.gestureOverlay!==false;
 }
 function refreshInteractive(record,channel){
- const art=battle;if(!art||art.channel!==channel||!record.entry.artwork)return;
+ const art=battle;if(!art||art.channel!==channel||!record.viewer)return;
  const enabled=explicitArtwork(record);
  if(art.artworkEnabled!==enabled){
   const wasCurrent=currentArtwork()===art, wasVisible=visible;
@@ -245,6 +283,14 @@ async function turnArtworkPage(){if(!visible||!hasHistoryPage())return;currentAr
 // Like the MAME artwork: a historical engine brings its artwork to the front once per load.
 async function autoOpenArtwork(channel){const art=currentArtwork();if(!art||art===retro||art.channel!==channel||art.autoOpened||!(art===heritage||art===activeBattle()||hasHistoryPage())||!document.body.classList.contains('started'))return;art.autoOpened=true;await artworkLanguage();if(currentArtwork()===art&&!visible)artwork(true);}
 function closeHeritage(channel){if(heritage?.channel!==channel)return;if(currentArtwork()===heritage)artwork(false);heritage.dispose();heritage=null;if(!currentArtwork()){$("artToggle").disabled=true;$("artNext").disabled=true;$("overlayNext").hidden=false;}}
+function createHeritage(record,channel){const entry=record.entry;if(heritage)closeHeritage(heritage.channel);heritage=new PicoHeritageArtwork(channel,entry,()=>coreBoardMode==='screen'&&!boardBridge&&!$('virtualBoard').checked,()=>currentArtwork()===heritage&&heritage?.channel===channel,()=>{if(currentArtwork()===heritage&&heritage?.channel===channel){log('Heritage artwork unavailable; original game unchanged');artwork(false);}});if(!activeBattle()&&!retro)$('artToggle').disabled=false;}
+function refreshOptInHistory(record,channel){
+ if(!historyRequiresOptIn(record?.entry))return;
+ if(!historyArtworkAllowed(record)){closeHeritage(channel);return;}
+ if(!document.getElementById('artHost')||!document.getElementById('artworkPanel'))return;
+ if(!heritage||heritage.channel!==channel)createHeritage(record,channel);
+ autoOpenArtwork(channel);
+}
 function artwork(show){
  const art=currentArtwork();if(!art)return;if(show&&(!art.artworkEnabled||!art.metrics?.viewReady))return;
  visible=show;$('artworkPanel').style.top='0';document.documentElement.style.setProperty('--art-top','0px');$('artworkControls').hidden=!show;
@@ -252,19 +298,6 @@ function artwork(show){
  if(show)artworkLanguage();else historyPage=false;artworkPager();
  const canCycle=show&&!!art.metrics?.viewCycle;$('artNext').disabled=!canCycle;$('overlayNext').disabled=!canCycle;$('overlayNext').hidden=!canCycle&&(!!battle||!!heritage||isDosEngine(art));
 }
-window.picoBattleSoundEnabled=()=>!!battle?.shown&&!localAudioMuted();
-window.picoBattleNativePlay=(name,opts,gain,fallback)=>window.picoBrowserPreferNative?.()?nativeBattleAudio.play(name,opts,gain,fallback):0;
-window.picoBattleNativeStop=()=>nativeBattleAudio.stop();
-window.picoBattleNativeReport=()=>nativeBattleAudio.report();
-window.picoBattleFetchSample=async name=>{
- const bytes=await PrivateMedia.bytes('battle',name,privateKey());
- if(window.picoBrowserPreferNative?.())nativeBattleAudio.save(name,bytes);
- return new Response(bytes,{headers:{'Content-Type':PrivateMedia.mime('battle',name)}});
-};
-window.picoBattleViewerReady=win=>battle?.viewerReady(win);
-window.picoBattleMove=uci=>battle?.move(uci).catch(e=>notifyError(e.message));
-window.picoBattleReport=(where,message)=>log('Battle artwork '+where+': '+message);
-window.picoBattleArtworkReport=()=>battle&&({shown:battle.shown,ready:battle.ready,last:battle.last,scene:battle.frame?.contentWindow?.battlechess?.state(),render:battle.frame?.contentWindow?.battlechess?.info(),audio:battle.frame?.contentWindow?.picoBattleAudioReport?.()});
 function closeBattle(channel){
  if(battle?.channel!==channel)return;
  artwork(false);battle.dispose();battle=null;visible=false;
@@ -278,7 +311,7 @@ async function mountOriginal(){const r=await request('http','GET','/','');if(r.s
 }
 const PRIVATE_KEY_NAME='pico-private-mame-key';
 let runtimePrivateKey='';
-const LOCAL_MARKER='local-home-server-mode-marker-not-a-credential-v1';
+const LOCAL_MARKER=PICO_CONFIG.localMarker; // edition-specific local-server protocol marker, never a credential
 let localLibraryMode=false;
 // The packs may come from another server than the app. The service worker sends all /private-… requests there.
 const LIBRARY_URL_KEY='pico-library-url';
@@ -316,31 +349,30 @@ window.picoDOSArtworkReport=()=>isDosEngine(retro)?{id:retro.privateDosId,ready:
 function rememberPairing(){
  const keyInput=$('privateKey');if(keyInput?.value){const key=keyInput.value.trim();if(/^[A-Za-z0-9_-]{40,64}$/.test(key)){installPrivateKey(key);keyInput.value='';}}
 }
-let previewPaired=false,previewOfflineReady=false,gaiaOfflineReady=false,retroResearchOfflineReady=false,matildaOfflineReady=false,gyalOfflineReady=false,rodent3OfflineReady=false,maia2OfflineReady=false,pfleger100OfflineReady=false,personalitiesPureOfflineReady=false,personalitiesHybridOfflineReady=false,championsPureOfflineReady=false,championsHybridOfflineReady=false;
-let randyPythonOfflineReady=false;
-const extraModernReady=new Set();
-const extraModernFamily=entry=>/^private-preview\/engine\/(demolito|fatfritz2|berserk|sugar|laser|robocide|vajolet|dragontooth|igel|rubichess|saruman|shashchess|crystal|igel-nn|honey13-siblings|mcbrain)\//.exec(entry?.worker||'')?.[1]||null;
-// Dedicated private C/UCI reactor adapter. Commands are queued until its genuine
-// WASM worker is loaded. The engine's bestmove comes only from native C search;
-// stop is cooperative via per-search SharedArrayBuffer, never a fake held PV.
-function retroResearchWorker(entry){
- let channel=null,closed=false,pending=[];
- const proxy={onmessage:null,onerror:null,postMessage(input){if(closed)return;if(channel)channel.send(input);else pending.push(input);},terminate(){closed=true;pending=[];channel?.close();}};
- const fail=e=>{if(closed)return;closed=true;pending=[];channel?.close();proxy.onerror?.({message:String(e.message||e)});};
- import('/private-preview/engine/retroresearch/channel.mjs').then(({RetroChannel})=>{
-  if(closed)return;
-  channel=new RetroChannel(entry.retroResearch,line=>{if(!closed)proxy.onmessage?.({data:line});},fail);
-  for(const input of pending.splice(0))channel.send(input);
- }).catch(fail);return proxy;
+let previewPaired=false;
+const offlineReadiness=new Map();
+let localFamilies=new Set();
+function assetFamily(path,meta){return meta?.family||null;}
+async function prepareOfflineReadiness(){
+ offlineReadiness.clear();try{await findLocalFamilies()}catch{localFamilies=new Set();}
+ const groups=new Set(catalog.flatMap(e=>e.offlineProbe?.requireAll||[]));
+ for(const group of groups){
+  const valid=group==='full-engine-cache'?(await Promise.all(FULL_ASSETS.map(e=>validPackBytes({...e,cache:true},new Set())))).every(e=>e.valid):await validateLocalPreview(group);
+  offlineReadiness.set(group,valid);
+ }
 }
-
+function offlineAvailable(entry){
+ const p=entry.offlineProbe;
+ if(!p||!Array.isArray(p.requireAll)||!p.requireAll.length)return false;
+ return (p.allowCompleteFamily===true&&typeof entry.offlineFamily==='string'&&localFamilies.has(entry.offlineFamily))||p.requireAll.every(g=>offlineReadiness.get(g)===true);
+}
 async function previewManifest(){
  const r=await fetch('./private-preview-index.json');if(!r.ok)throw Error('Private preview index unavailable');return await r.json();
 }
 async function validateLocalPreview(prefix=null){
  if(!navigator.serviceWorker?.controller)return false;
  try{
-  const selected=Object.entries(await previewManifest()).filter(([path])=>prefix?path.startsWith(prefix):!path.startsWith('engine/gaia452/')&&!path.startsWith('engine/retroresearch/')&&!path.startsWith('engine/matilda/')&&!path.startsWith('engine/lc0-gyal/')&&!path.startsWith('engine/rodent3/')&&!path.startsWith('engine/randy-python/')&& !/^(?:engine\/(?:demolito|fatfritz2|berserk|sugar|laser|robocide|vajolet|dragontooth|igel|rubichess|saruman|shashchess|crystal|igel-nn|honey13-siblings|mcbrain)\/)/.test(path)&&!path.startsWith('engine/maia2/')&&!path.startsWith('engine/maia-pfleger100/')&&!path.startsWith('engine/personalities-pure/')&&!path.startsWith('engine/personalities-hybrid/')&&!path.startsWith('engine/personalities-champions/')&&!path.startsWith('heritage-private/')&&!path.startsWith('retro-robotadv-sound/')&&!path.startsWith('narrator/'));
+  const selected=Object.entries(await previewManifest()).filter(([,entry])=>Array.isArray(entry.offlineGroups)&&entry.offlineGroups.includes(prefix));
   if(!selected.length)return false;
   const own=new Set(await PicoOwn.paths());
   for(const [path,entry] of selected){
@@ -354,11 +386,9 @@ async function validateLocalPreview(prefix=null){
  }catch{return false;}
 }
 
-let localFamilies=new Set();
-const previewFamily=path=>path.replace(/^private-preview\//,'').split('/').slice(0,2).join('/');
 async function findLocalFamilies(){
  const keys=await packStoredKeys(),missing=new Set(),all=new Set();
- for(const [path,e] of Object.entries(await previewManifest())){const f=previewFamily(path);all.add(f);if(!keys.has('preview:'+e.sha256)&&!keys.has('own:/private-preview/'+path))missing.add(f);}
+ for(const [path,e] of Object.entries(await previewManifest())){const f=assetFamily(path,e);if(!f)continue;all.add(f);if(!keys.has('preview:'+e.sha256)&&!keys.has('own:/private-preview/'+path))missing.add(f);}
  localFamilies=new Set([...all].filter(f=>!missing.has(f)));
 }
 // Templates and styles of the web client ask for /static/…, which is inside the app folder here.
@@ -433,14 +463,14 @@ for(const p of PICO_CONFIG.packs){
 }
 $('libraryNote').textContent=PICO_CONFIG.libraryNote;
 const PACK_REMOVED_KEY='picochess.browser.removedEnginePacks.v1';
-function packGroupFor(e){return (PICO_CONFIG.packs.find(p=>p.manufacturers?.includes(e.manufacturer))||PICO_CONFIG.packs.find(p=>p.category&&p.category===e.category||p.kind&&p.kind===e.kind))?.id||PACK_REST;}
+function packGroupFor(e){return (typeof e.packGroup==='string'&&PACK_GROUPS[e.packGroup]?e.packGroup:null)||(PICO_CONFIG.packs.find(p=>p.manufacturers?.includes(e.manufacturer))||PICO_CONFIG.packs.find(p=>p.category&&p.category===e.category||p.kind&&p.kind===e.kind))?.id||PACK_REST;}
 function readRemovedPacks(){try{const a=JSON.parse(localStorage.getItem(PACK_REMOVED_KEY)||'[]');return new Set(Array.isArray(a)?a.filter(id=>PACK_GROUPS[id]?.engine&&!PACK_GROUPS[id].required):[]);}catch{return new Set();}}
 let removedPacks=readRemovedPacks();
 function writeRemovedPacks(next){localStorage.setItem(PACK_REMOVED_KEY,JSON.stringify([...next].sort()));removedPacks=next;}
-function enabledPackEngine(e){return e.id==='stockfish'||!removedPacks.has(packGroupFor(e));}
+function enabledPackEngine(e){return e.requiredBuiltin===true||!removedPacks.has(packGroupFor(e));}
 function renderEngineChoices(){
  const prior=$('engine').value,groups=new Map(),entries=catalog.filter(enabledPackEngine);
- for(const e of entries){const name=e.heritageCard||e.artwork==='pionier'||e.artwork==='crayblitz'?'Historical / '+(e.manufacturer||'Other'):e.category==='retro'?'Retro / MAME':e.category==='modern'?(e.manufacturer||'Other Modern Engines'):e.manufacturer||'Special Engines';const label=e.manufacturer==='Pico Personalities'?'Pico Personalities':name;if(!groups.has(label)){const g=document.createElement('optgroup');g.label=label;groups.set(label,g)}groups.get(label).append(new Option(e.name,e.id))}
+ for(const e of entries){const label=e.menuGroup||(e.heritageCard?'Historical / '+(e.manufacturer||'Other'):e.category==='retro'?'Retro / MAME':e.category==='modern'?(e.manufacturer||'Other Modern Engines'):e.manufacturer||'Special Engines');if(!groups.has(label)){const g=document.createElement('optgroup');g.label=label;groups.set(label,g)}groups.get(label).append(new Option(e.name,e.id))}
  $('engine').replaceChildren(...groups.values());try{const saved=JSON.parse(loadPreferences()).engine;if(saved?.enabled){const match=entries.find(e=>String(saved.value).endsWith('/'+e.file));if(match){$('engine').value=match.id;return}}}catch{}if(entries.some(e=>e.id===prior))$('engine').value=prior;else $('engine').value='stockfish';
 }
 window.picoBrowserUpdateBusy=()=>!!(offlineAbort||dosBatchPromise||packRemovalBusy);
@@ -455,17 +485,17 @@ function packBadge(id,text,state='checking'){
  badge.textContent=(removedPacks.has(id)?'Removed from menu · ':'')+text;badge.dataset.state=state;
 }
 async function packStoredKeys(){const db=await localAssets();try{return await new Promise((ok,no)=>{const tx=db.transaction('files','readonly'),rq=tx.objectStore('files').getAllKeys();rq.onsuccess=()=>ok(new Set(rq.result));rq.onerror=()=>no(rq.error);});}finally{db.close();}}
-const FULL_ASSETS=[{key:'cache:/engine/full/stockfish-19-single.js',sha256:'e0e7d840d43fdd3070ff90390573dc75f89ff36798ac94b9daf1e5a83343fd08',size:28260},{key:'cache:/engine/full/stockfish-19-single.wasm',sha256:'991bede2f253ebb08ff01fcc48270f4b9c8e66b12d5bd5f8d6f52eb3e3b3a740',size:99169054}];
+const FULL_ASSETS=PICO_CONFIG.cachedEngineAssets||[];
 async function packStatusExpected(keys){
  const groups=new Map(packStatusIds.map(id=>[id,new Map()])),owners=new Map(),familyOwners=new Map();
  const add=(id,e)=>{id=packId(id);if(!PACK_GROUPS[id]||!e.sha256||!/^[a-f0-9]{64}$/.test(e.sha256))throw Error('Invalid pack asset mapping');if(!groups.get(id))throw Error('Missing pack mapping');groups.get(id).set(e.key,e);if(!owners.has(e.key))owners.set(e.key,new Set());owners.get(e.key).add(id)};
  const fetchJson=async url=>{const r=await fetch(url);if(!r.ok)throw Error('Pack metadata unavailable');return r.json();};
- for(const e of catalog){if(e.own)continue;const id=packGroupFor(e);if(e.privatePreview){const family=e.worker.replace(/^private-preview\//,'').split('/').slice(0,2).join('/');if(!familyOwners.has(family))familyOwners.set(family,new Set());familyOwners.get(family).add(id);}if(e.kind==='python'&&e.id!=='pgn_engine'&&!e.privatePreview)add(id,{key:'historic:'+e.id+':'+e.sourceDigest,sha256:e.sourceDigest,url:'/private-historic/'+e.pythonSource,label:e.name});if(e.kind==='retro'){for(const name of e.romArchives){const sha=e.romDigests?.[name];add(id,{key:'rom:sha256:'+sha,sha256:sha,url:'/private-mame/roms/'+name,label:e.name+' ROM'});}if(e.artworkArchive){const sha=e.artworkDigest;add(id,{key:'art:sha256:'+sha,sha256:sha,url:'/private-mame/artwork/'+e.artworkArchive,label:e.name+' artwork'});}}}
- for(const [path,e] of Object.entries(await previewManifest())){if(path.startsWith('narrator/'))continue;const family=path.split('/').slice(0,2).join('/');if(family==='engine/maia-pfleger100'&&!familyOwners.has(family))continue;const mapped=familyOwners.get(family)||(path.startsWith('crayblitz-artwork/')?new Set(['keepMainframe']):path.startsWith('retro-robotadv-sound/')?new Set(['keepRetro']):path.startsWith('heritage-private/')?new Set(e.packGroups?.length?e.packGroups:['keepPaper','keepMainframe','keepMilestones']):null);if(!mapped?.size)throw Error('Unassigned engine asset: '+path);for(const id of mapped)add(id,{key:'preview:'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-preview/'+path,label:path});}
+ for(const e of catalog){if(e.own)continue;const id=packGroupFor(e);if(e.kind==='python'&&!e.pgnAudioSync&&!e.privatePreview)add(id,{key:'historic:'+e.id+':'+e.sourceDigest,sha256:e.sourceDigest,url:'/private-historic/'+e.pythonSource,label:e.name});if(e.kind==='retro'){for(const name of e.romArchives){const sha=e.romDigests?.[name];add(id,{key:'rom:sha256:'+sha,sha256:sha,url:'/private-mame/roms/'+name,label:e.name+' ROM'});}if(e.artworkArchive){const sha=e.artworkDigest;add(id,{key:'art:sha256:'+sha,sha256:sha,url:'/private-mame/artwork/'+e.artworkArchive,label:e.name+' artwork'});}}}
+ for(const [path,e] of Object.entries(await previewManifest())){if(e.packageOmitted===true)continue;const mapped=e.packageOwners;if(!Array.isArray(mapped)||!mapped.length)throw Error('Unassigned engine asset: '+path);for(const id of new Set(mapped))add(id,{key:'preview:'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-preview/'+path,label:path});}
  const dos=await dosManifest();for(const [id,a] of Object.entries(dosPackAdapters)){const e=dos[id];if(e)add('keepDos',{key:a.key,sha256:e.sha256,size:e.size,dos:true,label:dosRegistry[id].name});}
  for(const [id,e] of Object.entries(await fetchJson('./private-books.json')))add('keepBooks',{key:'book:'+e.name+':'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-books/'+e.name,label:e.name,bookName:e.name});
  for(const [id,e] of Object.entries(await fetchJson('./private-voices.json')))add('keepVoices',{key:'voice:'+id+':'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-voices/'+e.name,label:id,voiceId:id});
- for(const e of FULL_ASSETS){add('keepStandard',{...e,label:'Stockfish 19 Full',cache:true});if(catalog.some(e=>e.worker?.includes('/personalities-hybrid/')))add('keepPersonalities',{...e,label:'Shared Stockfish 19 Full',cache:true});}
+ for(const e of FULL_ASSETS){for(const owner of e.owners||[])add(owner.group,{...e,label:owner.label,cache:true});}
  let media=null;try{media=await storedAsset('media:manifest:v1');}catch{}if(privateKey())try{const r=await fetch('/private-media/manifest.json?schema=3',{headers:{Authorization:'Bearer '+privateKey()},cache:'no-store'});if(r.ok)media=await r.json();}catch{};
  let mediaKnown=false;if(media?.version===1&&media.pgn_games&&media.pgn_audio&&media.battle){mediaKnown=true;for(const group of ['pgn_games','pgn_audio','pgn_indexes','battle'])for(const [name,e] of Object.entries(media[group]||{}))add('keepOther',{key:'media:sha256:'+e.sha256,sha256:e.sha256,size:e.size,media:true,url:PrivateMedia.route(group,name),label:name});}
  return {groups,owners,mediaKnown};
@@ -498,7 +528,7 @@ $('prepareOffline')?.addEventListener('click',async()=>{
  const controller=new AbortController();offlineAbort=controller;++packStatusGeneration;for(const id of selected)packBadge(id,'Downloading…','checking');$('cancelOffline').disabled=false;refreshPackSelection();
  const progress=$('offlineProgress');try{
   const keys=await packStoredKeys(),{groups}=await packStatusExpected(keys),jobs=new Map();let dos=false,media=false;
-  for(const id of selected){for(const e of groups.get(id).values()){if(e.dos)dos=true;else if(e.media)media=true;else jobs.set(e.key,e);}if(id===PACK_MEDIA&&privateKey()&&catalog.some(e=>e.id==='pgn_engine'))media=true;}
+  for(const id of selected){for(const e of groups.get(id).values()){if(e.dos)dos=true;else if(e.media)media=true;else jobs.set(e.key,e);}if(id===PACK_MEDIA&&privateKey()&&catalog.some(e=>e.pgnAudioSync===true))media=true;}
   if(navigator.storage?.persist)try{await navigator.storage.persist()}catch{}
   let i=0;for(const job of jobs.values()){if(controller.signal.aborted)throw new DOMException('Cancelled','AbortError');progress.textContent=`${++i} / ${jobs.size} — ${job.label}`;if(job.cache)await saveFullAsset(job,controller.signal);else await saveOfflineAsset(job,controller.signal);}
   if(dos)await installDosPack(null,controller.signal,msg=>progress.textContent=msg);
@@ -513,7 +543,7 @@ async function deletePackIdb(keys){if(!keys.length)return;const db=await localAs
 async function removeSelectedPacks(){
  const progress=$('offlineProgress');if(core||offlineAbort||dosBatchPromise||packRemovalBusy){progress.textContent='Finish the import or stop PicoChess before removing packs.';return false;}await catalogReady;if(core||offlineAbort||dosBatchPromise||packRemovalBusy)return false;const selected=selectedPackIds();if(!selected.size)return false;
  const titles=[...selected].map(id=>PACK_GROUPS[id].name);let savedEngine='';try{savedEngine=JSON.parse(loadPreferences()).engine?.value||''}catch{}const saved=catalog.find(e=>savedEngine.endsWith('/'+e.file));const fallback=saved&&selected.has(packGroupFor(saved))?' The saved engine is in a selected pack; next Start will use built-in Stockfish.':'';
- if(!confirm('Remove these packs from this device?\n\n'+titles.join('\n')+'\n\nShared files, built-in Stockfish, active book/voices, personal games and settings will be kept.'+fallback))return false;
+ if(!confirm('Remove these packs from this device?\n\n'+titles.join('\n')+'\n\nShared files, built-in engines, active book/voices, personal games and settings will be kept.'+fallback))return false;
  packRemovalBusy=true;++packStatusGeneration;refreshPackSelection();progress.textContent='Checking pack ownership…';let previous=new Set(removedPacks),stateWritten=false;
  try{
   const keys=await packStoredKeys(),{groups,owners,mediaKnown}=await packStatusExpected(keys);if(selected.has(PACK_MEDIA)&&!mediaKnown&&[...keys].some(k=>typeof k==='string'&&k.startsWith('media:sha256:')))throw Error('Connect to Home Server to verify ownership of PGN/Battle media before removing this pack.');
@@ -531,6 +561,117 @@ async function removeSelectedPacks(){
  finally{packRemovalBusy=false;refreshPackSelection();refreshOfflinePackStatus()}
 }
 $('removeSelectedPacks')?.addEventListener('click',removeSelectedPacks);
+if(PICO_CONFIG.engineCleanupEvidence){
+// Owner-private, explicitly invoked, content-addressed obsolete-engine sweep.
+// This does not alter catalog visibility, preferences, downloads, own files,
+// ROMs, art, voices, books, games, CacheStorage, or any unnamed key.
+const engineCleanupEvidence=PICO_CONFIG.engineCleanupEvidence;
+
+let engineCleanupReview=null;
+const engineCleanupGerman=String(navigator.language||'en').toLowerCase().startsWith('de');
+const ecText=(de,en)=>engineCleanupGerman?de:en;
+const ecBox=document.createElement('section');ecBox.style.cssText='margin-top:14px;padding-top:12px;border-top:1px solid #c7c7c7';
+const ecCheck=Object.assign(document.createElement('button'),{id:'engineCleanupCheck',type:'button',textContent:ecText('Engine-Paket-Altlasten prüfen','Check old engine package files')});
+const ecApply=Object.assign(document.createElement('button'),{id:'engineCleanupConfirm',type:'button',disabled:true,textContent:ecText('Bestätigen: alte verwaltete Engine-Dateien entfernen','Confirm: remove obsolete managed engine files')});ecApply.style.cssText='margin-top:8px;color:#8b372d;border-color:#a45448';
+const ecInfo=Object.assign(document.createElement('p'),{id:'engineCleanupStatus',textContent:ecText('Nur freiwillige, einmalige Prüfung eindeutig veralteter verwalteter Engine-Dateien. Eigene Dateien, ROMs, Artworks, Bücher, Stimmen und Partien bleiben erhalten.','Optional one-time check of proven obsolete managed engine files only. Own files, ROMs, artwork, books, voices and games are kept.')});ecInfo.setAttribute('role','status');ecBox.append(ecCheck,document.createElement('br'),ecApply,ecInfo);$('offlineProgress').insertAdjacentElement('afterend',ecBox);
+const ecBusy=()=>!!(core||offlineAbort||dosBatchPromise||packRemovalBusy);
+const ecBlocked=()=>{ecInfo.textContent=ecText('Bitte zuerst die laufende Partie bzw. den Download/Import abschließen.','Finish the running game or download/import first.');};
+async function ecCurrentKeep(){
+ const fetchBytes=async(path)=>{
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+  try{
+   let response;try{response=await fetch(path+'?pico-cleanup-proof=1',{cache:'no-store',signal:controller.signal});}catch{const e=Error('Home Server unavailable');e.cleanupTransport=true;throw e;}
+   if(!response.ok){const e=Error('Home Server check unavailable');e.cleanupTransport=true;e.httpStatus=response.status;throw e;}
+   try{return await response.arrayBuffer();}catch{const e=Error('Home Server unavailable');e.cleanupTransport=true;throw e;}
+  }finally{clearTimeout(timer);}
+ };
+ const [version,index,cat]=await Promise.all([fetchBytes('./version.json'),fetchBytes('./private-preview-index.json'),fetchBytes('./engine-catalog.json')]);
+ const decode=b=>JSON.parse(new TextDecoder().decode(b));let checkedVersion,checkedIndex,checkedCatalog;
+ try{checkedVersion=decode(version);checkedIndex=decode(index);checkedCatalog=decode(cat);}catch{throw Error(ecText('Die Serverdaten für die Altlastenprüfung sind ungültig. Kein Löschen.','The Home Server cleanup data is invalid. Nothing removed.'));}
+ if(checkedVersion?.version!==engineCleanupEvidence.version||await dosDigest(index)!==engineCleanupEvidence.index_sha256||await dosDigest(cat)!==engineCleanupEvidence.catalog_sha256)throw Error(ecText('Server- oder Katalogversion passt nicht zur geprüften Altlastenliste. Kein Löschen.','Server or catalog version differs from the checked obsolete-file list. Nothing removed.'));
+ const keep=new Set([...Object.values(checkedIndex).map(e=>'preview:'+e.sha256),...engineCleanupEvidence.extra_current_preview_sha256.map(h=>'preview:'+h)]);
+ for(const e of checkedCatalog)if(e.kind==='python'&&!e.pgnAudioSync&&!e.privatePreview&&e.sourceDigest)keep.add('historic:'+e.id+':'+e.sourceDigest);
+ return keep;
+}
+async function ecLocalRead(work){
+ try{return await work();}catch{throw Error(ecText('Der lokale Engine-Speicher konnte nicht geprüft werden. Bitte erneut prüfen. Nichts gelöscht.','The local engine storage could not be checked. Please retry. Nothing removed.'));}
+}
+async function ecInventory(){
+ let keep;try{keep=await ecCurrentKeep();}catch(error){
+  if(!error?.cleanupTransport)throw error;
+  // Offline only: inspect local keys, not their payloads. The known candidate
+  // map is NOT a current-server proof. Never confirm or delete in this state.
+  const keys=await ecLocalRead(packStoredKeys),potential=[...keys].filter(k=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(engineCleanupEvidence.candidates,k)).length;
+  return {victims:[],invalid:0,unknown:0,bytes:0,proofUnavailable:true,httpStatus:error.httpStatus||0,potential};
+ }
+ const keys=await ecLocalRead(packStoredKeys),victims=[];let invalid=0,unknown=0;
+ for(const key of keys){
+  if(typeof key!=='string'||(!key.startsWith('preview:')&&!key.startsWith('historic:'))||keep.has(key))continue;
+  if(!Object.prototype.hasOwnProperty.call(engineCleanupEvidence.candidates,key)){unknown++;continue;}
+  const e=engineCleanupEvidence.candidates[key],data=await ecLocalRead(()=>storedAsset(key));
+  if(!(data instanceof ArrayBuffer)||data.byteLength>150*1024*1024||(Number.isInteger(e.size)&&data.byteLength!==e.size)||await dosDigest(data)!==e.sha256){invalid++;continue;}
+  victims.push({key,size:data.byteLength,sha256:e.sha256,label:e.label});
+ }
+ victims.sort((a,b)=>a.key.localeCompare(b.key));
+ return {victims,invalid,unknown,bytes:victims.reduce((n,x)=>n+x.size,0)};
+}
+function ecDescribe(plan){
+ if(plan.proofUnavailable){
+  const local=plan.potential?ecText(`${plan.potential} ${plan.potential===1?'mögliche Altlast':'mögliche Altlasten'} im lokalen Speicher gefunden.`,`${plan.potential} potential obsolete-file ${plan.potential===1?'entry':'entries'} found in local storage.`):ecText('Keine bekannten Altlasten-Einträge im lokalen Speicher gefunden.','No known obsolete-file entries found in local storage.');
+  const reason=plan.httpStatus?ecText(`Heimserver-Abgleich derzeit nicht möglich (HTTP ${plan.httpStatus}).`,`Home Server verification is currently unavailable (HTTP ${plan.httpStatus}).`):ecText('Heimserver derzeit nicht erreichbar.','Home Server is currently unreachable.');
+  ecInfo.textContent=local+' '+reason+' '+ecText('Für die vollständige Prüfung den Heimserver starten und erneut prüfen. Nichts gelöscht.','Start the Home Server and check again to complete verification. Nothing removed.');ecApply.disabled=true;return;
+ }
+ const n=plan.victims.length,extra=plan.unknown+plan.invalid;
+ if(n===0){ecInfo.textContent=ecText(`Keine exakt belegten Altlasten gefunden (0 Dateien). ${extra} weitere nicht als veraltet belegte verwaltete Schlüssel bleiben unverändert.`,`No confirmed obsolete engine files found (0 files). ${extra} other unproven managed keys are unchanged.`);ecApply.disabled=true;return;}
+ ecInfo.textContent=ecText(`${n} exakt belegte, veraltete Engine-Dateien: ${plan.bytes.toLocaleString('de-DE')} Bytes (${(plan.bytes/1e6).toFixed(2)} MB). ${extra} weitere nicht als veraltet belegte verwaltete Schlüssel bleiben unverändert. Aktuelle und eigene Dateien bleiben erhalten.`,` ${n} confirmed obsolete engine files: ${plan.bytes.toLocaleString('en-US')} bytes (${(plan.bytes/1e6).toFixed(2)} MB). ${extra} other unproven managed keys are unchanged. Current and own files are preserved.`);
+ ecApply.disabled=n===0;
+}
+function ecSame(a,b){return !a.proofUnavailable&&!b.proofUnavailable&&JSON.stringify(a.victims.map(x=>[x.key,x.size,x.sha256]))===JSON.stringify(b.victims.map(x=>[x.key,x.size,x.sha256]));}
+async function ecLock(work){
+ if(ecBusy()){ecBlocked();return;}
+ await catalogReady;
+ if(ecBusy()){ecBlocked();return;}
+ const wasStart=$('start').disabled,wasOwn=$('ownFiles').disabled;
+ packRemovalBusy=true;++packStatusGeneration;$('start').disabled=true;$('ownFiles').disabled=true;ecCheck.disabled=true;ecApply.disabled=true;refreshPackSelection();
+ try{await work();}catch(e){engineCleanupReview=null;ecInfo.textContent=ecText('Keine Altlasten entfernt: ','No obsolete files removed: ')+String(e?.message||e||ecText('Unbekannter Fehler.','Unknown error.'));}
+ finally{packRemovalBusy=false;$('start').disabled=wasStart;$('ownFiles').disabled=wasOwn;ecCheck.disabled=false;ecApply.disabled=!(engineCleanupReview?.victims.length);refreshPackSelection();}
+}
+// One readwrite transaction locks the object store for the entire batch. Each
+// candidate is hashed again from the bytes read *inside* that lock. An async
+// WebCrypto hash needs a pending IDB request, rather than awaiting across
+// transaction lifetime (Safari can auto-commit). Keep one lightweight request
+// outstanding, then decide in its active callback. One payload in memory;
+// bounded wait and every mismatch aborts the entire batch.
+async function ecDeleteAtomic(victims){
+ const db=await localAssets();try{await new Promise((ok,no)=>{
+  const tx=db.transaction('files','readwrite'),store=tx.objectStore('files');let index=0,reason=null;
+  tx.oncomplete=ok;tx.onabort=()=>no(reason||tx.error||Error('Removal cancelled'));tx.onerror=()=>no(tx.error);
+  const abort=message=>{reason=Error(message);try{tx.abort();}catch{}};
+  const next=()=>{if(index>=victims.length)return;const e=victims[index++],req=store.get(e.key);req.onsuccess=()=>{
+   const x=req.result;if(!(x instanceof ArrayBuffer)||x.byteLength!==e.size||!/^([a-f0-9]{64})$/.test(e.sha256)){abort('Storage changed during confirmation; check again');return;}
+   let digest=null,failed=false;const deadline=Date.now()+15000;
+   Promise.resolve().then(()=>dosDigest(x)).then(value=>{digest=value;},()=>{failed=true;});
+   const keepAlive=()=>{const pending=store.getKey(e.key);pending.onsuccess=()=>{
+    if(failed||Date.now()>deadline){abort('Storage verification did not finish; check again');return;}
+    if(digest===null){keepAlive();return;}
+    if(digest!==e.sha256){abort('Storage changed during confirmation; check again');return;}
+    const remove=store.delete(e.key);remove.onsuccess=next;
+   };};keepAlive();
+  };};next();
+ });}finally{db.close();}
+}
+ecCheck.addEventListener('click',()=>ecLock(async()=>{engineCleanupReview=null;ecInfo.textContent=ecText('Prüfe historische Engine-Prüfsummen…','Checking historical engine checksums…');engineCleanupReview=await ecInventory();ecDescribe(engineCleanupReview);}));
+ecApply.addEventListener('click',()=>ecLock(async()=>{
+ const prior=engineCleanupReview;if(!prior?.victims.length){ecInfo.textContent=ecText('Bitte zuerst prüfen.','Check first.');return;}
+ const fresh=await ecInventory();if(!ecSame(prior,fresh)){engineCleanupReview=fresh;ecDescribe(fresh);return;}
+ if(!confirm(ecText(`${fresh.victims.length} eindeutig veraltete verwaltete Engine-Dateien (${fresh.bytes.toLocaleString('de-DE')} Bytes) entfernen? Aktuelle Dateien und alle anderen persönlichen Daten bleiben erhalten.`,`Remove ${fresh.victims.length} confirmed obsolete managed engine files (${fresh.bytes.toLocaleString('en-US')} bytes)? Current files and all other personal data are preserved.`))){engineCleanupReview=fresh;ecDescribe(fresh);return;}
+ // The current manifest and known old payloads must still match after confirmation.
+ const confirmed=await ecInventory();if(!ecSame(fresh,confirmed)){engineCleanupReview=confirmed;ecDescribe(confirmed);return;}
+ await ecDeleteAtomic(confirmed.victims);engineCleanupReview=null;ecInfo.textContent=ecText(`${confirmed.victims.length} alte verwaltete Engine-Dateien entfernt (${confirmed.bytes.toLocaleString('de-DE')} Bytes). Aktuelle Pakete und persönliche Ressourcen sind unverändert.`,`Removed ${confirmed.victims.length} obsolete managed engine files (${confirmed.bytes.toLocaleString('en-US')} bytes). Current packs and personal resources are unchanged.`);
+}));
+
+
+}
 refreshPackSelection();
 async function refreshOwnSummary(){
  const paths=await PicoOwn.paths(),count=p=>paths.filter(x=>x.startsWith(p)).length,engines=(await PicoOwn.catalog()).length;
@@ -585,9 +726,9 @@ $('start').onclick=async()=>{
  startAt=performance.now();$('start').disabled=true;$('status').textContent='Preparing local assets…';
  rememberPairing();
  await pairPrivatePreview();
- if(!previewPaired){try{await findLocalFamilies()}catch{}previewOfflineReady=await validateLocalPreview();gaiaOfflineReady=await validateLocalPreview('engine/gaia452/');retroResearchOfflineReady=await validateLocalPreview('engine/retroresearch/');matildaOfflineReady=await validateLocalPreview('engine/matilda/');gyalOfflineReady=await validateLocalPreview('engine/lc0-gyal/');rodent3OfflineReady=await validateLocalPreview('engine/rodent3/');randyPythonOfflineReady=await validateLocalPreview('engine/randy-python/');extraModernReady.clear();for(const name of ['demolito','fatfritz2','berserk','sugar','laser','robocide','vajolet','dragontooth','igel','rubichess','saruman','shashchess','crystal','igel-nn','honey13-siblings','mcbrain'])if(await validateLocalPreview('engine/'+name+'/'))extraModernReady.add(name);maia2OfflineReady=await validateLocalPreview('engine/maia2/');pfleger100OfflineReady=await validateLocalPreview('engine/maia-pfleger100/');personalitiesPureOfflineReady=await validateLocalPreview('engine/personalities-pure/');personalitiesHybridOfflineReady=personalitiesPureOfflineReady&&await validateLocalPreview('engine/personalities-hybrid/')&&(await Promise.all(FULL_ASSETS.map(e=>validPackBytes({...e,cache:true},new Set())))).every(e=>e.valid);championsPureOfflineReady=personalitiesPureOfflineReady&&await validateLocalPreview('engine/personalities-champions/pure/');championsHybridOfflineReady=await validateLocalPreview('engine/personalities-hybrid/')&&await validateLocalPreview('engine/personalities-champions/hybrid/')&&(await Promise.all(FULL_ASSETS.map(e=>validPackBytes({...e,cache:true},new Set())))).every(e=>e.valid);}
+ if(!previewPaired)await prepareOfflineReadiness();
  const chosen=catalog.find(e=>e.id===$('engine').value);
- try{if(chosen?.kind==='dos')await ensureDosLocal(chosen.id);if(chosen?.kind==='retro'){const p=JSON.parse(loadPreferences()).rdisplay;const enabled=!!p?.enabled&&/^(true|on|1|yes)$/i.test(String(p.value));await assetsFor(chosen,true,enabled)}}catch(e){$('status').textContent=e.message;notifyError(e.message);$('start').disabled=false;return;}
+ try{if(chosen?.kind==='dos'){const d=dosAdapterFor(chosen);if(!d)throw Error('Unsupported registered DOS provider');await ensureDosLocal(d.assetId);}if(chosen?.kind==='retro'){const p=JSON.parse(loadPreferences()).rdisplay;const enabled=!!p?.enabled&&/^(true|on|1|yes)$/i.test(String(p.value));await assetsFor(chosen,true,enabled)}}catch(e){$('status').textContent=e.message;notifyError(e.message);$('start').disabled=false;return;}
 
  $('status').textContent='Starting original PicoChess…';
  const wantsEvo=selectedBoard()==='evo-wifi'&&!$('bridgeTest').checked&&!$('virtualBoard').checked;
@@ -613,9 +754,10 @@ $('start').onclick=async()=>{
    const artworkEnabled=entry?.kind==='retro'&&d.exe.endsWith('/'+entry.file+'_art');
    const fail=message=>{log(message);core.postMessage({type:'uci-exit',channel:d.channel,code:1})};
    const line=line=>{const record=engines.get(d.channel),overlay=line.trim().match(/^option name Overlay type check default (true|false)$/i);
-     if(record&&overlay&&!record.entry.artwork)record.gestureOverlay=overlay[1].toLowerCase()==='true';
+     if(record&&overlay&&!record.viewer)record.gestureOverlay=overlay[1].toLowerCase()==='true';
      for(const output of artworkUciLine(record,line))core.postMessage({type:'uci-line',channel:d.channel,line:output});
-     if(record?.entry.artwork&&line.trim()==='readyok'){refreshInteractive(record,d.channel);autoOpenArtwork(d.channel);}
+     if(historyRequiresOptIn(record?.entry)&&line.trim()==='readyok'){refreshOptInHistory(record,d.channel);}
+     else if(record?.viewer&&line.trim()==='readyok'){refreshInteractive(record,d.channel);autoOpenArtwork(d.channel);}
      // The history card is safe to open at uciok, independent of moving-art opt-in.
      // Some level selections do not issue another readyok after configuration.
      else if(line.trim()==='uciok')autoOpenArtwork(d.channel);
@@ -623,14 +765,14 @@ $('start').onclick=async()=>{
    if(!entry||!enabledPackEngine(entry)){fail('Unavailable engine '+d.exe);return;}
    if(entry.kind==='dos'){
     if(retro){fail('An existing emulator session is still active');return;}
-    const factory=dosRegistry[entry.id];if(!factory){fail('Unknown original DOS engine');return;}
+    const dos=dosAdapterFor(entry);if(!dos){fail('Unknown registered DOS provider');return;}const factory=dos.factory;
     const session=factory.create(line,log,message=>{
        if(retro===session){session.dispose();retro=null;$('artworkPanel').hidden=true;$('artworkControls').hidden=true;$('artToggle').disabled=true;$('artNext').disabled=true;visible=false;}
        notifyError(message);fail(message);
     });
-    retro=session;session.channel=d.channel;session.privateDosId=entry.id;bindDosAudio(session);
+    retro=session;session.channel=d.channel;session.privateDosId=dos.assetId;bindDosAudio(session);
     session.onMetrics=metrics=>{if(retro===session){if(session.syncFailed&&visible)artwork(false);$('artToggle').disabled=!metrics.viewReady;$('artNext').disabled=true;$('overlayNext').disabled=true;$('overlayNext').hidden=true;}};
-    try{await ensureDosLocal(entry.id);if(retro!==session||session.disposed)return;await session.start()}catch(e){if(retro===session){session.dispose();retro=null;}notifyError(e.message);fail(e.message);}
+    try{await ensureDosLocal(dos.assetId);if(retro!==session||session.disposed)return;await session.start()}catch(e){if(retro===session){session.dispose();retro=null;}notifyError(e.message);fail(e.message);}
     return;
    }
    if(entry.kind==='retro'){
@@ -651,29 +793,44 @@ $('start').onclick=async()=>{
     }catch(e){if(retro===session){session.dispose();retro=null;}notifyError(e.message);fail(e.message);}
     return;
    }
-   if(entry.privatePreview&&!previewPaired){const available=localFamilies.has(previewFamily(entry.worker))||(entry.retroResearch?retroResearchOfflineReady:entry.id==='gaia-452-wasm'?gaiaOfflineReady:entry.id==='matilda-030'?matildaOfflineReady:entry.id==='lc0-gyal-zerofish'?gyalOfflineReady:entry.worker?.includes('/rodent3/')?rodent3OfflineReady:entry.worker?.includes('/randy-python/')?randyPythonOfflineReady:extraModernFamily(entry)?extraModernReady.has(extraModernFamily(entry)):entry.id==='maia2-original'?maia2OfflineReady:entry.worker?.includes('/personalities-champions/hybrid/')?championsHybridOfflineReady:entry.worker?.includes('/personalities-champions/pure/')?championsPureOfflineReady:entry.worker?.includes('/personalities-hybrid/')?personalitiesHybridOfflineReady:entry.worker?.includes('/personalities-pure/')?personalitiesPureOfflineReady:entry.id==='maia-pfleger100'?pfleger100OfflineReady:previewOfflineReady);if(!available){const message=entry.id==='gaia-452-wasm'?'Gaia requires its optional offline model pack or the private Home Server connection.':(['matilda-030','lc0-gyal-zerofish','maia2-original','maia-pfleger100'].includes(entry.id)||entry.worker?.includes('/rodent3/')||entry.worker?.includes('/randy-python/')||extraModernFamily(entry)||entry.manufacturer==='Pico Personalities')?entry.name+' needs its optional offline model pack or the private Home Server connection.':'This experimental engine requires the paired private Home Server connection.';notifyError(message);fail(message);return;}}
-   const w=entry.retroResearch?retroResearchWorker(entry):new Worker('./'+entry.worker);engines.set(d.channel,{w,entry,nativeOptions:new Set(),artworkOptions:{},gestureOverlay:entry.artwork?false:undefined});
-   if(entry.artwork==='pionier'){
-     if(battle&&battle.channel!==d.channel)closeBattle(battle.channel);
-     battle=new PicoPionierArtwork(d.channel,log);$('artToggle').disabled=true;
+   if(entry.privatePreview&&!previewPaired&&!offlineAvailable(entry)){const message=entry.name+' needs its optional offline engine package or the paired Home Server connection.';notifyError(message);fail(message);return;}
+   const viewer=PicoViewerRegistry.resolve(entry);
+   const workerFactory=PicoViewerRegistry.resolveWorker(entry);
+   if(entry.workerProtocol&&!workerFactory){fail('Engine package worker protocol is not installed');return;}
+   const w=viewer?.worker?viewer.worker(entry):workerFactory?workerFactory(entry):new Worker('./'+entry.worker);
+   const record={w,entry,viewer,nativeOptions:new Set(),artworkOptions:{},gestureOverlay:entry.viewerProtocol?false:undefined,searchEpoch:0};engines.set(d.channel,record);
+   if(viewer){
+     if(battle&&(viewer.replaceExisting||battle.channel!==d.channel))closeBattle(battle.channel);
+     const canMove=()=>coreBoardMode==='screen'&&!boardBridge&&!$('virtualBoard').checked;
+     const modeChanged=()=>{const wasVisible=visible;historyPage=false;if(wasVisible){heritage?.show(false);artwork(true);}else autoOpenArtwork(d.channel);$('artToggle').disabled=!(currentArtwork()?.metrics?.viewReady);};
+     battle=viewer.create({entry,channel:d.channel,worker:w,canMove,log,modeChanged});battle.nativeAudioCapability=viewer.nativeAudio===true;
+     $('artToggle').disabled=viewer.initialToggleEnabled!==true;
    }
-   if(entry.artwork==='crayblitz'){
-     if(battle&&battle.channel!==d.channel)closeBattle(battle.channel);
-     battle=new PicoCrayArtwork(d.channel,log);$('artToggle').disabled=true;
-   }
-   if(entry.artwork==='battle'){
-     if(battle&&battle.channel!==d.channel)closeBattle(battle.channel);
-     battle=new PicoBattleArtwork(d.channel,log);$('artToggle').disabled=true;
-   }
-   if(entry.heritageCard){if(heritage)closeHeritage(heritage.channel);heritage=new PicoHeritageArtwork(d.channel,entry,()=>coreBoardMode==='screen'&&!boardBridge&&!$('virtualBoard').checked,()=>currentArtwork()===heritage&&heritage?.channel===d.channel,()=>{if(currentArtwork()===heritage&&heritage?.channel===d.channel){log('Heritage artwork unavailable; original game unchanged');artwork(false);}});if(!activeBattle()&&!retro)$('artToggle').disabled=false;}
-   w.onmessage=e=>{if(entry.kind==='python'){if(e.data.type==='line'&&e.data.channel===entry.id){if(entry.artwork==='pionier'&&battle?.channel===d.channel)battle.line(e.data.line);if(entry.id==='pgn_engine'&&!e.data.sync&&e.data.line.startsWith('bestmove '))pgnAudioQueue.then(()=>{if(engines.get(d.channel)?.w===w)line(e.data.line)});else line(e.data.line);}else if(e.data.type==='pgn-audio')pgnAudio(d.channel,e.data.action,e.data.file,e.data,w);else if(e.data.type==='error')fail(e.data.message);}else String(e.data).split('\n').filter(Boolean).forEach(text=>{if(entry.artwork==='battle'&&text.startsWith('id name '))text='id name Pico Battle Chess (Patricia 5.1)';line(text);});};
+   if(entry.heritageCard){if(historyRequiresOptIn(entry)){if(heritage)closeHeritage(heritage.channel);}else createHeritage(engines.get(d.channel),d.channel);}
+   w.onmessage=e=>{if(entry.kind==='python'){if(e.data.type==='line'&&e.data.channel===entry.id){if(battle?.channel===d.channel){
+     const epoch=record.searchEpoch,trace=battle.pendingTrace;
+     const isCurrent=()=>engines.get(d.channel)===record&&record.searchEpoch===epoch;
+     const verify=async()=>{const snapshot=await picoBrowserRequest('snapshot',true);const move=e.data.line.trim().split(/\s+/)[1];return isCurrent()&&trace?.fen===snapshot.fen&&trace?.result?.bestmove===move&&snapshot.legal_moves?.includes(move)===true&&!snapshot.display_pending&&!snapshot.pending_move&&!snapshot.pending_fen;};
+     const go=record.searchCommand||'',used=performance.now()-(record.searchStarted||performance.now()),side=trace?.fen?.split(' ')[1];
+     const mt=go.match(/\bmovetime (\d+)/),remaining=Number(go.match(side==='w'?/\bwtime (\d+)/:/\bbtime (\d+)/)?.[1]||0);
+     const timed=/\b(?:wtime|btime|movetime)\b/.test(go),noClock=/\b(?:depth|nodes) \d+\b/.test(go)&&!timed,knownSide=side==='w'||side==='b';
+     const independentMax=Number(entry.presentationNoClockMaxMs);
+     const deadlineMs=!knownSide||/\b(?:infinite|ponder)\b/.test(go)?0:mt?Math.max(0,Number(mt[1])-used-300):timed&&remaining>0?Math.min(35000,remaining-used-5000,Math.floor(remaining*.20)):noClock&&Number.isFinite(independentMax)&&independentMax>0?Math.min(35000,independentMax):0;
+     if(PicoViewerRegistry.routeLine(viewer,battle,entry,e.data.line,line,{isCurrent,verify,deadlineMs}))return;
+    }if(entry.pgnAudioSync===true&&!e.data.sync&&e.data.line.startsWith('bestmove '))pgnAudioQueue.then(()=>{if(engines.get(d.channel)?.w===w)line(e.data.line)});else line(e.data.line);}else if(e.data.type==='pgn-audio')pgnAudio(d.channel,e.data.action,e.data.file,e.data,w);else if(e.data.type==='error')fail(e.data.message);}else String(e.data).split('\n').filter(Boolean).forEach(text=>{if(typeof entry.uciDisplayName==='string'&&text.startsWith('id name '))text='id name '+entry.uciDisplayName;line(text);});};
    w.onerror=e=>fail(e.message);return;
   }
   if(d.type==='engine-command'){if(retro?.channel===d.channel){
      if(d.line.trim()==='quit'){artwork(false);retro.dispose();retro=null;$('artToggle').disabled=true;$('artNext').disabled=true;core.postMessage({type:'uci-exit',channel:d.channel,code:0});}
      else retro.send(d.line);
-   }else {const record=engines.get(d.channel);if(record){if(d.line.trim()==='quit'){clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);record.w.terminate();engines.delete(d.channel);core.postMessage({type:'uci-exit',channel:d.channel,code:0});}else {const overlay=d.line.trim().match(/^setoption name Overlay value (true|false)$/i);if(overlay)record.gestureOverlay=overlay[1].toLowerCase()==='true';const shadow=setArtworkOption(record,d.line);
-      if(record.entry.artwork){
+   }else {const record=engines.get(d.channel);if(record){if(d.line.trim()==='quit'){clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);record.w.terminate();engines.delete(d.channel);core.postMessage({type:'uci-exit',channel:d.channel,code:0});}else {const shadow=setArtworkOption(record,d.line);
+      if(/^(?:position(?: |$)|ucinewgame$|go(?: |$))/.test(d.line.trim()))record.searchEpoch++;
+      if(/^go(?: |$)/.test(d.line.trim())){record.searchCommand=d.line.trim();record.searchStarted=performance.now();}
+      if(historyRequiresOptIn(record.entry)){
+       const canonical=/^setoption name Show Artwork value true$/i.test(d.line.trim());
+       if(!historyArtworkAllowed(record)||canonical||/^go(?: |$)/.test(d.line))refreshOptInHistory(record,d.channel);
+      }
+      if(record.viewer){
        const explicitCanonical=record.artworkOptions?.["show artwork"]===true&&record.artworkOptions.overlay===true;
        const search=/^go(?: |$)/.test(d.line);
        // Explicit canonical opt-in is complete once both flags arrive.
@@ -682,15 +839,15 @@ $('start').onclick=async()=>{
        if(!explicitArtwork(record)||search||explicitCanonical)refreshInteractive(record,d.channel);
        if(search||explicitCanonical)autoOpenArtwork(d.channel);
       }
-      if(record.entry.artwork==='pionier'&&battle?.channel===d.channel)battle.command(d.line);
+      if(battle?.channel===d.channel)record.viewer?.command?.(battle,d.line,record);
       if(!shadow)record.w.postMessage(record.entry.kind==='python'?{channel:record.entry.id,line:d.line,key:privateKey(),files:d.files}:d.line);}}}return;}
   if(d.type==='engine-close'){if(retro?.channel===d.channel){artwork(false);retro.dispose();retro=null;$('artToggle').disabled=true;$('artNext').disabled=true;}else{clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);engines.get(d.channel)?.w.terminate();engines.delete(d.channel);}core.postMessage({type:'uci-exit',channel:d.channel,code:0});return;}
-  if(d.type==='web-event'){heritage?.onEvent(d.event);if(d.event.event==='BrowserBoardOutput'&&boardBridge){const msg=d.event.message;if(msg.type==='virtual-transport-ready')boardBridge.run();else boardBridge.send(msg);}if(d.event.event==='WebAudio')audioEvents++;if(d.event.event==='WebAudio'&&!audioStreamReady){if(initialAudio.length<32)initialAudio.push(d.event);return;}if(d.event.event==='BrowserShowArtwork'){artwork(true);return;}if(d.event.event==='BrowserToggleArtwork'){const art=currentArtwork(),record=engines.get(art?.channel);if(coreBoardMode!=='screen'&&art?.artworkEnabled!==false&&art?.metrics?.viewReady&&record?.gestureOverlay!==false)artwork(!visible);return;}for(const listener of listeners)listener(d.event);return;}
+  if(d.type==='web-event'){heritage?.onEvent(d.event);if(d.event.event==='BrowserBoardOutput'&&boardBridge){const msg=d.event.message;if(msg.type==='virtual-transport-ready')boardBridge.run();else boardBridge.send(msg);}if(d.event.event==='WebAudio')audioEvents++;if(d.event.event==='WebAudio'&&!audioStreamReady){if(initialAudio.length<32)initialAudio.push(d.event);return;}if(d.event.event==='BrowserShowArtwork'){artwork(true);return;}if(d.event.event==='BrowserToggleArtwork'){const art=currentArtwork(),record=engines.get(art?.channel);if(coreBoardMode!=='screen'&&art?.artworkEnabled!==false&&art?.metrics?.viewReady&&gestureArtworkAllowed(record,art))artwork(!visible);return;}for(const listener of listeners)listener(d.event);return;}
   if(d.type==='ready'){try{await mountOriginal();$('status').textContent='Original kernel + original web interface';document.body.classList.add('started');{const art=currentArtwork();if(art&&art!==retro)autoOpenArtwork(art.channel);}log('Startup completed in '+((performance.now()-startAt)/1000).toFixed(1)+' s');}catch(e){$('status').textContent=e.message;log(e.stack)}return;}
   if(d.type==='response'){const p=pending.get(d.id);if(!p)return;pending.delete(d.id);d.error?p.reject(Error(d.error)):p.resolve(d.result);return;}
   if(d.type==='error'){$('status').textContent='Start failed';notifyError(d.error);$('retry')?.removeAttribute('hidden');}
  };
- core.postMessage({type:'start',engine:$('engine').value,enabledEngineIds:catalog.filter(enabledPackEngine).map(e=>e.id),virtualBoard:(coreBoardMode==='evo-wifi'?'evo-wifi':(boardBridge?.protocol==='chesslink'?'chesslink':($('virtualBoard').checked||!!boardBridge))),savedPreferences:loadPreferences(),privateKey:privateKey()});
+ core.postMessage({type:'start',engine:$('engine').value,enabledEngineIds:catalog.filter(enabledPackEngine).map(e=>e.id),virtualBoard:(coreBoardMode==='evo-wifi'?'evo-wifi':(boardBridge?.protocol==='chesslink'?'chesslink':($('virtualBoard').checked||!!boardBridge))),savedPreferences:loadPreferences(),defaultPreferences:PICO_CONFIG.defaultPreferences||{},privateKey:privateKey()});
 };
 $('artToggle').onclick=()=>artwork(!visible);function nextArtwork(){if(!retro?.artworkEnabled||!retro?.metrics?.viewCycle)return Promise.resolve();return request('http','POST','/channel','action=rview').catch(e=>notifyError(e.message))}
 $('artNext').onclick=nextArtwork;
@@ -698,6 +855,8 @@ $('overlayNext')?.addEventListener('click',nextArtwork);
 $('overlayBack')?.addEventListener('click',()=>artwork(false));
 $('overlayPage')?.addEventListener('click',turnArtworkPage);
 
+
+if($('restart'))$('restart').hidden=PICO_CONFIG.showRestartControl!==true;
 $('restart')?.addEventListener('click',()=>{if(confirm('Restart PicoChess? The current test game will be lost.'))location.reload()});
 window.addEventListener('resize',()=>{if(visible)artwork(true)});
 // Board selection is an ordinary local preference, independent of engine selection.

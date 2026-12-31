@@ -32,10 +32,17 @@ async function ensureNarrator(voice){
  narratorTasks.set(voice,task);try{return await task}finally{narratorTasks.delete(voice)}
 }
 
-let ownPgn=false,pgnGames=null,pgnImport=null,pgnLoaded=false;
+let ownPgn=false,pgnGames=null,pgnImport=null,pgnLoaded=false,pgnTargets=[];
+function replayTarget(entry){
+ const d=entry?.pgnReplay,file=entry?.file;
+ if(!d||d.protocol!=='pgn-replay-v1'||typeof file!=='string'||!/^([a-zA-Z0-9_-]+\/)+[a-zA-Z0-9_-]+$/.test(file))return null;
+ const base='/opt/picochess/engines/'+file.slice(0,file.lastIndexOf('/')+1),filename=n=>typeof n==='string'&&/^[a-zA-Z0-9_.-]+\.pgn$/.test(n)&&!n.includes('..');
+ if(!Array.isArray(d.optionalGames)||!d.optionalGames.every(filename)||!Array.isArray(d.archiveFiles)||!d.archiveFiles.every(filename))return null;
+ return {entry,base,optional:new Set(d.optionalGames),archive:d.archiveFiles};
+}
 async function ensurePgnGames(){
  if(pgnLoaded)return true;if(pgnImport)return pgnImport;
- pgnImport=(async()=>{try{for(const n of pgnGames){try{const bytes=await PrivateMedia.bytes('pgn_games',n,privateKey);py.FS.writeFile('/opt/picochess/engines/pgn_engine/pgn_games/'+n,new Uint8Array(bytes));}catch(e){if(n!=='seirawan_karpov_hamburg_1982.pgn'){if(ownPgn)continue;throw e;}emit('notice',{message:'New Hamburg commentary game unavailable; prepare the updated private PGN pack and reload.'});}}pgnLoaded=true;return true;}catch(e){emit('notice',{message:'Private PGN library: '+String(e.message||e)});return false;}})();
+ pgnImport=(async()=>{try{for(const n of pgnGames){try{const bytes=await PrivateMedia.bytes('pgn_games',n,privateKey);for(const target of pgnTargets)py.FS.writeFile(target.base+'pgn_games/'+n,new Uint8Array(bytes));}catch(e){if(!pgnTargets.every(t=>t.optional.has(n))){if(ownPgn)continue;throw e;}emit('notice',{message:'Optional commentary game unavailable; prepare the updated private PGN pack and reload.'});}}pgnLoaded=true;return true;}catch(e){emit('notice',{message:'Private PGN library: '+String(e.message||e)});return false;}})();
  try{return await pgnImport}finally{pgnImport=null;}
 }
 async function assetDB(){
@@ -162,27 +169,30 @@ onmessage=async({data:d})=>{
    py.FS.writeFile('/upstream/books/a-nobook.bin',new Uint8Array());
    py.FS.writeFile('/upstream/private-books.json',JSON.stringify(bookManifest));
    let catalog=JSON.parse(new TextDecoder().decode(await fetchBytes('engine-catalog.json')));catalog.push(...await PicoOwn.catalog());
-   if(Array.isArray(d.enabledEngineIds)){const allowed=new Set(d.enabledEngineIds.filter(id=>typeof id==='string'));allowed.add('stockfish');catalog=catalog.filter(e=>allowed.has(e.id));}
+   const roles={};for(const e of catalog)if(['default-opponent','tutor'].includes(e.engineRole)&&typeof e.file==='string'&&typeof e.id==='string'&&!roles[e.engineRole])roles[e.engineRole]={id:e.id,file:e.file};
+   py.FS.writeFile('/upstream/engine-roles.json',JSON.stringify(roles));
+   if(Array.isArray(d.enabledEngineIds)){const allowed=new Set(d.enabledEngineIds.filter(id=>typeof id==='string'));for(const e of catalog)if(e.requiredBuiltin===true)allowed.add(e.id);catalog=catalog.filter(e=>allowed.has(e.id));}
    await Promise.all(catalog.filter(e=>e.profileFile).map(async entry=>{entry.profileText=new TextDecoder().decode(await fetchBytes(entry.profileFile))}));
-   const pgn=JSON.parse(new TextDecoder().decode(await fetchBytes('pgn-catalog.json'))),pgnEntry=catalog.find(e=>e.id==='pgn_engine');
+   const pgn=JSON.parse(new TextDecoder().decode(await fetchBytes('pgn-catalog.json')));pgnTargets=catalog.map(replayTarget).filter(Boolean);
    ownPgn=ownPaths.some(p=>p.startsWith('/private-pgn/'));
    for(const path of ownPaths.filter(p=>p.startsWith('/private-pgn/games/'))){
-    const n=path.slice(19);if(pgn.games.includes(n))continue;pgn.games.push(n);if(!pgnEntry)continue;
-    const audio=n.replace(/\.pgn$/,'.ogg'),root='/opt/picochess/engines/pgn_engine/';
-    pgnEntry.profileText=(pgnEntry.profileText||'').trimEnd()+'\n\n['+n.slice(0,-4)+']\nAnalysis=false\npgn_game_file = '+root+'pgn_games/'+n+(ownPaths.includes('/private-pgn/audio/'+audio)?'\npgn_audio_file = '+root+'pgn_audio/'+audio:'')+'\nmax_guess = 0\nthink_time = 1\n';
+    const n=path.slice(19);if(pgn.games.includes(n))continue;pgn.games.push(n);
+    for(const target of pgnTargets){const pgnEntry=target.entry,audio=n.replace(/\.pgn$/,'.ogg'),root=target.base;
+    pgnEntry.profileText=(pgnEntry.profileText||'').trimEnd()+'\n\n['+n.slice(0,-4)+']\nAnalysis=false\npgn_game_file = '+root+'pgn_games/'+n+(ownPaths.includes('/private-pgn/audio/'+audio)?'\npgn_audio_file = '+root+'pgn_audio/'+audio:'')+'\nmax_guess = 0\nthink_time = 1\n';}
    }
    py.FS.writeFile('/upstream/engine-catalog.json',JSON.stringify(catalog));
    // The original main loop reads PGN metadata, independently of the UCI worker.
-   py.FS.mkdirTree('/opt/picochess/engines/pgn_engine/pgn_games');
+   for(const target of pgnTargets)py.FS.mkdirTree(target.base+'pgn_games');
    pgnGames=pgn.games;py.FS.writeFile('/upstream/pgn-catalog.json',JSON.stringify(pgn)); // no private PGN download during ordinary engine startup
 
    for(const name of ['browser_platform.py','browser_boot.py','browser_http.py','browser_ini.py','browser_board.py'])py.FS.writeFile('/upstream/'+name,await fetchBytes(name));
    py.registerJsModule('browser_host',{ensure_narrator:ensureNarrator,narrator_status:id=>narratorAcks.get(String(id))||'',narrator_clear:id=>{narratorAcks.delete(String(id))},ensure_book:ensureBook,ensure_voice:ensureVoice,ensure_pgn_games:ensurePgnGames,persist_archive:persistArchive,open_engine:(channel,exe,retroSound)=>{engineFiles.set(channel,exe);emit('engine-open',{channel,exe,retroSound:retroSound===true});},send:(channel,line)=>{let files;
-    if(engineFiles.get(channel)?.endsWith('/pgn_engine/pgn_engine')&&line.trim()==='isready'){
-      files={};for(const n of ['last_game.pgn','picochess_game_1.pgn','picochess_game_2.pgn','picochess_game_3.pgn','games.pgn'])try{files[n]=py.FS.readFile('/upstream/games/'+n)}catch{}
+    const replay=pgnTargets.find(t=>engineFiles.get(channel)?.endsWith('/'+t.entry.file));
+    if(replay&&line.trim()==='isready'){
+      files={};for(const n of replay.archive)try{files[n]=py.FS.readFile('/upstream/games/'+n)}catch{}
     }emit('engine-command',{channel,line,files});},close_engine:channel=>{engineFiles.delete(channel);emit('engine-close',{channel})},web_event:raw=>{const e=JSON.parse(raw);emit('web-event',{event:e});if(['SystemInfo','TutorSettings','TutorWatch','BrowserVolume'].includes(e.event))savePrefsSoon();}});
    await py.runPythonAsync("import sys,os,asyncio\nsys.path[:0]=['/upstream','/deps'];os.chdir('/upstream')\nimport browser_boot as boot\nimport browser_platform as bp\nimport browser_http as http\nimport browser_ini as prefs\nimport browser_board as board");
-   api.restore=py.runPython('prefs.restore');api.exportPrefs=py.runPython('prefs.export');api.restore(d.savedPreferences||'{}');
+   api.restore=py.runPython('prefs.restore');api.exportPrefs=py.runPython('prefs.export');api.restore(d.savedPreferences||'{}',JSON.stringify(d.defaultPreferences||{}));
    const preferences=JSON.parse(api.exportPrefs());
    const narrator=preferences['narrator-voice'];if(narrator?.enabled&&narrator.value!=='off')await ensureNarrator(narrator.value);
 

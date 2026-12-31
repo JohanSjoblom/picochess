@@ -8,12 +8,16 @@
    if(/Macintosh|MacIntel|Mac OS|Windows|Win32|Win64|CrOS|Linux x86|Linux arm|Chrome OS/i.test(ua+' '+platform+' '+hint)&&!/Mobile/i.test(ua))return 'browser';
    return '';
  }
+ const pageText=window.PICO_CONFIG?.enginePackPage||{};
+ if(pageText.intro)$('packIntro').textContent=pageText.intro;
+ if(pageText.dosTitle)$('packDosTitle').textContent=pageText.dosTitle;
+ if(pageText.warning){$('packWarning').textContent=pageText.warning;$('packWarning').hidden=false;}
  const suggested=detectPlatform(),selector=$('platform');selector.value=suggested;
  function render(){
    const selected=selector.value,all=selected==='all';
    $('platformControls').hidden=!items;
    $('showAll').textContent=all?'Use this device only':'Show all platforms';
-   $('platformHint').textContent=all?'Showing every private download. Choose only files appropriate for your target device.':selected==='ios'?'iPhone/iPad packages only. Android APKs and unrelated developer files are hidden.':selected==='android'?'Android OEX providers, separate test host apps and your own DOS import files. The browser PWA is also available.':selected==='browser'?'Browser PWA component archives and developer notes. Choose Android or Show all to prepare another device.':'Choose your target device; nothing is downloaded automatically.';
+   $('platformHint').textContent=all?'Showing every private download. Choose only files appropriate for your target device.':selected==='ios'?'iPhone/iPad packages only. Android APKs and unrelated developer files are hidden.':selected==='android'?(pageText.androidHint||'Android OEX providers, separate test host apps and your own DOS import files. The browser PWA is also available.'):selected==='browser'?'Browser PWA component archives and developer notes. Choose Android or Show all to prepare another device.':'Choose your target device; nothing is downloaded automatically.';
    $('iosSection').hidden=!(items&&(all||selected==='ios'||selected==='browser'));
    $('androidSection').hidden=!(items&&(all||selected==='android'));
    const list=items||[];

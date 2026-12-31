@@ -2,10 +2,11 @@
  if(!window.isSecureContext||!('serviceWorker' in navigator)){
   const s=document.querySelector('#offlineStatus');if(s)s.textContent='Offline installation not available in this browser.';return;
  }
+ const protocol=window.PICO_CONFIG?.serviceWorkerMessagePrefix||'PICO_PWA';
  const sw=navigator.serviceWorker;let hadController=!!sw.controller;
  const BUILD=document.querySelector('meta[name="pico-ios-build"]')?.content||'unknown';
- sw.addEventListener('message',e=>{if(e.data?.type==='PICO_PWA_CLIENT_VERSION_REQUEST'&&e.ports?.[0])e.ports[0].postMessage({version:BUILD,busy:!!window.picoBrowserUpdateBusy?.()});});
- async function requestSafePrune(){if(!window.picoBrowserUpdateBusy?.()&&(await activeVersion())===BUILD)try{sw.controller?.postMessage({type:'PICO_PWA_PRUNE_OLD_CACHE'})}catch{}}
+ sw.addEventListener('message',e=>{if(e.data?.type===protocol+'_CLIENT_VERSION_REQUEST'&&e.ports?.[0])e.ports[0].postMessage({version:BUILD,busy:!!window.picoBrowserUpdateBusy?.()});});
+ async function requestSafePrune(){if(!window.picoBrowserUpdateBusy?.()&&(await activeVersion())===BUILD)try{sw.controller?.postMessage({type:protocol+'_PRUNE_OLD_CACHE'})}catch{}}
  let last=0,running=false,serverVersion=null,ready=false,notice=null,dismissed=false;
  function show(){if(dismissed&&!ready)return;
   if(!notice){
@@ -22,7 +23,7 @@
  }
  sw.addEventListener('controllerchange',()=>{if(hadController){ready=true;dismissed=false;show()}hadController=!!sw.controller;});
  async function activeVersion(){
-  const controller=sw.controller;if(!controller)return null;return new Promise(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(null)},700);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.version||null)};try{controller.postMessage({type:'PICO_PWA_VERSION_REQUEST'},[channel.port2])}catch{clearTimeout(timer);channel.port1.close();resolve(null)}})
+  const controller=sw.controller;if(!controller)return null;return new Promise(resolve=>{const channel=new MessageChannel(),timer=setTimeout(()=>{channel.port1.close();resolve(null)},700);channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.version||null)};try{controller.postMessage({type:protocol+'_VERSION_REQUEST'},[channel.port2])}catch{clearTimeout(timer);channel.port1.close();resolve(null)}})
  }
  async function check(){
   if(document.hidden||running||Date.now()-last<5000)return;

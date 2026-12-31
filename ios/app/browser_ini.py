@@ -163,7 +163,13 @@ def read_preferences():
     return result
 
 
-def restore(saved):
+def restore(saved, defaults="{}"):
+    try:
+        local_defaults = json.loads(defaults)
+    except (ValueError, TypeError):
+        local_defaults = {}
+    if not isinstance(local_defaults, dict):
+        local_defaults = {}
     try:
         data = json.loads(saved or "{}")
     except (ValueError, TypeError):
@@ -173,6 +179,8 @@ def restore(saved):
     active = ConfigObj(encoding="utf-8")
     disabled = []
     for k, v in DEFAULTS.items():
+        if k in ("narrator-voice", "narrator-frequency") and k in local_defaults and valid(k, local_defaults[k]):
+            v = local_defaults[k]
         pref = data.get(k, {})
         if isinstance(pref, dict) and "value" in pref and valid(k, pref["value"]):
             v = pref["value"]

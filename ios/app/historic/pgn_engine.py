@@ -52,11 +52,7 @@ sync = None
 sync_attempted = False
 runtime_audio_failed = False
 p_game_sequence = "backward"  # possible values:  random, forward, backward
-# p_pgn_game_file = '/Users/molli/Desktop/games/mate_in_two.pgn'
-# p_pgn_game_file = '/Users/molli/Desktop/games/games.pgn'
-# p_pgn_game_file = '/Users/molli/Desktop/games/fool.pgn'
-# p_engine_path   = '/Users/molli/Documents/stockfish-9-mac/Mac/stockfish-9-bmi2'
-# p_audio_comment = '/Users/molli/Desktop/hoerspiel_NwZ.mp3'
+# Example local media: /path/to/games/game.pgn and /path/to/audio/commentary.mp3
 flag_audio_playing = False
 audio_started = False
 p_think_time = 3

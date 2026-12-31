@@ -9,6 +9,13 @@ const dosRegistry=Object.freeze({
  'battle4000-dos-original':{name:'Battle Chess 4000',create:(...a)=>new Battle4000DosEngine(...a),load:loadBattle4000Local,importFile:importBattle4000Local},
  'chessmaster3000-dos-original':{name:'Chessmaster 3000',create:(...a)=>new ChessmasterDosEngine(...a),load:loadChessmasterLocal,importFile:importChessmasterLocal}
 });
+const dosProtocols=Object.freeze({"dos-keyboard-text-v1":"kaissa-dos-original","dos-mouse-menu-v1":"fritz1-dos-original","dos-video-coach-v1":"gambit-dos-original","dos-animated-1988-v1":"battle88-dos-original","dos-animated-4000-v1":"battle4000-dos-original","dos-console-bitmap-v1":"chessmaster3000-dos-original"});
+function dosAdapterFor(entry){
+ if(entry?.kind!=='dos'||typeof entry.dosProtocol!=='string'||!Object.hasOwn(dosProtocols,entry.dosProtocol))return null;
+ const assetId=dosProtocols[entry.dosProtocol];
+ if(entry.dosAssetId!==assetId||!Object.hasOwn(dosRegistry,assetId))return null;
+ return {assetId,factory:dosRegistry[assetId]};
+}
 function isDosEngine(session){return !!session?.privateDosId && Object.prototype.hasOwnProperty.call(dosRegistry,session.privateDosId);}
 let dosIndexPromise=null;const dosInflight=new Map();
 async function dosManifest(){if(!dosIndexPromise)dosIndexPromise=fetch('./private-dos-index.json').then(r=>{if(!r.ok)throw Error('Private DOS index unavailable');return r.json()}).catch(e=>{dosIndexPromise=null;throw e});return dosIndexPromise;}

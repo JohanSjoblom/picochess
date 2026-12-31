@@ -128,23 +128,26 @@ def main():
         archive(www / "christina-original.zip", ogg)
         archive(www / "christina-compatible.zip", mp3)
 
+    def engine_asset(path):
+        return isinstance(path, str) and path.startswith("engine/") and ".." not in Path(path).parts and (www / path).resolve().is_relative_to((www / "engine").resolve()) and (www / path).is_file()
+
     catalog = []
-    full = (www / "engine/full/stockfish-19-single.js").is_file()
     for e in json.loads((www / "engine-catalog.json").read_text()):
-        if e["id"] == "stockfish" and not (www / e["worker"]).is_file():
-            lite = "Stockfish 18 Lite"
-            e.update(worker="engine/stockfish.js", name=lite, large=lite, medium="Stockf18", small="SF18")
-        if e["id"] == "stockfish16-classical" and not (www / e["worker"]).is_file():
-            # PicoTutor always uses this entry, so it must exist in every build.
-            tutor = "Stockfish 18 Lite (Tutor)"
-            e.update(worker="engine/stockfish.js", name=tutor, large="SF Tutor", medium="SFTutor", small="SFTut")
-        if e["id"] == "stockfish18-lite" and not full:
-            continue  # already the default engine
+        fallback = e.get("buildFallback")
+        if isinstance(fallback, dict) and not engine_asset(e["worker"]):
+            if set(fallback) != {"worker", "name", "large", "medium", "small"} or not engine_asset(fallback["worker"]):
+                sys.exit("Invalid required engine fallback")
+            e.update(fallback)
+        optional = e.get("omitWhenFallbackWorkerPresent")
+        if optional and not engine_asset(optional):
+            continue  # duplicate fallback engine; already provided by common default
+        if e.get("buildAlwaysRequired") and not engine_asset(e["worker"]):
+            sys.exit("Required packaged engine unavailable")
         # Optional engines appear in the menu only when their files were supplied.
         if a.with_library:
             catalog.append(e)
             continue
-        if e["kind"] == "wasm" and not (www / e["worker"]).is_file():
+        if e["kind"] == "wasm" and not engine_asset(e["worker"]):
             continue
         if e["kind"] == "retro" and not (www / "retro-runtime/mmchess.js").is_file():
             continue
@@ -157,17 +160,17 @@ def main():
 
     files = sorted(str(f.relative_to(www)) for f in www.rglob("*") if f.is_file())
     # The service worker cannot check itself or the version file used for updates.
-    cached = [f for f in files if f not in ("sw.js", "version.json")]
+    cached = [f for f in files if f not in ("sw.js", "sw-config.js", "version.json")]
     hashes = {"/" + f: hashlib.sha256((www / f).read_bytes()).hexdigest() for f in cached}
     version = json.loads((www / "version.json").read_text())["version"]
-    sw = (www / "sw.js").read_text()
+    sw = (www / "sw-config.js").read_text()
     for key, value in {"@FILES@": ["/" + f for f in cached], "@HASHES@": hashes}.items():
         if sw.count(key) != 1:
-            sys.exit(f"sw.js placeholder {key} not found")
+            sys.exit(f"sw-config.js placeholder {key} not found")
         sw = sw.replace(key, json.dumps(value))
     if f"const VERSION = '{version}'" not in sw or f'content="{version}"' not in (www / "index.html").read_text():
-        sys.exit("Version differs between version.json, index.html and sw.js")
-    (www / "sw.js").write_text(sw)
+        sys.exit("Version differs between version.json, index.html and sw-config.js")
+    (www / "sw-config.js").write_text(sw)
     (a.output / "public-assets.json").write_text(json.dumps(files, indent=1))
     size = sum(f.stat().st_size for f in www.rglob("*") if f.is_file())
     print(f"PicoChess {version} for iPad: {len(files)} files, {size / 1e6:.0f} MB, {len(catalog)} engines -> {www}")

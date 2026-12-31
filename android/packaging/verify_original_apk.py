@@ -5,9 +5,19 @@ import json
 import hashlib
 import re
 import sys
+import argparse
+from narrator_optional import OptionalNarratorAudit,OptionalNarratorError
 import tarfile
 from zipfile import ZipFile
-apk=Path(sys.argv[1])
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('apk',type=Path)
+parser.add_argument('--optional-narrator',action='store_true',help='Explicit rights-filtered build; all included banks must match exact hash inventory')
+parser.add_argument('--narrator-hashes',type=Path,help='Local JSON inventory: narrator-assets paths mapped to SHA256')
+args=parser.parse_args()
+if args.narrator_hashes and not args.optional_narrator:parser.error('--narrator-hashes requires --optional-narrator')
+try:optional=OptionalNarratorAudit(json.loads(args.narrator_hashes.read_text()) if args.narrator_hashes else None) if args.optional_narrator else None
+except (OSError,ValueError) as exc:raise SystemExit(str(exc))
+apk=args.apk
 with ZipFile(apk) as z:
     names=set(z.namelist())
     for name in ("lib/arm64-v8a/libpico_stockfish.so","lib/arm64-v8a/libpico_stockfish_classic.so","lib/arm64-v8a/libpico_scid.so","lib/arm64-v8a/libpython3.11.so",
@@ -45,6 +55,10 @@ with ZipFile(apk) as z:
         narrator_banks={}
         voice_packs=False
         for m in t:
+            if optional is not None and (m.name=="narrator-assets" or m.name.startswith("narrator-assets/")):
+                try:optional.add(m,t)
+                except OptionalNarratorError as exc:raise SystemExit(str(exc))
+                continue
             if m.name.startswith("narrator-assets/"):
                 parts=m.name.split("/")
                 # Optional packs from stage_core.py --voice-packs.
@@ -77,17 +91,21 @@ with ZipFile(apk) as z:
                 if name in book_sizes or not m.isfile():
                     raise SystemExit("Ungültiger oder doppelter Bucheintrag: "+name)
                 book_sizes[name]=m.size
-        if set(narrator_banks)!={"nicole-clips","clips"}:
-            raise SystemExit("Narrator-Indizes fehlen.")
-        if not set(narrator_banks["clips"])<=set(narrator_banks["nicole-clips"]):
-            raise SystemExit("Narrator-Motivlisten stimmen nicht überein.")
-        narrator_expected={f"narrator-assets/{voice}/{row['file']}"
-                           for voice,bank in narrator_banks.items()
-                           for rows in bank.values() for row in rows}
-        missing=narrator_expected-narrator_files.keys()
-        surplus=narrator_files.keys()-narrator_expected
-        if missing or (surplus and not voice_packs) or len(narrator_expected)<400:
-            raise SystemExit("Narrator-Clips stimmen nicht mit den Indizes überein.")
+        if optional is not None:
+            try:print("Optional Narrator:",optional.finish(),"declared Ogg clips verified")
+            except OptionalNarratorError as exc:raise SystemExit(str(exc))
+        else:
+            if set(narrator_banks)!={"nicole-clips","clips"}:
+                raise SystemExit("Narrator-Indizes fehlen.")
+            if not set(narrator_banks["clips"])<=set(narrator_banks["nicole-clips"]):
+                raise SystemExit("Narrator-Motivlisten stimmen nicht überein.")
+            narrator_expected={f"narrator-assets/{voice}/{row['file']}"
+                               for voice,bank in narrator_banks.items()
+                               for rows in bank.values() for row in rows}
+            missing=narrator_expected-narrator_files.keys()
+            surplus=narrator_files.keys()-narrator_expected
+            if missing or (surplus and not voice_packs) or len(narrator_expected)<400:
+                raise SystemExit("Narrator-Clips stimmen nicht mit den Indizes überein.")
         if wanted or not commit:raise SystemExit("Ungültiges Originalarchiv: "+str(wanted))
         names=set(re.findall(r"^\[([^\[\]\n]+)\]\s*$", catalog or "", re.M))
         if (not source or len(book_sizes)<2 or names!=book_sizes.keys()

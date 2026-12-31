@@ -68,7 +68,8 @@ public final class MainActivity extends Activity {
     private ServiceConnection coreConnection;
     private static final int PICK_ROMS=7102,PICK_ARTWORK=7104,PICK_DOS_FILE=7106;
     private ValueCallback<Uri[]> dosFileCallback;
-    private boolean pickingDos;
+    private boolean pickingDos, pickingPgn;
+    private final java.util.concurrent.atomic.AtomicBoolean pgnImporting=new java.util.concurrent.atomic.AtomicBoolean();
     private final Handler externalTimer=new Handler(Looper.getMainLooper());
     private boolean front, pickingRetro;
     private String retroTicket;
@@ -347,17 +348,20 @@ public final class MainActivity extends Activity {
             web.setWebChromeClient(new WebChromeClient(){
                 @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
                     if(view!=web||!front||view.getUrl()==null||!local(Uri.parse(view.getUrl()),bound)||dosFileCallback!=null)return false;
-                    boolean zip=false;
-                    for(String type:params.getAcceptTypes()) if(".zip".equalsIgnoreCase(type)||"application/zip".equalsIgnoreCase(type))zip=true;
-                    if(!zip||params.isCaptureEnabled()||params.getMode()!=FileChooserParams.MODE_OPEN)return false;
+                    boolean zip=false,pgn=false;
+                    for(String type:params.getAcceptTypes()){
+                        if(".zip".equalsIgnoreCase(type)||"application/zip".equalsIgnoreCase(type))zip=true;
+                        if("application/x-picochess-pgn".equalsIgnoreCase(type))pgn=true;
+                    }
+                    if((!zip&&!pgn)||params.isCaptureEnabled()||params.getMode()!=FileChooserParams.MODE_OPEN)return false;
                     // Read one document selected by the user into the authenticated private
                     // backend, not content:// access for general WebView JavaScript.
-                    dosFileCallback=callback;pickingDos=true;
+                    dosFileCallback=callback;pickingDos=true;pickingPgn=pgn;
                     Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     picker.addCategory(Intent.CATEGORY_OPENABLE);picker.setType("*/*");
                     picker.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});
                     try{startActivityForResult(picker,PICK_DOS_FILE);return true;}
-                    catch(RuntimeException bad){dosFileCallback=null;pickingDos=false;callback.onReceiveValue(null);return true;}
+                    catch(RuntimeException bad){dosFileCallback=null;pickingDos=false;pickingPgn=false;callback.onReceiveValue(null);return true;}
                 }
             });
             web.setWebViewClient(new WebViewClient(){
@@ -705,11 +709,17 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode,resultCode,data);
         if(requestCode==PICK_DOS_FILE){
             ValueCallback<Uri[]> callback=dosFileCallback;dosFileCallback=null;pickingDos=false;
+            boolean pgn=pickingPgn;pickingPgn=false;
             if(callback!=null)callback.onReceiveValue(null); // no URI is exposed to page JavaScript
             Uri uri=data==null?null:data.getData();
             if(resultCode==RESULT_OK&&uri!=null&&"content".equals(uri.getScheme())&&started&&port>0&&cookieToken!=null){
                 final int currentPort=port;final String currentToken=cookieToken;
-                new Thread(()->importDosDocument(uri,currentPort,currentToken),"pico-private-dos-import").start();
+                if(pgn){
+                    if(!pgnImporting.compareAndSet(false,true))return;
+                    Toast.makeText(this,german()?"PGN-Sammlung wird importiert …":"Importing PGN collection …",Toast.LENGTH_LONG).show();
+                    final long currentGeneration=generation;
+                    new Thread(()->importPgnDocument(uri,currentPort,currentToken,currentGeneration),"pico-pgn-import").start();
+                }else new Thread(()->importDosDocument(uri,currentPort,currentToken),"pico-private-dos-import").start();
             }
             return;
         }
@@ -754,6 +764,55 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private static boolean german(){return "de".equals(java.util.Locale.getDefault().getLanguage());}
+
+    /** The optional user-provided PGN/audio collection stays entirely in app-private storage.
+     * The WebView never receives the selected content URI. The native picker stages the
+     * validated document and calls the existing authenticated local importer with an empty body. */
+    private void importPgnDocument(Uri uri,int targetPort,String token,long targetGeneration){
+        File inbox=new File(getFilesDir(),"pico-pgn-import"), upload=new File(inbox,"upload.zip");
+        HttpURLConnection conn=null; String error=null; JSONObject result=null;
+        try{
+            if(generation!=targetGeneration||!token.equals(cookieToken)||targetPort!=port)throw new IOException("PicoChess session changed");
+            if(!inbox.isDirectory()&&!inbox.mkdirs())throw new IOException("No storage for the PGN import");
+            long available=inbox.getUsableSpace()-200L*1024*1024;
+            try(InputStream input=getContentResolver().openInputStream(uri);java.io.OutputStream out=new java.io.FileOutputStream(upload)){
+                if(input==null)throw new IOException("PGN ZIP could not be opened");
+                byte[] buffer=new byte[262144]; long size=0; int n;
+                while((n=input.read(buffer))!=-1){
+                    size+=n;
+                    if(size>3L*1024*1024*1024)throw new IOException("PGN ZIP is too large");
+                    if(size>available)throw new IOException(german()?"Zu wenig freier Speicher":"Not enough free storage");
+                    out.write(buffer,0,n);
+                }
+            }
+            if(generation!=targetGeneration||!token.equals(cookieToken)||targetPort!=port)throw new IOException("PicoChess session changed");
+            String origin="http://"+HOST+":"+targetPort;
+            conn=(HttpURLConnection)new URL(origin+"/android/pgn/import").openConnection(Proxy.NO_PROXY);
+            conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(5000);conn.setReadTimeout(900000);
+            conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setFixedLengthStreamingMode(0);
+            conn.setRequestProperty("Cookie","pico_session="+token);conn.setRequestProperty("Origin",origin);
+            conn.getOutputStream().close();int code=conn.getResponseCode();
+            ByteArrayOutputStream body=new ByteArrayOutputStream();
+            try(InputStream response=code==200?conn.getInputStream():conn.getErrorStream()){
+                if(response!=null){byte[] buffer=new byte[4096];int n;while(body.size()<65536&&(n=response.read(buffer,0,Math.min(buffer.length,65536-body.size())))!=-1)body.write(buffer,0,n);}
+            }
+            JSONObject answer=new JSONObject(new String(body.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
+            if(code!=200)throw new IOException(answer.optString("error","PGN ZIP rejected"));
+            result=answer;
+        }catch(Exception e){error=e.getMessage()==null?"PGN import failed":e.getMessage();}
+        finally{if(conn!=null)conn.disconnect();upload.delete();inbox.delete();pgnImporting.set(false);}
+        final boolean success=result!=null; final String message;
+        if(success){int games=result.optInt("games",0),audio=result.optInt("audio",0);
+            message=german()?"PGN-Sammlung importiert: "+games+" Partien, "+audio+" Tondateien":"PGN collection imported: "+games+" games, "+audio+" audio files";
+        }else message=(german()?"PGN-Import fehlgeschlagen: ":"PGN import failed: ")+error;
+        runOnUiThread(()->{
+            if(generation!=targetGeneration||web==null||!started||!token.equals(cookieToken)||targetPort!=port)return;
+            if(success)web.evaluateJavascript("window.dispatchEvent(new Event('picoPgnImported'))",null);
+            Toast.makeText(this,message,Toast.LENGTH_LONG).show();
+        });
+    }
+
     /** Hide the empty BOOX-specific System UI strip without hiding navigation. */
     private void hideEmptyBooxStatusBar(){
         if(Build.VERSION.SDK_INT<30||
@@ -790,7 +849,7 @@ public final class MainActivity extends Activity {
         ++generation;
         ++sessionSequence;
         if(dosFileCallback!=null){dosFileCallback.onReceiveValue(null);dosFileCallback=null;}
-        pickingDos=false;
+        pickingDos=false;pickingPgn=false;
         sessionBackground=false;sessionUiPaused=false;
         stopService(new Intent(this,PicoSessionService.class));
         if(engineViewFeed!=null){engineViewFeed.close();engineViewFeed=null;}

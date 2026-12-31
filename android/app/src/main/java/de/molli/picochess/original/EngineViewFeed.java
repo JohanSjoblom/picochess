@@ -39,7 +39,7 @@ final class EngineViewFeed {
         this.origin="http://127.0.0.1:"+port;
         timer.post(tick);
     }
-    boolean available(){return !closed&&packageAssets!=null&&(packageAssets.root.readOnly||interactiveOptIn);}
+    boolean available(){return !closed&&packageAssets!=null&&packageAssets.root.permitsVisibleArtwork(interactiveOptIn);}
     boolean showing(){return !closed&&view!=null&&view.showing();}
     void hide(){if(packageAssets!=null&&packageAssets.isTurk())sendCommand("turkVisibility",false);if(view!=null)try{view.show(false);}catch(RuntimeException optionalFailure){disableViewer();}}
     void show(){

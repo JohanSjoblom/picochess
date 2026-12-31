@@ -115,7 +115,8 @@ def java_fixtures(report):
         for probe, source in probes.items():
             def work():
                 javac, java = (tool(k, (jab/k,)) for k in ("javac", "java"))
-                run(javac, "-d", tmp, str(JAVAROOT / f"{source}.java"),
+                dependencies=[str(JAVAROOT/"EngineRevision.java")] if probe=="ViewerCapabilitiesProbe" else []
+                run(javac, "-d", tmp, str(JAVAROOT / f"{source}.java"), *dependencies,
                     str(ROOT / "Tests" / f"{probe}.java"), timeout=35)
                 return run(java, "-cp", tmp, f"{PKG}.{probe}")
             report.run(probe, work)
@@ -131,7 +132,7 @@ def installed_apk():
         raise RuntimeError("Mehrere APKs der neuesten Versionsnummer; --apk PFAD angeben")
     return candidates[0]
 
-def check_apk(report, path):
+def check_apk(report, path, optional_narrator=False, narrator_hashes=None):
     with path.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
     report.metadata["apk"] = {"name":path.name, "sha256":digest}
@@ -151,7 +152,10 @@ def check_apk(report, path):
         match = re.search(r"android:configChanges[^\n]*?0x([0-9a-f]+)$",activity[1].split("E: intent-filter",1)[0],re.M) if len(activity)==2 else None
         if not match or not int(match.group(1),16)&8:
             raise RuntimeError("Touchscreen-Konfigurationswechsel muss MainActivity erhalten")
-    original = run(sys.executable, "-B", str(ROOT/"packaging/verify_original_apk.py"), str(path), timeout=90)
+    args=[str(path)]
+    if optional_narrator:args.append("--optional-narrator")
+    if narrator_hashes:args.extend(["--narrator-hashes",str(narrator_hashes.resolve())])
+    original = run(sys.executable, "-B", str(ROOT/"packaging/verify_original_apk.py"), *args, timeout=90)
     with ZipFile(path) as f:
         names = set(f.namelist())
     for name in ("lib/arm64-v8a/libMAME4droid.so","lib/arm64-v8a/libmame4droid-jni.so",
@@ -343,7 +347,10 @@ def main():
     parser.add_argument("--device",nargs="?",const="auto",help="Installierte App prüfen; ohne Wert genau ein erreichbares Gerät")
     parser.add_argument("--launch",action="store_true",help="Bei --device das gewählte Gerät wecken und PicoChess in den Vordergrund holen")
     parser.add_argument("--report",type=Path,help="JSON-Prüfbericht speichern")
+    parser.add_argument("--optional-narrator",action="store_true",help="Bewusst eingeschränkter Stimmenumfang; alle vorhandenen Dateien exakt prüfen")
+    parser.add_argument("--narrator-hashes",type=Path,help="Lokale SHA256-Liste für enthaltene optionale Narrator-Dateien")
     args=parser.parse_args()
+    if args.narrator_hashes and not args.optional_narrator:parser.error("--narrator-hashes benötigt --optional-narrator")
     if args.launch and not args.device: parser.error("--launch benötigt --device")
     if not (args.host or args.apk or args.latest_apk or args.device or args.browser): parser.error("Mindestens --host, --apk, --latest-apk, --browser oder --device wählen.")
     report=Report()
@@ -351,7 +358,7 @@ def main():
         report.run("Android Python-Fixtures",python_fixtures)
         java_fixtures(report)
     if args.apk or args.latest_apk:
-        report.run("APK-Integrität und Paketinhalt", lambda: check_apk(report,args.apk.resolve() if args.apk else installed_apk()))
+        report.run("APK-Integrität und Paketinhalt", lambda: check_apk(report,args.apk.resolve() if args.apk else installed_apk(),args.optional_narrator,args.narrator_hashes))
     if args.browser:
         browser_fixtures(report,args.browser)
     if args.device:

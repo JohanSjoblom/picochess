@@ -18,6 +18,9 @@ final class NovagMechanicalAudio implements AutoCloseable {
     private String epoch="";
     private long offset,lastHeartbeat,written;
     private AudioTrack track;
+    private short[] pending;
+    private int pendingOffset, capacity;
+    private boolean started;
     NovagMechanicalAudio(Context c,Handler ui,File session)throws IOException{
         this.ui=ui;gate=new File(session,"novag-audio-gate");events=new File(session,"novag-audio-events");
         mixer=new NovagMechanicalMixer(n->c.getAssets().open("retro/novag-mechanical/"+n));
@@ -35,7 +38,7 @@ final class NovagMechanicalAudio implements AutoCloseable {
         ui.post(tick);
     }
     private void release(){
-        active=false;mixer.clear();lastHeartbeat=0;written=0;
+        active=false;mixer.clear();lastHeartbeat=0;written=0;pending=null;pendingOffset=0;capacity=0;started=false;
         if(track!=null){
             try{track.pause();track.flush();}catch(RuntimeException ignored){}
             track.release();track=null;
@@ -49,7 +52,10 @@ final class NovagMechanicalAudio implements AutoCloseable {
             .setAudioFormat(new AudioFormat.Builder().setSampleRate(NovagMechanicalMixer.RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
             .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(Math.max(min,NovagMechanicalMixer.BLOCK*4*3)).build();
         if(track.getState()!=AudioTrack.STATE_INITIALIZED){release();return false;}
-        track.play();return true;
+        capacity=track.getBufferSizeInFrames();
+        if(capacity<=0){release();return false;}
+        Log.i("PicoNovagAudio","Mechanical audio buffer: "+capacity+" frames");
+        return true;
     }
     private void poll(){
         if(!enabled||closed)return;
@@ -72,13 +78,20 @@ final class NovagMechanicalAudio implements AutoCloseable {
                     }
                 }
             }
-            if(active&&SystemClock.elapsedRealtime()-lastHeartbeat>280)release();
+            // The Evo audio device requires a primed streaming buffer before playback starts.
+            // A single 20 ms block cannot reliably reach the hardware start threshold.
+            if(active&&SystemClock.elapsedRealtime()-lastHeartbeat>900)release();
             if(active&&startTrack()){
-                // At most two 20ms blocks queued, no blocking write on worker looper.
-                long played=Integer.toUnsignedLong(track.getPlaybackHeadPosition());
-                if(written-played<NovagMechanicalMixer.BLOCK){
-                    short[] pcm=mixer.render();int n=track.write(pcm,0,pcm.length,AudioTrack.WRITE_NON_BLOCKING);
-                    if(n!=pcm.length){release();}else written+=n/2;
+                for(int block=0;block<12;block++){
+                    long played=started?Integer.toUnsignedLong(track.getPlaybackHeadPosition()):0;
+                    if(started && written-played>=capacity)break;
+                    if(pending==null){pending=mixer.render();pendingOffset=0;}
+                    int n=track.write(pending,pendingOffset,pending.length-pendingOffset,AudioTrack.WRITE_NON_BLOCKING);
+                    if(n<0){Log.w("PicoNovagAudio","PCM write returned "+n);release();break;}
+                    if(n==0){if(!started&&written>0){track.play();started=true;}break;}
+                    written+=n/2;pendingOffset+=n;
+                    if(pendingOffset==pending.length){pending=null;pendingOffset=0;}
+                    if(!started&&written>=capacity){track.play();started=true;}
                 }
             }
         }catch(IOException|RuntimeException e){Log.w("PicoNovagAudio","Mechanical sound disabled for this worker",e);setEnabled(false);return;}

@@ -32,14 +32,14 @@ async def open_oex(launcher, id, launch=None, timeout=5):
 
 
 
-def create_artwork_capture(launcher, provider):
+def create_artwork_capture(launcher, provider, capabilities=frozenset()):
     """Optional OEX view; discovery is not part of the UCI launch contract."""
     if provider is not None:
         try:
             if (getattr(launcher, "viewerNeedsTelemetry", lambda _: True)(provider)
                     and getattr(launcher, "viewerLevelConfig", lambda _: None)(provider)):
                 from android_uci_artwork import UciArtwork
-                return UciArtwork()
+                return UciArtwork(pioneer_fun='structured-position-telemetry-v1' in capabilities)
         except Exception:
             log.warning("Optional UCI artwork capture unavailable")
     return None
@@ -52,16 +52,35 @@ def create_heritage_view(launcher,provider):
         return False
 
 
+def bound_viewer(launcher, provider, process_revision):
+    """Never attach presentation metadata from a replacement APK to an old child."""
+    disabled = (False, frozenset(), None)
+    if provider is None or not process_revision:return disabled
+    try:
+        if str(launcher.engineRevision(provider)) != process_revision:return disabled
+        from android_viewer_capabilities import resolve
+        heritage = create_heritage_view(launcher,provider)
+        caps = resolve(launcher,provider)
+        artwork = create_artwork_capture(launcher,provider,caps)
+        if str(launcher.engineRevision(provider)) != process_revision:return disabled
+        return heritage, caps, artwork
+    except Exception:
+        return disabled
+
+
 class AndroidTransport:
-    def __init__(self, process, protocol, artwork=None, provider=None):
+    def __init__(self, process, protocol, artwork=None, provider=None, *, verified_heritage=False, capabilities=frozenset()):
         self._loop = asyncio.get_running_loop()
         self._process = process
         self._protocol = protocol
         self._artwork = artwork
-        from android_historic_art import IDS, HistoricCapture
-        self._historic = HistoricCapture(IDS[provider],self._loop,lambda b:protocol.pipe_data_received(1,b)) if provider in IDS else None
-        from android_turk_order import TURK_ID, TurkCapture
-        if provider == TURK_ID:self._historic=TurkCapture(self._loop,lambda b:protocol.pipe_data_received(1,b))
+        from android_historic_art import HistoricCapture
+        from android_viewer_capabilities import historic_protocol
+        role=historic_protocol(capabilities) if verified_heritage else None
+        self._historic = HistoricCapture(role,self._loop,lambda b:protocol.pipe_data_received(1,b)) if role else None
+        from android_turk_order import TurkCapture
+        if verified_heritage and 'presentation-order-v1' in capabilities:
+            self._historic=TurkCapture(self._loop,lambda b:protocol.pipe_data_received(1,b))
         self._returncode = None
         self._closed = False
         self._writes = asyncio.Queue(maxsize=64)
@@ -354,8 +373,9 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None,
             self.engine = CooperativeUciProtocol()
             self.engine.output_label = self.whoami
             self.engine.discard_stopped_info = self.whoami == "best picotutor"
-        self._android_heritage_view = create_heritage_view(launcher,id)
-        self.transport = AndroidTransport(process, self.engine, create_artwork_capture(launcher, id),id)
+        self._android_heritage_view, self._android_viewer_capabilities, artwork = bound_viewer(launcher,id,self._android_executable_revision)
+        self.transport = AndroidTransport(process, self.engine, artwork, id,
+                                          verified_heritage=self._android_heritage_view, capabilities=self._android_viewer_capabilities)
         try:
             await asyncio.wait_for(self.engine.initialize(), 82 if rid else (100 if did == "gambit-dos-original" else (45 if did else 10)))
             if rid:

@@ -176,9 +176,32 @@ class EngineOptionsBridge:
                             opts['Overlay']=signed_view['overlay']
                 except Exception:
                     pass
+            from android_viewer_capabilities import engine_has
+            verified_heritage = getattr(engine, '_android_heritage_view', False) is True
+            order_capability = verified_heritage and engine_has(engine,'presentation-order-v1')
+            graphics_follows_overlay = engine_has(engine,'native-graphics-follows-overlay-v1')
+            # Canonical native graphics option is generic. Only a signed viewer
+            # from the real installed OEX route can supply artwork metadata.
+            # Explicit native options/legacy aliases retain precedence; this
+            # does not enable host Overlay, which remains independent.
+            native_graphics = native_options.get('Show Artwork')
+            signed_viewer = False
+            if provider_id and native_graphics and getattr(native_graphics,'type',None)=='check':
+                try:
+                    signed_viewer = bool(self.launcher.viewerLevelConfig(provider_id))
+                except Exception:
+                    signed_viewer = False
+                if signed_viewer:
+                    explicit = explicit_graphics(opts)
+                    requested = selected_artwork if explicit is None else explicit
+                    if requested is not None:
+                        opts['Show Artwork'] = 'true' if requested else 'false'
+            # Canonicalize explicit aliases before resolving host artwork, so
+            # an explicit Graphics=false is not masked by a signed fallback.
             show_artwork = interactive_artwork(opts, selected_artwork)
-            if provider_id == 'oex:de.molli.picochess.chessturk:libpico_python_chess_turk.so' and "Show Artwork" in native_options:
-                opts["Show Artwork"] = "true" if show_artwork else "false"
+            if graphics_follows_overlay and native_graphics and getattr(native_graphics,'type',None)=='check' and signed_viewer:
+                # Preserve the existing specialized native presentation policy.
+                opts['Show Artwork'] = 'true' if show_artwork else 'false'
             if provider_id and getattr(getattr(engine,'transport',None),'_historic',None):
                 log.info('Historical artwork startup: stock=%s custom=%s selected=%s overlay=%s visible=%s',
                          stock_name is not None,custom_level,selected_artwork,opts.get('Overlay'),show_artwork)
@@ -201,8 +224,15 @@ class EngineOptionsBridge:
                 if historic.kind in {"machack_dec_enhanced","machack_its","chess46"} and "Show Artwork" in native_options:
                     opts["Show Artwork"]="true" if show_artwork else "false"
                 if historic.kind in {"machack_dec_enhanced","machack_its"}:opts["Analysis"]="false"
+            # Turk's presentation ordering belongs to the Android host, not
+            # the provider's UCI wire (Overlay is deliberately filtered there).
+            turk = historic if (historic and historic.kind == "turk" and order_capability) else None
+            if turk:
+                turk.set_host_artwork(False)
             result = await startup(engine, opts, rating)
             if result is not False:
                 engine._android_show_artwork = show_artwork
+                if turk:
+                    turk.set_host_artwork(show_artwork)
             return result
         engine_type.startup = validated_startup

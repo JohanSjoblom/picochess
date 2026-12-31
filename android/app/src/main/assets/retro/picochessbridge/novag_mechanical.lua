@@ -24,6 +24,7 @@ return function(path)
             if not target.hidden then
                 local n=target.view_names[target.view_index]
                 if n=="Artwork by Luis - 3D Arm" or
+                    n=="Artwork by Luis - 3D Arm - PicoChess UCI" or
                     n=="Vertical - 3D Robot - Classic" or n=="Vertical - 3D Robot - Green" or
                     n=="Horizontal - 3D Robot - Classic" or n=="Horizontal - 3D Robot - Green" then return n end
                 return nil

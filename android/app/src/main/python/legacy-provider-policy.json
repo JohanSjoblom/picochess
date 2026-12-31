@@ -1,0 +1,259 @@
+{
+  "empty_command_provider": "oex:de.molli.picochess.matilda:libpico_python_matilda.so",
+  "historical_model_artwork_provider": "oex:de.molli.picochess.python.pionierartwork:libpico_python_pioneer07.so",
+  "historical_model_provider": "oex:de.molli.picochess.python.historic:libpico_python_pioneer07.so",
+  "legacy_closed_profile_choices": {
+    "150c5fea81be108754c31ceb1325c4b4e18acb95b400a66137933beb7f137b9e": [
+      "both",
+      "calibration",
+      "direct"
+    ],
+    "2b51d5c006b1e94cf15ee079f50b61b9b9c81ae42f8c6b0e039cb9096ebdd828": [
+      "Calibrated",
+      "Direct Style",
+      "Fixed Mix",
+      "Style"
+    ],
+    "53d04119a1ae6e720b614ab1f1bf199fe4c676c8ae07a8d6f51204cb8ed2572e": [
+      "Calibrated",
+      "Direct Style",
+      "Fixed Mix",
+      "Style"
+    ],
+    "97bd89a0b7d6f886c1f1c07995b20e2efd710e639944ec62d3009b2e4391416b": [
+      "Calibrated",
+      "Direct Style",
+      "Fixed Mix",
+      "Style"
+    ],
+    "a7383e4886e08004112b91e1f0306d43b5eb1f92716b6d5ae71893af615ba3e2": [
+      "Calibrated",
+      "Direct Style",
+      "Fixed Mix",
+      "Style"
+    ],
+    "f3b5494804bdd5455d16cd7581c695eea9c31e4755217fcb06a6940ea6d5c31d": [
+      "Calibrated",
+      "Direct Style",
+      "Fixed Mix",
+      "Style"
+    ]
+  },
+  "legacy_display_aliases": [
+    [
+      "libmaiarandy.so",
+      "Lc0 Maia (Randy 11 levels)",
+      "Lc0 Maia"
+    ],
+    [
+      "libpico_battle_uci.so",
+      "Pico Battle Chess (OEX Test)",
+      "Pico Battle Chess"
+    ],
+    [
+      "libpico_pioneer_fun.so",
+      "Pioneer Fun Chess (Arne)",
+      "Pioneer Fun Chess"
+    ]
+  ],
+  "legacy_elo_ranges": {
+    "oex:de.molli.picochess.engines.randy:libblackdiamond13b.so": [
+      1000,
+      2900
+    ],
+    "oex:de.molli.picochess.engines.randy:libbluefish13b.so": [
+      1000,
+      2900
+    ],
+    "oex:de.molli.picochess.engines.randy:libharmon13b.so": [
+      1000,
+      2900
+    ],
+    "oex:de.molli.picochess.engines.randy:libokimaguro13b.so": [
+      1000,
+      2900
+    ],
+    "oex:de.molli.picochess.engines.randy:libshashchess421.so": [
+      1320,
+      3190
+    ],
+    "oex:de.molli.picochess.engines.requested:libhoney142.so": [
+      1000,
+      3000
+    ]
+  },
+  "legacy_modern_groups": [
+    [
+      "oex:de.molli.picochess.engines.extra:libpatricia51.so",
+      "a1d7333f4e74a3b56398d9e3a16a7fb4a61bed67ceaac9057c413572cd88472a",
+      "Style & Fun Engines"
+    ],
+    [
+      "oex:de.molli.picochess.engines.gyal.localtest:libgyal.so",
+      "10522b3faa70f0d324deffb5e33ed9df516c74a09af7f5fd7d8e8d93245acdc2",
+      "Style & Fun Engines"
+    ],
+    [
+      "oex:de.molli.picochess.engines.gyal.localtest:libgyal.so",
+      "5884ebd154f77a3ff9681eec89c5e913299569d6e09e81e94b4c155d90e1350c",
+      "Style & Fun Engines"
+    ],
+    [
+      "oex:de.molli.picochess.engines.maia1.localtest:libmaia1.so",
+      "14ec85a8f4110994931c6084f1d5c46d2624cfcfc54c4525e2e4516e8a8cb2e3",
+      "Human-like Engines"
+    ],
+    [
+      "oex:de.molli.picochess.engines.modern:librodentiv.so",
+      "08777e9190cacc18f4da04560f76e5924d5567e56baf114d3ebeb8fe4f013249",
+      "Style & Fun Engines"
+    ],
+    [
+      "oex:de.molli.picochess.maia2:libpico_python_maia2_original.so",
+      "149fd31fd52d886dde87f3325b7b90bfe43299e0908d6868de417a99f545ab53",
+      "Human-like Engines"
+    ],
+    [
+      "oex:de.molli.picochess.maia3:libpico_python_maia3.so",
+      "805b8058b90581eecd78c630e525194a3cfc64b0d1ae01c6e8ee434b543593a2",
+      "Human-like Engines"
+    ],
+    [
+      "oex:de.molli.picochess.matilda:libpico_python_matilda.so",
+      "816bb9459d9316bcd02f2690b7bc7bad61ae5906b325b1ff3575f5ed2d17b871",
+      "Human-like Engines"
+    ],
+    [
+      "oex:de.molli.picochess.engines.modern:libopental11.so",
+      "d3eb4f77f639e925d36d2c91efd3af58660edf069e351d25ceda35ec7994d240",
+      "Style & Fun Engines"
+    ]
+  ],
+  "legacy_no_analysis_manifest_hashes": [
+    [
+      "oex:de.molli.picochess.engines.gyal.localtest:libclassic.so",
+      "49e7830faa1795fb820b7afbe35564a8c41d946100a7cfe45ca8642bc8ff37e9"
+    ],
+    [
+      "oex:de.molli.picochess.engines.gyal.localtest:libelitev2.so",
+      "6bc13dfc496a5b9fd2c683e05aed878b0c42cc8cdbd334ef474b48d77c6aa418"
+    ],
+    [
+      "oex:de.molli.picochess.engines.gyal.localtest:libgyal.so",
+      "c7048dfe3114cc423ebf12a92785c52dadf7424f08dc4855c59112c6d008f636"
+    ],
+    [
+      "oex:de.molli.picochess.engines.gyal.localtest:liblc0maia3.so",
+      "c02ef2e272cb5636cd4e2fd74f5de9c662e80e3cb9fbf5369ed5bb8aa3b538bf"
+    ],
+    [
+      "oex:de.molli.picochess.engines.gyal.localtest:libmaiarandy.so",
+      "35674854e2c0e23196d29ee3187d8c210136da927b5ada94d7c8ec0dc6cccba4"
+    ],
+    [
+      "oex:de.molli.picochess.engines.randy:libdragontooth03.so",
+      "d124816e1eedde62043f51a0e23d68b14845d01a6965c5b3b4a0077ea0f9cbfc"
+    ]
+  ],
+  "legacy_personality_manifest_hashes": [
+    "0b9336c0f4551235cfb44edb456fa1dd5c1a2e21f993dbcfd4a7171eb4b76cfb",
+    "d261a3af7261d6846b5a64afd1141e9d5bd716af5f859f0d44301e6fffbfa67f",
+    "9a3cb686ad6095cc3aa566a63584c5a55b9edaecf3ff7f688ce14bc50eccaf85",
+    "0bb2d7320528a54ecb19b9826f8cea9c44eb81822c5c12e84a07c2d41e3bf13d",
+    "5bb89834af439a9318a12bd019384d5fb6de2509a8e49ebb1b2e6abd12c68dc9",
+    "f859c195f856ff806ea62ec44609e4633a3dea9560adb2c1f421e0897f18d271",
+    "8b57fef1e8f4689ab1f91a8383cab436ca662f05d3cab07b57a7a6ac31fdcd7b",
+    "c56a21bdf8664af287dce18cddfbeaeda55d52544483213c1f8e5039cbbc9b58",
+    "dde59567d338bbc1cf0e3b7d638952b8e5c4ef3d4371f158b5552d6071de8f6a",
+    "a365ed59fd1bce8709079d05348481a79ec1f95ce3c5e5c29d3d5f9b159f2f43",
+    "2d9f82d1708c83eacebd53d672a0a4fe4bc9191d363e855eeb104c9421754ef2",
+    "5fdf5e29de10ff3438375318586fac4e1967f785303de6f0c4386b48a45f4283",
+    "b5348e4b70bed4a0e851bfa5714905316a0efeb35a9815ac17419f69524027f6",
+    "b6d0c7d20156508eb865b4fd0c40168d9e3e074626663f33ef56a9936bcb7625"
+  ],
+  "legacy_rook_file_provider": "oex:de.molli.picochess.engines.standard:libwyld20171120.so",
+  "old_category_correction": [
+    "oex:de.molli.picochess.engines.giraffe:libgiraffe2016.so",
+    "be1f85a2dd01dec393011a412c70b1dac75865ef3c671c03bfe4060b0a3d7594"
+  ],
+  "old_group_correction": [
+    "oex:de.molli.picochess.python.historic:libpico_python_ajedrecista.so",
+    "eafc8b22b6f826b833e9eff52330732bacd297034e1d37bc934a225abb8e9ea2"
+  ],
+  "old_human_group_corrections": [
+    [
+      "oex:de.molli.picochess.engines.gyal.localtest:libclassic.so",
+      "49e7830faa1795fb820b7afbe35564a8c41d946100a7cfe45ca8642bc8ff37e9"
+    ],
+    [
+      "oex:de.molli.picochess.engines.gyal.localtest:libelitev2.so",
+      "6bc13dfc496a5b9fd2c683e05aed878b0c42cc8cdbd334ef474b48d77c6aa418"
+    ]
+  ],
+  "personality_auto_elo_formula": "min(2800, max(800, int(auto / 50 + 1) * 50))",
+  "personality_combo_provider": "oex:de.molli.picochess.engines.modern:librodentiv.so",
+  "previous_slot_c_provider": "oex:de.molli.picochess.engines.extra:libpatricia51.so",
+  "schema": 1,
+  "standard_auto_elo_formula": "min(3450, max(1000, int(auto / 50 + 1) * 50))",
+  "standard_bounded_auto_elo_formula": "min(2600, max(1500, int(auto / 50 + 1) * 50))",
+  "standard_bounded_elo_provider": "oex:de.molli.picochess.engines.standard:libgaljoen0412.so",
+  "standard_elo_provider": "oex:de.molli.picochess.engines.standard:libarasan261.so",
+  "standard_slots": {
+    "A": "a-stockf",
+    "B": "oex:de.molli.picochess.engines.standard:libtexel112.so",
+    "C": "oex:de.molli.picochess.engines.standard:libarasan261.so",
+    "D": "oex:de.molli.picochess.engines.modern:librodentiv.so",
+    "E": "oex:de.molli.picochess.engines.standard:libzurichess_nidwalden.so",
+    "F": "oex:de.molli.picochess.engines.standard:libwyld20171120.so",
+    "G": "oex:de.molli.picochess.engines.standard:libgaljoen0412.so",
+    "H": "oex:de.molli.picochess.engines.standard:libsayuri20180523.so"
+  },
+  "standard_verified": [
+    [
+      "oex:de.molli.picochess.engines.modern:librodentiv.so",
+      "08777e9190cacc18f4da04560f76e5924d5567e56baf114d3ebeb8fe4f013249"
+    ],
+    [
+      "oex:de.molli.picochess.engines.modern:librodentiv.so",
+      "611341885e5acf5c8a5220d34793a86d4cf55fccd00419a02d1a86a7c185b712"
+    ],
+    [
+      "oex:de.molli.picochess.engines.standard:libarasan261.so",
+      "73aaa97a0aa9c38c418c1cffaccf2e87daf44bd141cf9f545d910febd4e22c7f"
+    ],
+    [
+      "oex:de.molli.picochess.engines.standard:libgaljoen0412.so",
+      "98717ae893d951ad92c65286cf6407bf2321b0a2e7e67bdf9c70aaf39dcef4d5"
+    ],
+    [
+      "oex:de.molli.picochess.engines.standard:libsayuri20180523.so",
+      "5c375510422ccb8f51b012e3f5daa567a1f8625077fef153b5a0578998bd35eb"
+    ],
+    [
+      "oex:de.molli.picochess.engines.standard:libtexel112.so",
+      "539ac6eb110127e5c50be212fa1e55bd1a09a2249ac5f8214eeb465bae9adb7d"
+    ],
+    [
+      "oex:de.molli.picochess.engines.standard:libwyld20171120.so",
+      "192a91fbbf96e44e75f57820eb731ff29680b40278a387448574c304a0134269"
+    ],
+    [
+      "oex:de.molli.picochess.engines.standard:libzurichess_nidwalden.so",
+      "75922fd40c312cf5bc95a598ee3163344ed171f6449e2ad9b2efac87791467f2"
+    ]
+  ],
+  "variable_auto_elo_formula": "min(3250, max(1500, int(auto / 50 + 1) * 50))",
+  "variable_elo_provider": "oex:de.molli.picochess.engines.requested:libwasp716.so",
+  "variable_elo_schema_identity": {
+    "author": "John Stanback",
+    "name": "Wasp 7.16"
+  },
+  "variant_provider": "oex:de.molli.picochess.engines.fairy14:libfairy14.so",
+  "variants": [
+    "3check",
+    "antichess",
+    "atomic",
+    "kingofthehill",
+    "racingkings"
+  ]
+}

@@ -869,14 +869,78 @@ local function is_plain_screen(view_name)
   return view_name:match("^Screen %d+ Standard ") ~= nil or view_name:match("^Screen %d+ Pixel Aspect ") ~= nil
 end
 
--- MAME omits its base view from saved cfg even when explicitly selected.
-local function remember_artwork_choice()
+-- Embedded MAME may exit without writing its native cfg. Keep the explicit
+-- user-selected view name, independent of view ordering and native cfg.
+local function artwork_choice_path()
   local pointer = io.open(plugin_path .. "/view-choice-path", "rb")
-  if not pointer then return end
+  if not pointer then return nil end
   local path = pointer:read("*a")
   pointer:close()
-  local marker = io.open(path, "wb")
-  if marker then marker:close() end
+  if path == "" then return nil end
+  return path
+end
+
+local function remember_artwork_choice(name)
+  if type(name) ~= "string" or name == "" then return end
+  local path = artwork_choice_path()
+  if not path then return end
+  local temporary = path .. ".tmp"
+  local marker = io.open(temporary, "wb")
+  if not marker then return end
+  local wrote = marker:write(name)
+  local closed = marker:close()
+  if wrote and closed and os.rename(temporary, path) then return end
+  os.remove(temporary)
+end
+
+-- The old empty marker suppressed automatic realistic preference. Never
+-- override an explicit native cfg view on that legacy migration path.
+local function native_artwork_view_saved(path)
+  local cfg_path = path:gsub("%.pico%-artwork%-choice$", ".cfg")
+  if cfg_path == path then return true end
+  local cfg, _, errno = io.open(cfg_path, "rb")
+  if not cfg then return errno ~= 2 end
+  local data = cfg:read(1048577) or ""
+  cfg:close()
+  if #data > 1048576 then return true end
+  return data:lower():match("<target%f[%W][^>]-[%s]view%s*=") ~= nil
+end
+
+local artwork_choice_restored = false
+local function restore_artwork_choice()
+  if artwork_choice_restored then return end
+  local path = artwork_choice_path()
+  if not path then artwork_choice_restored = true; return end
+  local marker = io.open(path, "rb")
+  if not marker then artwork_choice_restored = true; return end
+  local name = marker:read("*a")
+  marker:close()
+  for _, target in pairs(manager.machine.render.targets) do
+    if not target.hidden and #target.view_names > 0 then
+      local names = target.view_names
+      artwork_choice_restored = true
+      if name == "" and module == "robotadv" and not native_artwork_view_saved(path) then
+        -- One-time migration for the previously empty Robot Adversary marker.
+        -- No default change for other machines; no arbitrary fuzzy matching.
+        for _, preferred in ipairs({"Artwork by Luis - 3D Arm - PicoChess UCI", "Artwork by Luis - 3D Arm"}) do
+          for i, current in ipairs(names) do
+            if current == preferred then
+              target.view_index = i
+              remember_artwork_choice(target.view_names[target.view_index])
+              return
+            end
+          end
+        end
+        return
+      end
+      if name and name ~= "" then
+        for i, current in ipairs(names) do
+          if current == name then target.view_index = i; return end
+        end
+      end
+      return -- Missing/invalid name or another legacy empty marker: native selection stays.
+    end
+  end
 end
 
 local function artwork_view_count()
@@ -903,7 +967,7 @@ local function next_view()
         index = index % count + 1
         if not is_plain_screen(names[index]) then
           target.view_index = index
-          remember_artwork_choice()
+          remember_artwork_choice(target.view_names[target.view_index])
           return
         end
       end
@@ -1518,6 +1582,12 @@ function exports.startplugin()
         if sound.system_mute ~= silent then sound.system_mute = silent end
       end
     end)
+    -- Restore only once when the artwork target exists, before any board/view update.
+    local restored, restore_error = pcall(restore_artwork_choice)
+    if not restored then
+      artwork_choice_restored = true
+      emu.print_error("[PICOCHESS ARTWORK CHOICE] " .. tostring(restore_error))
+    end
     if artwork_update then
       local ok, err = pcall(artwork_update, manager.machine, board)
       if not ok then

@@ -62,6 +62,9 @@ public final class AndroidUciProcess {
         public String providerPresetConfig(String provider) {
             return catalog.providerPresetConfig(provider);
         }
+        public String viewerCapabilities(String provider) {
+            return catalog.viewerCapabilities(provider);
+        }
         public boolean viewerIsHeritage(String provider) {
             return catalog.viewerIsHeritage(provider);
         }

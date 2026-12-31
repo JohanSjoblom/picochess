@@ -99,6 +99,8 @@ def _listen(web_app, port, token, ready, imports=None, games=None, session=None)
             imports.retro.routes(web_app)
         if getattr(imports,"dos",None) is not None:
             imports.dos.routes(web_app, lambda: _DAEMON)
+        if getattr(imports,"pgn",None) is not None:
+            imports.pgn.routes(web_app, imports)
         if imports.engine_options is not None:
             imports.engine_options.routes(web_app)
     if games is not None:

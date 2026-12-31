@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.PackageInfo;
 import android.content.pm.ResolveInfo;
 import android.content.res.XmlResourceParser;
 import android.os.Build;
@@ -21,6 +22,7 @@ final class OexCatalog {
     private static final String ACTIVATION="intent.chess.provider.ACTIVATION";
     private final PackageManager manager;
     private final Context context;
+    private final EngineRevision.FileCache viewerRevisionCache=new EngineRevision.FileCache();
     OexCatalog(Context app) {context=app;manager=app.getPackageManager();}
     static final class Entry {
         final String id, name, pkg, error;
@@ -115,8 +117,9 @@ final class OexCatalog {
     static final class ViewerAssets {
         final Context context;
         final ViewerAssetRoot root;
-        ViewerAssets(Context context,ViewerAssetRoot root){this.context=context;this.root=root;}
-        boolean isTurk(){return root.readOnly && "de.molli.picochess.chessturk".equals(context.getPackageName()) && "pico-engine-view/libpico_python_chess_turk.so/".equals(root.prefix);}
+        final Set<String> capabilities;
+        ViewerAssets(Context context,ViewerAssetRoot root,Set<String> capabilities){this.context=context;this.root=root;this.capabilities=capabilities;}
+        boolean isTurk(){return root.readOnly && capabilities.contains("presentation-order-v1");}
     }
     ViewerAssets viewerAssets(String id) {
         Entry entry=find(id);
@@ -125,6 +128,15 @@ final class OexCatalog {
         // from arbitrary installed packages inside PicoChess' WebView.
         if(manager.checkSignatures(context.getPackageName(),entry.pkg)!=PackageManager.SIGNATURE_MATCH)return null;
         try {
+        // Bind legacy permission to an exact installed executable
+        // and version, and reject a package-update race.
+        PackageInfo before=manager.getPackageInfo(entry.pkg,0);
+        final long version=Build.VERSION.SDK_INT>=28?before.getLongVersionCode():before.versionCode;
+        final long updated=before.lastUpdateTime, size=entry.executable.length(), modified=entry.executable.lastModified();
+        if(before.applicationInfo==null||before.applicationInfo.nativeLibraryDir==null||
+            !new File(before.applicationInfo.nativeLibraryDir).getCanonicalFile().equals(entry.executable.getParentFile())||
+            !entry.executable.equals(entry.executable.getCanonicalFile())||!entry.executable.isFile())return null;
+        final String installation=EngineRevision.digest(id,entry.pkg,Long.toString(version),Long.toString(updated),entry.executable.getPath(),Long.toString(size),Long.toString(modified));
             Context owner=context.createPackageContext(entry.pkg,0);
             int rid=owner.getResources().getIdentifier("enginelist","xml",entry.pkg);
             if(rid==0)return null;
@@ -133,13 +145,24 @@ final class OexCatalog {
                 for(int t=xml.getEventType();t!=XmlPullParser.END_DOCUMENT&&count++<4096;t=xml.next()){
                     if(t==XmlPullParser.START_TAG&&"engine".equalsIgnoreCase(xml.getName())&&
                             entry.executable.getName().equals(xml.getAttributeValue(null,"filename"))){
-                        ViewerAssetRoot root=ViewerAssetRoot.resolve(entry.executable.getName(),xml.getAttributeValue(null,"viewer"));
+                        String executable=entry.executable.getName(),layout=xml.getAttributeValue(null,"viewer");
+                        ViewerAssetRoot root=ViewerAssetRoot.resolve(executable,layout,Collections.emptySet());
                         if(root==null)return null;
-                        // Never fall back to another engine's interactive artwork when a
-                        // specifically requested heritage asset is absent.
+                        // Authenticate exact viewer entry point BEFORE reading optional feature data.
                         try(java.io.InputStream in=owner.getAssets().open(root.prefix+"index.html")){
-                            return in.read()>=0?new ViewerAssets(owner,root):null;
+                            if(in.read()<0)return null;
                         }
+                        Set<String> capabilities=ViewerCapabilities.resolve(owner.getAssets()::open,context.getAssets()::open,id,version,root.prefix,executable,
+                            ()->viewerRevisionCache.contentRevision(id,entry.pkg,entry.executable,installation));
+                        PackageInfo after=manager.getPackageInfo(entry.pkg,0);
+                        long afterVersion=Build.VERSION.SDK_INT>=28?after.getLongVersionCode():after.versionCode;
+                        if(afterVersion!=version||after.lastUpdateTime!=updated||after.applicationInfo==null||after.applicationInfo.nativeLibraryDir==null||
+                            !new File(after.applicationInfo.nativeLibraryDir).getCanonicalFile().equals(entry.executable.getParentFile())||
+                            !entry.executable.equals(entry.executable.getCanonicalFile())||!entry.executable.isFile()||!entry.executable.canExecute()||
+                            entry.executable.length()!=size||entry.executable.lastModified()!=modified||
+                            manager.checkSignatures(context.getPackageName(),entry.pkg)!=PackageManager.SIGNATURE_MATCH)return null;
+                        root=ViewerAssetRoot.resolve(executable,layout,capabilities);
+                        return root==null?null:new ViewerAssets(owner,root,capabilities);
                     }
                 }
             }
@@ -159,6 +182,10 @@ final class OexCatalog {
             }
             return new String(out.toByteArray(),StandardCharsets.UTF_8);
         }catch(IOException ignored){return null;}
+    }
+    String viewerCapabilities(String id) {
+        ViewerAssets owner=viewerAssets(id);
+        return owner==null?"":String.join(",",owner.capabilities);
     }
     boolean viewerIsHeritage(String id) {
         ViewerAssets owner=viewerAssets(id);

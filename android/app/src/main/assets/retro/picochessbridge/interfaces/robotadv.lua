@@ -38,9 +38,13 @@ function interface.setup_machine()
 	interface.edit = false
 	emu.wait(1.0)
 	send_input(":IN.2", 0x2, 2) -- New Game
-    send_input(":IN.2", 0x40, 2) -- Emotions
 	sb_reset_board(":board")
 	emu.wait(1.0)
+	-- Emotions is a toggle; its firmware LED (2.3) is the state indicator.
+	-- Only press when OFF, so repeated ucinewgame cannot disable an already active mode.
+	if output_value("2.3") == 0 then
+		send_input(":IN.2", 0x40, 2) -- Emotions ON
+	end
 	adr = 0xd46e
 	led = 2
 

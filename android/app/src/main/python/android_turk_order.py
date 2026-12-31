@@ -5,7 +5,7 @@ read-only proposal; it cannot choose, alter or commit a move. All state is local
 import time, secrets
 import chess
 from android_historic_art import HistoricCapture
-TURK_ID='oex:de.molli.picochess.chessturk:libpico_python_chess_turk.so'
+from android_viewer_capabilities import engine_has
 
 
 def physical_context(daemon, provider):
@@ -14,7 +14,7 @@ def physical_context(daemon, provider):
         from dgt.util import EBoard
         from pgn import ModeInfo
         s=daemon.state; game=s.game; board_type=daemon.board_type
-        if (provider!=TURK_ID or not isinstance(board_type,EBoard) or board_type==EBoard.NOEBOARD
+        if (not (provider and engine_has(daemon.engine,'presentation-order-v1')) or not isinstance(board_type,EBoard) or board_type==EBoard.NOEBOARD
                 or ModeInfo.get_eboard_type()!=board_type or s.interaction_mode.name!='NORMAL'
                 or s.play_mode.name not in {'USER_WHITE','USER_BLACK'} or s.variant!='chess' or game.chess960
                 or not getattr(daemon.engine,'_android_show_artwork',False)
@@ -26,23 +26,50 @@ def physical_context(daemon, provider):
                 or getattr(s,'takeback_active',False) or getattr(s,'position_checkpoint_restore_pending',False)
                 or getattr(s,'set_position_ack_target_fen',False) or getattr(s,'error_fen',False)):
             return None
-        generation=s.game_generation
-        if type(generation) is not int:return None
-        return {'fen':game.fen(),'generation':generation,'engine_turn':s.is_not_user_turn(),
-                'pending':bool(s.done_computer_fen)}
+        generation=s.game_generation; revision=s.engine_search_revision
+        if type(generation) is not int or type(revision) is not int:return None
+        return {'fen':game.fen(),'generation':generation,'search_revision':revision,
+                'engine_turn':s.is_not_user_turn(),'pending':bool(s.done_computer_fen)}
     except Exception:
         return None
+
+def invalidate_obsolete_owner(daemon, capture, generation, revision):
+    """Use the core's existing invalidation only for the still-owned OLD
+    search when its game generation changed. Do not invalidate any newer
+    search or replacement engine. Its raw bestmove then terminates the old
+    UCI protocol wait; the original search-revision check rejects publication.
+    """
+    try:
+        state=daemon.state
+        if (type(generation) is not int or type(revision) is not int or
+                getattr(getattr(daemon.engine,'transport',None),'_historic',None) is not capture or
+                state.game_generation==generation or state.engine_search_revision!=revision):
+            return False
+        daemon._invalidate_engine_search_results()
+        return state.engine_search_revision!=revision
+    except (AttributeError,TypeError):
+        return False
+
 
 class TurkCapture(HistoricCapture):
     """Reuse proven byte-framing only, not the education-policy budget."""
     def __init__(self,loop,forward):
         super().__init__('turk',loop,forward)
-        self.graphics=False; self.overlay=False; self.preference=False; self.render_visible=False
-        self.seq=secrets.randbelow(1<<29)+1; self.probe=None; self.proposal=None; self.root_board=None; self.search_generation=None;self.reason=''
+        self.host_artwork=False; self.preference=False; self.render_visible=False
+        self.seq=secrets.randbelow(1<<29)+1; self.probe=None; self.proposal=None; self.root_board=None; self.search_generation=None;self.search_revision=None;self.invalidate_owner=None;self.reason=''
     def context(self):
         try:return self.probe() if self.probe else None
         except Exception:return None
-    def capable(self):return self.graphics and self.overlay and self.context() is not None
+    def set_host_artwork(self, enabled):
+        """Use the host's resolved, successful artwork configuration.
+
+        Overlay is a host-only option and is deliberately filtered from OEX
+        UCI. Native option traffic must not enable this presentation gate.
+        """
+        self.host_artwork = enabled is True
+        if not self.host_artwork:
+            self.visible(False)
+    def capable(self):return self.host_artwork and self.context() is not None
     def available(self):return self.capable() and self.preference and self.render_visible and time.monotonic()-self.visible_at<1.6
     def visible(self,on):
         if on and self.capable():self.visible_at=time.monotonic()
@@ -56,13 +83,21 @@ class TurkCapture(HistoricCapture):
         self.preference=bool(on)
         if not self.preference:self.release()
         return True
+    def invalidate_if_obsolete(self):
+        if self.invalidate_owner is not None:
+            try:self.invalidate_owner(self.search_generation,self.search_revision)
+            except Exception:pass  # presentation cannot block the UCI pipe
     def release(self,key=None):
         if self.pending is None or key is not None and key!=self.pending[0]:return False
         if self.proposal:self.proposal['released']=True
+        # A game-generation change at identical FEN/revision is not itself
+        # checked by upstream BEST_MOVE. Invalidate only the old owner before
+        # draining its protocol result; newer searches must remain untouched.
+        self.invalidate_if_obsolete()
         return super().release(key)
     def acknowledge(self,key):
         ctx=self.context();p=self.proposal
-        if not self.available() or not p or not ctx or ctx['fen']!=p['before'] or ctx['generation']!=p['generation']:return False
+        if not self.available() or not p or not ctx or ctx['fen']!=p['before'] or ctx['generation']!=p['generation'] or ctx['search_revision']!=self.search_revision:return False
         return self.release(key)
     def discard(self):
         super().discard();self.proposal=None
@@ -70,9 +105,6 @@ class TurkCapture(HistoricCapture):
         for raw in data.splitlines():
             s=raw.decode('utf-8','replace').strip();p=s.split()
             if not p:continue
-            if s.lower().startswith('setoption name show artwork value '):self.graphics=s.lower().endswith('true')
-            elif s.lower().startswith('setoption name overlay value '):self.overlay=s.lower().endswith('true')
-            if not self.graphics or not self.overlay:self.release();self.render_visible=False
             if p[0]=='quit':self.discard();self.cancelled=True;self.searching=False;self.visible_at=0
             elif p[0]=='stop':self.cancelled=True;self.release();self.searching=False
             elif p[0]=='ucinewgame':self.discard();self.cancelled=True;self.searching=False;self.root_board=None;self.position=None
@@ -90,7 +122,10 @@ class TurkCapture(HistoricCapture):
                 except Exception:pass
             elif p[0]=='go':
                 self.discard();self.go=s;self.go_time=time.monotonic();self.cancelled=False;self.searching=True;self.reason=''
-                ctx=self.context();self.search_generation=ctx['generation'] if ctx and ctx['fen']==self.position else None
+                ctx=self.context()
+                owns=ctx and ctx['fen']==self.position
+                self.search_generation=ctx['generation'] if owns else None
+                self.search_revision=ctx['search_revision'] if owns else None
     def budget(self,move):
         """Reserve real clock time. No delay in short, unknown, ponder/analysis searches."""
         if not self.available() or self.cancelled or not self.go or self.root_board is None:return 0
@@ -110,7 +145,7 @@ class TurkCapture(HistoricCapture):
         if not self.pending:return
         if not ctx:
             self.release();return
-        if not p or ctx['fen']!=p['before'] or ctx['generation']!=p['generation'] or not ctx['engine_turn'] or ctx['pending']:
+        if not p or ctx['fen']!=p['before'] or ctx['generation']!=p['generation'] or ctx['search_revision']!=self.search_revision or not ctx['engine_turn'] or ctx['pending']:
             # End the already-issued UCI go (the core validates its original
             # search revision/FEN before accepting; a newer UCI position/go
             # command already invalidates the pending record in input()).
@@ -124,14 +159,17 @@ class TurkCapture(HistoricCapture):
             try:
                 ctx=self.context(); move=self.root_board.parse_uci(s.split()[1]); duration=self.budget(move)
                 if (duration and move and move in self.root_board.legal_moves and ctx and ctx['engine_turn'] and not ctx['pending']
-                        and ctx['fen']==self.position and ctx['generation']==self.search_generation):
+                        and ctx['fen']==self.position and ctx['generation']==self.search_generation and ctx['search_revision']==self.search_revision):
                     after=self.root_board.copy(stack=False);after.push(move);self.seq+=1
                     self.proposal={'id':self.seq,'before':ctx['fen'],'after':after.fen(),'move':move.uci(),'generation':ctx['generation'],'released':False}
                     self.pending=(self.seq,raw,self.loop.call_later(.25,self.watchdog),time.monotonic()+duration);return
                 if self.preference:self.reason='Immediate: time or presentation unavailable'
             except Exception:pass
+            # Even without a hold an obsolete bestmove must drain, but never
+            # publish into a later game at the same board position.
+            self.invalidate_if_obsolete()
         self.forward(raw)
     def snapshot(self):
         ctx=self.context();p=self.proposal
-        if p and (not ctx or ctx['generation']!=p['generation'] or ctx['fen']!=p['before'] or ctx['pending']):p=None
+        if p and (not ctx or ctx['generation']!=p['generation'] or ctx['search_revision']!=self.search_revision or ctx['fen']!=p['before'] or ctx['pending']):p=None
         return {'capable':self.capable(),'preferred':self.preference,'renderVisible':self.render_visible,'proposal':p,'reason':self.reason}

@@ -2,7 +2,7 @@
 queue and AudioSync algorithm; only process I/O, safe absolute paths and real
 MediaPlayer sample clock adapted. No process-global sys.modules or cwd changes.
 """
-import ast,base64,builtins,configparser,hashlib,logging,queue,threading,time,types
+import ast,base64,builtins,configparser,hashlib,json,logging,os,queue,re,shutil,stat,tempfile,threading,time,types,zipfile
 from pathlib import Path
 from android_pgn_assets import SOURCE,LEVELS,GAMES,INDEXES
 from android_pgn_audio_sync import AudioSync
@@ -161,14 +161,117 @@ class PgnProcess:
             if 'scope' in locals() and scope.get('log') is not None:scope['log'].close()
             self.returncode=status;self.done.set()
 
+# Generic PGN pack support reconstructed from the proven private runtime contract.
+MAX_ENTRIES=600
+MAX_TOTAL=3*1024**3
+RESERVE=200*1024**2
+KINDS={'.pgn':('games',20*1024**2),'.json':('indexes',4*1024**2),'.ogg':('audio',400*1024**2),'.mp3':('audio',400*1024**2),'.wav':('audio',400*1024**2)}
+FOLDERS={'games':('pgn_games',),'audio':('pgn_audio',),'indexes':('pgn_indexes',)}
+LEVEL_FILES=('levels.ini','pgn_engine.uci')
+LEVEL_KEYS={'pgn_game_file','pgn_audio_file','pgn_audio_index','max_guess','think_time','pgn_audio_sync','game_sequence'}
+OWN_GAMES='games'
+class PgnImportError(ValueError): pass
+
+def parse_levels(text):
+    """Return validated relative pack levels; external paths are never used."""
+    c=configparser.ConfigParser(interpolation=None);c.optionxform=str
+    try:c.read_string(text)
+    except configparser.Error as exc:raise PgnImportError('Level list is not readable') from exc
+    if len(c.sections())>500:raise PgnImportError('Too many levels in the list')
+    result={}
+    for name in c.sections():
+        if not (1<=len(name)<=40 and name.isprintable()) or name=='DEFAULT':raise PgnImportError('Invalid level name')
+        v={k:x.strip() for k,x in c[name].items() if k in LEVEL_KEYS}
+        # Older generated .uci files explicitly store blank optional audio/index values.
+        for k in ('pgn_audio_file','pgn_audio_index'):
+            if not v.get(k):v.pop(k,None)
+        if any(len(x)>300 or not x.isprintable() for x in v.values()):raise PgnImportError('Invalid level option')
+        game=Path(v.get('pgn_game_file','').replace('\\','/'))
+        if game.suffix.lower()!='.pgn' or game.parent==Path(OWN_GAMES):continue
+        v['pgn_game_file']=game.name
+        for k,ends in (('pgn_audio_file',('.ogg','.mp3','.wav')),('pgn_audio_index',('.json',))):
+            if v.get(k):
+                f=Path(v[k].replace('\\','/'))
+                if f.suffix.lower() not in ends:raise PgnImportError('Invalid file in level list')
+                v[k]=f.name
+            else:v.pop(k,None)
+        for k in ('max_guess','think_time'):
+            if k in v and not re.fullmatch(r'\d{1,4}',v[k]):raise PgnImportError('Invalid level option')
+        if v.get('pgn_audio_sync','false') not in ('true','false') or v.get('game_sequence','backward') not in ('backward','forward','random'):raise PgnImportError('Invalid level option')
+        result[name]=v
+    return result
+
+def _check_content(path,kind):
+    if kind=='audio':
+        with path.open('rb') as f:head=f.read(12)
+        if not (head[:4]==b'OggS' or head[:3]==b'ID3' or (head[:1]==b'\xff' and len(head)>1 and head[1]&224==224) or (head[:4]==b'RIFF' and head[8:12]==b'WAVE')):raise PgnImportError('Not an audio file: '+path.name)
+    elif kind=='indexes':
+        try:json.loads(path.read_text(encoding='utf-8-sig'))
+        except ValueError as exc:raise PgnImportError('Not a time index: '+path.name) from exc
+    else:
+        import chess.pgn
+        with path.open(encoding='utf-8-sig',errors='replace') as f:
+            if '\x00' in f.read(65536):raise PgnImportError('Not a PGN file: '+path.name)
+            f.seek(0)
+            if not chess.pgn.read_game(f):raise PgnImportError('No game in '+path.name)
+
+def checked_entries(archive):
+    """Reject traversal, symlinks, encryption, oversized/duplicate entries before extraction."""
+    result=[];seen=set();total=0;infos=archive.infolist()
+    if len(infos)>MAX_ENTRIES*2:raise PgnImportError('Too many files in the ZIP')
+    for e in infos:
+        raw=e.filename
+        if '\\' in raw or '\x00' in raw or raw.startswith('/') or ':' in raw:raise PgnImportError('Invalid path in the ZIP')
+        parts=raw.rstrip('/').split('/')
+        if any(x in parts for x in ('..','.','')):raise PgnImportError('Invalid path in the ZIP')
+        if stat.S_ISLNK((e.external_attr>>16)&65535) or e.flag_bits&1:raise PgnImportError('Links and encrypted files are not allowed')
+        if parts[0]=='__MACOSX' or parts[-1]=='.DS_Store' or e.is_dir():continue
+        name=parts[-1]
+        if name.startswith('.') or not name.isprintable() or len(name.encode())>200:raise PgnImportError('Invalid file name in the ZIP')
+        if name.lower() in LEVEL_FILES:kind,limit='levels',1048576
+        else:
+            kind,limit=KINDS.get(Path(name).suffix.lower(),(None,0))
+            if kind is None:raise PgnImportError('Not allowed in a PGN collection: '+name)
+            if any(part in names for part in parts[:-1] for k,names in FOLDERS.items() if k!=kind):raise PgnImportError('File in the wrong folder: '+name)
+        key=(kind,name.casefold())
+        if key in seen:raise PgnImportError('File appears twice: '+name)
+        seen.add(key);total+=e.file_size
+        if e.file_size>limit or total>MAX_TOTAL or len(seen)>MAX_ENTRIES:raise PgnImportError('PGN collection is too large')
+        if kind!='audio' and e.file_size>1048576 and e.file_size>200*max(1,e.compress_size):raise PgnImportError('Implausible compression in the ZIP')
+        result.append((e,kind,name))
+    if not any(k in ('games','audio','indexes') for _,k,_ in result):raise PgnImportError('No PGN collection in the ZIP')
+    return result
+
 class PgnBridge:
     def __init__(self,base,core,engine_dir,stockfish):
         self.core=Path(core).resolve();self.engine_dir=Path(engine_dir).resolve();self.stockfish=Path(stockfish).resolve();self.games=(Path(base)/'games').resolve();self.library=(Path(base)/'pgn-library').resolve();self.audio=(Path(base).parent/'pico-pgn-audio').resolve();self.indexes=(Path(base)/'pgn-indexes').resolve();self.library.mkdir(exist_ok=True);self.audio.mkdir(exist_ok=True);self.games.mkdir(exist_ok=True);self.indexes.mkdir(exist_ok=True)
+        self.level_file=Path(base)/'pgn-levels.ini';self.inbox=Path(base).parent/'pico-pgn-import';self.import_lock=threading.Lock();shutil.rmtree(self.inbox,ignore_errors=True)
         for root,contents in ((self.library,GAMES),(self.indexes,INDEXES)):
             for name,value in contents.items():
                 p=root/name;data=base64.b64decode(value)
-                # App-owned copies: a damaged or older file is renewed, never fatal.
                 if not p.is_file() or p.read_bytes()!=data:p.write_bytes(data)
+        self._migrate_local_levels()
+        self.write_profile()
+    def _save_levels(self,levels):
+        c=configparser.ConfigParser(interpolation=None);c.optionxform=str;c.read_dict(levels)
+        temp=self.level_file.with_suffix('.tmp')
+        with temp.open('w',encoding='utf-8') as f:c.write(f)
+        os.replace(temp,self.level_file)
+    def _migrate_local_levels(self):
+        # Existing imported catalogue is authoritative; never replace it. Older
+        # app-private generated .uci may retain the prior user-only metadata.
+        if self.level_file.exists():return
+        candidates=[self.engine_dir/(PROFILE+'.uci')]
+        parent=self.core.parent
+        if self.core.name.startswith('core-'):
+            candidates.extend(sorted(parent.glob('core-*/engines/aarch64/pgn_engine.uci'),key=lambda p:p.stat().st_mtime,reverse=True))
+        for candidate in candidates:
+            if not candidate.is_file() or candidate.stat().st_size>1048576:continue
+            try:
+                rows=parse_levels(candidate.read_text(encoding='utf-8'));rows={n:v for n,v in rows.items() if (self.library/v['pgn_game_file']).is_file()}
+            except (OSError,ValueError):continue
+            if rows:self._save_levels(rows);return
+    def write_profile(self):
         uci=configparser.ConfigParser(interpolation=None);uci.optionxform=str;uci.read_dict(self.levels());profile=self.engine_dir/(PROFILE+'.uci')
         with profile.open('w',encoding='utf-8') as f:uci.write(f)
     def game_path(self,value):
@@ -196,14 +299,72 @@ class PgnBridge:
         return p if p.is_file() else None
     def levels(self):
         c=configparser.ConfigParser(interpolation=None);c.read_string(LEVELS);result={}
-        for name,options in c.items():
-            if name=='DEFAULT':continue
-            v=dict(options);game=v['pgn_game_file'];v['pgn_game_file']=str((self.library if '/pgn_games/' in game else self.games)/Path(game).name)
-            v['engine_path']=str(self.stockfish) # native 1.1 still accepts legacy harmless option
+        known={name:dict(options) for name,options in c.items() if name!='DEFAULT'}
+        own={n for n,v in known.items() if '/pgn_games/' not in v['pgn_game_file']}
+        for name,options in self.imported_levels().items():
+            if name not in own:known[name]=options
+        for name,v in known.items():
+            game=Path(v['pgn_game_file']).name
+            if name not in own and not (self.library/game).is_file():continue
+            v['pgn_game_file']=str((self.games if name in own else self.library)/game)
+            v['engine_path']=str(self.stockfish)
             v['pgn_audio_file']=str(self.audio/Path(v['pgn_audio_file']).name) if 'pgn_audio_file' in v else ''
             v['pgn_audio_index']=str(self.indexes/Path(v['pgn_audio_index']).name) if 'pgn_audio_index' in v else ''
             v.setdefault('pgn_audio_sync','false');v.setdefault('game_sequence','backward');v['Analysis']='false';result[name]=v
         return result
+    def imported_levels(self):
+        try:return parse_levels(self.level_file.read_text(encoding='utf-8'))
+        except FileNotFoundError:return {}
+        except (OSError,ValueError):log.exception('Imported PGN level list ignored');return {}
+    def import_zip(self,path):
+        """Check complete ZIP, unpack aside, then move validated files into place."""
+        if not self.import_lock.acquire(blocking=False):raise PgnImportError('Another PGN import is still running')
+        stage=None
+        try:
+            with zipfile.ZipFile(path) as archive:
+                entries=checked_entries(archive);need=sum(e.file_size for e,_,_ in entries)
+                if shutil.disk_usage(self.library).free<need+RESERVE:raise PgnImportError('Not enough free storage for this PGN collection')
+                self.inbox.mkdir(exist_ok=True);stage=Path(tempfile.mkdtemp(prefix='neu-',dir=self.inbox));ready=[];levels={}
+                for e,kind,name in entries:
+                    (stage/kind).mkdir(exist_ok=True);target=stage/kind/name;size=0
+                    with archive.open(e) as src,target.open('wb') as dst:
+                        while chunk:=src.read(1048576):
+                            size+=len(chunk)
+                            if size>e.file_size:raise PgnImportError('Damaged ZIP')
+                            dst.write(chunk)
+                    if size!=e.file_size:raise PgnImportError('Damaged ZIP')
+                    if kind=='levels':levels.update(parse_levels(target.read_text(encoding='utf-8-sig')))
+                    else:_check_content(target,kind);ready.append((kind,name,target))
+                counts=dict(games=0,audio=0,indexes=0)
+                for kind,name,target in sorted(ready,key=lambda row:row[0]):
+                    os.replace(target,getattr(self,{'games':'library'}.get(kind,kind))/name);counts[kind]+=1
+                if levels:self._save_levels(dict(self.imported_levels(),**levels))
+                listed={Path(v['pgn_game_file']).name for v in self.levels().values()};extra={}
+                for kind,name,_ in ready:
+                    if kind=='games' and name not in listed and not levels:extra[Path(name).stem[:40]]=dict(pgn_game_file=name,max_guess='0',think_time='1')
+                if extra:self._save_levels(dict(extra,**self.imported_levels()))
+                self.write_profile();counts['levels']=len(self.levels());return counts
+        except (zipfile.BadZipFile,EOFError,UnicodeError,NotImplementedError) as exc:raise PgnImportError('Damaged or unsupported ZIP') from exc
+        finally:shutil.rmtree(self.inbox,ignore_errors=True);self.import_lock.release()
+    def refresh(self,imports):
+        from uci.engine_provider import EngineProvider as provider
+        entry=provider.profiles_by_id.get(PROFILE)
+        if entry is not None:imports.provider_custom_store._publish(entry,self.levels(),menu=imports.menu,provider=provider)
+    def routes(self,app,imports):
+        import asyncio
+        from tornado import web
+        bridge=self
+        class Import(web.RequestHandler):
+            def set_default_headers(self):self.set_header('Cache-Control','no-store');self.set_header('X-Content-Type-Options','nosniff')
+            async def post(self):
+                if self.request.body:raise web.HTTPError(400)
+                upload=bridge.inbox/'upload.zip'
+                if not upload.is_file():raise web.HTTPError(404)
+                try:result=await asyncio.to_thread(bridge.import_zip,upload)
+                except PgnImportError as exc:self.set_status(400);self.write({'error':str(exc)});return
+                except OSError:log.exception('PGN import');self.set_status(507);self.write({'error':'PGN collection could not be stored'});return
+                bridge.refresh(imports);self.write(result)
+        app.add_handlers(r'127\.0\.0\.1',[('/android/pgn/import',Import)])
     def launch_id_for(self,path):return PROFILE if Path(path).resolve()==(self.engine_dir/PROFILE) else None
     def open(self):return PgnProcess(self)
     def publish(self,imports):

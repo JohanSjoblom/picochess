@@ -47,6 +47,7 @@ public final class RetroWorkerService extends Service {
     private EGLConfig config;
     private Surface surface;
     private int renderer=-1, width, height;
+    private boolean softwareRenderer;
 
     @Override public IBinder onBind(Intent intent) {
         ticket=intent.getStringExtra("ticket");
@@ -62,6 +63,8 @@ public final class RetroWorkerService extends Service {
         File work=new File(control,"session");
         if(!work.isDirectory())return null;
         boolean artwork=intent.getBooleanExtra("artwork",false);
+        softwareRenderer=artwork && "robotadv".equals(machine);
+        Log.i(TAG,"MAME artwork renderer: "+(softwareRenderer?"software (GLES1)":"native (GLES3)"));
         if("robotadv".equals(machine)&&artwork&&intent.getBooleanExtra("sound",false)){
             try{novagAudio=new NovagMechanicalAudio(this,ui,work);}
             catch(IOException|RuntimeException e){Log.w(TAG,"Optional Novag audio unavailable",e);}
@@ -234,13 +237,13 @@ public final class RetroWorkerService extends Service {
                 display=EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
                 if(!EGL14.eglInitialize(display,new int[1],0,new int[1],0))throw new IOException("EGL initialize");
                 EGLConfig[] choices=new EGLConfig[1];int[] count=new int[1];
-                int[] attrs={EGL14.EGL_SURFACE_TYPE,EGL14.EGL_WINDOW_BIT,EGL14.EGL_RENDERABLE_TYPE,0x40,
+                int[] attrs={EGL14.EGL_SURFACE_TYPE,EGL14.EGL_WINDOW_BIT,EGL14.EGL_RENDERABLE_TYPE,softwareRenderer?EGL14.EGL_OPENGL_ES_BIT:0x40,
                     EGL14.EGL_RED_SIZE,8,EGL14.EGL_GREEN_SIZE,8,EGL14.EGL_BLUE_SIZE,8,EGL14.EGL_NONE};
                 if(!EGL14.eglChooseConfig(display,attrs,0,choices,0,1,count,0)||count[0]==0)
                     throw new IOException("EGL config");
                 config=choices[0];
                 context=EGL14.eglCreateContext(display,config,EGL14.EGL_NO_CONTEXT,
-                    new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION,3,EGL14.EGL_NONE},0);
+                    new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION,softwareRenderer?1:3,EGL14.EGL_NONE},0);
                 if(context==EGL14.EGL_NO_CONTEXT)throw new IOException("EGL context");
             }
             window=EGL14.eglCreateWindowSurface(display,config,next,new int[]{EGL14.EGL_NONE},0);
@@ -256,8 +259,9 @@ public final class RetroWorkerService extends Service {
         if(!initialized||ending||window==EGL14.EGL_NO_SURFACE||surface==null||!surface.isValid())return;
         if(renderer<0)renderer=Emulator.newRenderer();
         if(renderer>=0&&width>0&&height>0){
-            GLES20.glViewport(0,0,width,height);
-            Emulator.onDrawFrame(2,0);
+            if(softwareRenderer) GLES10.glViewport(0,0,width,height);
+            else GLES20.glViewport(0,0,width,height);
+            Emulator.onDrawFrame(softwareRenderer?1:2,0);
             boolean swapped=EGL14.eglSwapBuffers(display,window);
             if(swapped && drawingGeneration==surfaceGeneration && usableGeneration!=drawingGeneration
                     && Emulator.artworkFrame!=0 && Emulator.frames>0){

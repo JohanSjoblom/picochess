@@ -38,6 +38,9 @@ def engine_display_names(id, package_label, uci_name=None):
     """Use a real engine name, keeping the opaque OEX identity unchanged."""
     binary = id.rsplit(":", 1)[-1]
     label, uci = _clean_name(package_label), _clean_name(uci_name)
+    # Cosmetic legacy display labels. No trust, execution, or identity change.
+    from provider_presets import legacy_display_label
+    label = legacy_display_label(binary,label)
 
     def usable(value):
         return value and value.casefold() != binary.casefold() and not value.casefold().endswith(".so")

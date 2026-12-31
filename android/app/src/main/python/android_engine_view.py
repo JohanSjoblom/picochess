@@ -250,6 +250,10 @@ def routes(app, daemon_getter, imports):
         daemon=daemon_getter()
         if getattr(getattr(daemon.engine,'transport',None),'_historic',None) is not capture:return None
         return physical_context(daemon,provider_for(daemon,imports))
+    def bind_turk_owner(capture):
+        from android_turk_order import invalidate_obsolete_owner
+        capture.probe=lambda: turk_probe(capture)
+        capture.invalidate_owner=lambda generation,revision: invalidate_obsolete_owner(daemon_getter(),capture,generation,revision)
     class ViewerState(RequestHandler):
         def set_default_headers(self):
             self.set_header("Cache-Control", "no-store")
@@ -260,7 +264,7 @@ def routes(app, daemon_getter, imports):
                 if capture.kind=='turk':
                     from android_turk_order import physical_context
                     # Fresh authority at bestmove, not stale browser state.
-                    capture.probe=lambda: turk_probe(capture)
+                    bind_turk_owner(capture)
                 capture.visible(self.get_query_argument('visible','')==provider)
             self.write(snapshot(daemon, imports, heritage_gate))
         async def post(self):
@@ -270,14 +274,17 @@ def routes(app, daemon_getter, imports):
             try:
                 payload = json.loads(self.request.body)
                 if isinstance(payload,dict) and any(k in payload for k in ('turkOrder','turkVisibility','turkRelease')):
-                    from android_turk_order import TURK_ID, physical_context
+                    from android_turk_order import physical_context
+                    from android_viewer_capabilities import engine_has
                     daemon=daemon_getter();provider=provider_for(daemon,imports)
                     capture=getattr(getattr(daemon.engine,'transport',None),'_historic',None)
                     keys=set(payload)-{'provider'}
-                    if len(keys)!=1 or payload.get('provider')!=TURK_ID or provider!=TURK_ID or not capture or capture.kind!='turk':
+                    if (len(keys)!=1 or payload.get('provider')!=provider or
+                            not engine_has(daemon.engine,'presentation-order-v1') or
+                            not capture or capture.kind!='turk'):
                         self.set_status(409);return
                     key=next(iter(keys));value=payload[key]
-                    capture.probe=lambda: turk_probe(capture)
+                    bind_turk_owner(capture)
                     accepted=(key=='turkOrder' and type(value) is bool and capture.set_order(value) or
                               key=='turkVisibility' and type(value) is bool and capture.set_visible(value) or
                               key=='turkRelease' and type(value) is int and capture.acknowledge(value))

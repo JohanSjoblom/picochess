@@ -1,5 +1,6 @@
 """Small, read-only UCI artwork projection. No engine control or disk writes."""
 import re
+import json
 
 # The public snapshot contains only specific chess configuration fields, not
 # arbitrary engine string options, account credentials, file names or stderr.
@@ -43,7 +44,10 @@ class UciArtwork:
     LINE_LIMIT = 4096
     MAX_LINES = 700
 
-    def __init__(self):
+    def __init__(self, *, pioneer_fun=False):
+        # Caller must verify the installed same-signer viewer capability.
+        self.pioneer_fun_enabled = pioneer_fun is True
+        self.pioneer_fun = None
         self.options = {}
         self.position = "startpos"
         self.search = []
@@ -115,6 +119,7 @@ class UciArtwork:
                     self.last = []
                     self.size = 0
                     self.position = "startpos"
+                    self.pioneer_fun = None
                 elif line.startswith("position "):
                     pos = line[9:]
                     self.position = pos if POSITION.fullmatch(pos) else None
@@ -126,6 +131,26 @@ class UciArtwork:
                         self._add("in", "position " + self.position)
                     self._add("in", line)
             elif direction == "out":
+                prefix = "info string pico-pioneer-fun "
+                if self.pioneer_fun_enabled and line.startswith(prefix):
+                    try:
+                        obj = json.loads(line[len(prefix):])
+                        fen = obj.get("fen")
+                        cfg = obj.get("cfg")
+                        entity = obj.get("entity")
+                        if (obj.get("schema") == "pico.pioneer.fun.state"
+                                and type(obj.get("rev")) is int
+                                and type(obj.get("gameId")) is int
+                                and isinstance(fen,str) and POSITION.fullmatch("fen "+fen)
+                                and isinstance(cfg,dict)
+                                and cfg.get("character") in ("off","fate","joker","provocateur","bragger","bluffer","adventurous","cautious","veteran","engineer","teacher","monk","strategist","fighter","artist","defender")
+                                and cfg.get("strength") in (800,1000,1200,1600,2000,2200,2400)
+                                and (entity is None or isinstance(entity,dict))
+                                and type(obj.get("thinking")) is bool):
+                            self.pioneer_fun = {k:obj.get(k) for k in ("rev","gameId","fen","cfg","entity","thinking","lastMove","evalCp","event")}
+                    except (ValueError,TypeError,AttributeError):
+                        pass
+                    continue
                 m = re.match(r"^option name (.+?) type (?:check|spin) default (\S+)(?: |$)", line, re.I)
                 if m:
                     self._option(*m.groups(), default=True)
@@ -144,4 +169,5 @@ class UciArtwork:
         return {
             "options": dict(self.options),
             "lines": (self.last if self.last != current else []) + current,
+            **({"pioneerFun": self.pioneer_fun} if self.pioneer_fun_enabled and self.pioneer_fun else {}),
         }

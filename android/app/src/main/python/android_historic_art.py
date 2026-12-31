@@ -4,8 +4,6 @@ Only exact historical provider IDs use this transport. No generic UCI delay.
 import asyncio, json, time, re
 from collections import OrderedDict
 import chess
-PREFIX='oex:de.molli.picochess.python.historic:libpico_python_'
-IDS={PREFIX+i+'.so':i for i in ('turochamp','ajedrecista','bernstein1957','machack_dec_enhanced','machack_its','chess46')}
 CONSOLE_IDS=frozenset(('machack_dec_enhanced','machack_its','chess46'))
 RULES={'R1': "R1: black king in the rook's zone - rook to the far edge", 'R2': 'R2: rook descends', 'R3': 'R3: king descends', 'R4': 'R4: waiting move of the rook', 'R5': 'R5: king steps towards the black king', 'R6': 'R6: rook descends with check'}
 class HistoricCapture:

@@ -606,19 +606,14 @@ def reboot(dgtpi: bool, dev: str):
 
 
 def _get_internal_ip() -> Optional[str]:
+    # Connecting a UDP socket sends nothing; it only selects the route and the local address.
+    # The "ip" command does not work everywhere: Android denies it to apps.
     try:
-        iproute = subprocess.run(["ip", "-j", "route", "get", "8.8.8.8"], capture_output=True, timeout=5)
-        routes = json.loads(iproute.stdout)
-        if routes:
-            gateway = routes[0]["gateway"]
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            sock.connect((gateway, 80))
-            int_ip = sock.getsockname()[0]
-            sock.close()
-            return int_ip
-    except Exception:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            return sock.getsockname()[0]
+    except OSError:
         return None
-    return None
 
 
 def get_internal_ip() -> Optional[str]:
@@ -631,18 +626,19 @@ def get_location():
     # TODO: The internal IP lookup uses a route to 8.8.8.8. Consider switching
     # to `ip -4 addr show` (e.g., wlan0/eth0) for offline-friendly IP display.
     if int_ip := get_internal_ip():
-        try:
-            response = urllib.request.urlopen("https://ipv4.geojs.io/v1/ip/geo.json", timeout=4)
-            j = json.loads(response.read().decode())
+        for attempt in (1, 2):  # the first request can time out while the system is still busy starting
+            try:
+                with urllib.request.urlopen("https://ipv4.geojs.io/v1/ip/geo.json", timeout=4) as response:
+                    j = json.loads(response.read().decode())
 
-            country_name = j.get("country", "")
-            country_code = j.get("country_code", "")
-            city = j.get("city", "")
-            ext_ip = j.get("ip", None)
+                country_name = j.get("country", "")
+                country_code = j.get("country_code", "")
+                city = j.get("city", "")
+                ext_ip = j.get("ip", None)
 
-            return f"{city}, {country_name} {country_code}", ext_ip, int_ip
-        except Exception:
-            pass
+                return f"{city}, {country_name} {country_code}", ext_ip, int_ip
+            except Exception as exc:
+                logging.warning("location lookup failed (attempt %d of 2): %r", attempt, exc)
     return "?", None, None
 
 

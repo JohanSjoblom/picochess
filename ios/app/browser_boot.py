@@ -4,7 +4,8 @@ Only OS-facing boundaries are overridden. picochess.main(), MainLoop,
 configuration, DgtMenu, DgtDisplay, Dispatcher, PicoTutor, PicoTalker,
 PgnDisplay, WebDisplay and the original event stream are not rewritten.
 """
-import asyncio, json, os, sys, signal, types, time
+import asyncio, json, os, sys, signal, types, time, hashlib, re
+from dataclasses import dataclass
 from pathlib import Path
 import browser_host
 import browser_platform as bp
@@ -36,7 +37,32 @@ import browser_narrator
 browser_narrator.install(picochess)
 bp.install_engine_transport()
 
-upstream_revision="8be2c412ad34dedba4e9b30c33d95527acb2a5f4"
+# Digest of the actual archives executed by the browser worker, not a stale commit.
+core_build_identity = None
+def set_core_build_identity(value):
+    global core_build_identity
+    if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
+        raise ValueError("Invalid browser core build identity")
+    core_build_identity = value
+
+@dataclass(frozen=True)
+class BrowserArtworkIntent:
+    request_id: int
+    revision: str
+    kind: str
+    payload: str
+
+_artwork_requests = {}
+_artwork_serial = 0
+
+# Only events able to invalidate a move/setup token, never routine analysis/clock ticks.
+_ARTWORK_TRANSITIONS = tuple(getattr(Event, name) for name in (
+    "FEN", "KEYBOARD_MOVE", "KEYBOARD_FEN", "PROMOTION", "BEST_MOVE", "REMOTE_MOVE",
+    "ENGINE_MATCH_MOVE", "ENGINE_MATCH_STOP", "NEW_GAME", "DRAWRESIGN", "NEW_ENGINE", "LEVEL",
+    "SET_INTERACTION_MODE", "RESTORE_POSITION_CHECKPOINT", "SETUP_POSITION", "PAUSE_RESUME",
+    "SWITCH_SIDES", "ALTERNATIVE_MOVE", "TAKE_BACK", "RETRO_RESTART", "READ_GAME", "OUT_OF_TIME",
+    "BOARD_CONNECTION_LOST", "BOARD_CONNECTION_RESTORED") if hasattr(Event, name))
+
 main_instance=None
 initialized=asyncio.Event()
 web_events=[]
@@ -70,6 +96,8 @@ def install_browser_bootstrap():
             main_instance=self
             self.artwork_overlay.show_artwork=lambda: browser_host.web_event(json.dumps({"event":"BrowserShowArtwork"}))
             self.browser_artwork_visible=False
+            self.browser_artwork_epoch=0
+            self.browser_artwork_transitions=0
         def artwork_shown(self):
             return super().artwork_shown()
         async def switch_artwork_window(self):
@@ -85,9 +113,68 @@ def install_browser_bootstrap():
                 from dgt.util import EBoard
                 if self.board_type==EBoard.NOEBOARD:
                     self.state.dgtmenu.set_dgt_fen(self.state.game.board_fen())
+                if self.emulation_mode():
+                    browser_host.web_event(json.dumps({"event":"BrowserMameArtworkReady","file":str(self.state.engine_file),"reason":"restart"}))
             finally:
                 self.browser_retro_restarting=False
         async def process_main_events(self,event):
+            # The artwork request travels through the real main event queue.
+            # Validate at consumption, immediately before dispatching the exact
+            # canonical FEN/SETUP event, never enqueue an unguarded keyboard move.
+            if isinstance(event, BrowserArtworkIntent):
+                pending = _artwork_requests.pop(event.request_id, None)
+                if pending is None or pending.done():
+                    return  # expired request or already consumed
+                try:
+                    current = artwork_intent_state(self)
+                    if event.revision != current["revision"]:
+                        raise ValueError("Stale artwork revision")
+                    state = self.state
+                    if event.kind == "move":
+                        if not current["enabled"] or event.payload not in current["legal"]:
+                            raise ValueError("Artwork move locked or illegal")
+                        from board_position import board_fen_after_move
+                        move = chess.Move.from_uci(event.payload)
+                        fen = board_fen_after_move(state.game, move)
+                        # DgtDisplay's duplicate filter is synchronized to the same
+                        # legal screen-board FEN before entering the original consumer.
+                        downstream = Event.FEN(fen=fen)
+                        state.dgtmenu.set_dgt_fen(fen)
+                    elif event.kind in ("setup", "retro-setup"):
+                        if not current["setup"] or (event.kind == "retro-setup" and
+                                (not current["enabled"] or not self.engine.is_mame_engine() or
+                                 not self.engine.get_mame_capabilities().position)):
+                            raise ValueError("Artwork setup locked")
+                        if event.kind == "setup" and state.game.move_stack and not state.game.is_game_over():
+                            raise ValueError("Finish the game first")
+                        board, uci960 = server._validate_setup_position_fen(event.payload, False)
+                        if uci960 or board.chess960:
+                            raise ValueError("Unsupported artwork position")
+                        downstream = Event.SETUP_POSITION(fen=board.fen(), uci960=False, game=None)
+                    else:
+                        raise ValueError("Unsupported artwork action")
+                except Exception as exc:
+                    pending.set_exception(exc)
+                    return
+                # No await between validation, owning the revision, and dispatch.
+                self.browser_artwork_epoch += 1
+                self.browser_artwork_transitions += 1
+                pending.set_result(True)
+                try:
+                    return await self._process_browser_main_events(downstream)
+                finally:
+                    self.browser_artwork_transitions -= 1
+            transition=isinstance(event,_ARTWORK_TRANSITIONS)
+            if transition:
+                self.browser_artwork_epoch += 1
+                self.browser_artwork_transitions += 1
+            try:
+                return await self._process_browser_main_events(event)
+            finally:
+                if transition:
+                    self.browser_artwork_transitions -= 1
+
+        async def _process_browser_main_events(self,event):
             if isinstance(event,Event.SET_VOICE):
                 speaker=getattr(event,"speaker","")
                 if speaker and speaker!="mute":
@@ -115,11 +202,34 @@ def install_browser_bootstrap():
                     from dgt.util import EBoard
                     if self.board_type==EBoard.NOEBOARD and self.state.game:
                         self.state.dgtmenu.set_dgt_fen(self.state.game.board_fen())
+                if switching or isinstance(event,Event.NEW_GAME):
+                    blocked=bool(getattr(self,"_mame_selection_recovery_blocked",False))
+                    browser_host.web_event(json.dumps({"event":"BrowserMameRestoreState","blocked":blocked}))
+                    if switching and blocked:
+                        # Keep a separate exact PGN recovery snapshot even if
+                        # this browser is subsequently closed. Never overwrite
+                        # a user's chosen existing game slot.
+                        async def save_recovery(snapshot):
+                            try:
+                                await browser_host.persist_mame_recovery(snapshot)
+                            except Exception as exc:
+                                print("MAME recovery snapshot unavailable: "+str(exc))
+                                browser_host.web_event(json.dumps({"event":"BrowserMameRecoveryError"}))
+                        try:
+                            text=mainloop.mame_history_snapshot_pgn(self.state.game,self.shared.get("headers",{}))
+                            asyncio.create_task(save_recovery(text))
+                        except Exception:
+                            browser_host.web_event(json.dumps({"event":"BrowserMameRecoveryError"}))
+                if switching and self.emulation_mode():
+                    actual=str(self.state.engine_file)
+                    wanted=str(event.eng.get("file",""))
+                    reason="selection" if actual==wanted else "restore"
+                    browser_host.web_event(json.dumps({"event":"BrowserMameArtworkReady","file":actual,"reason":reason}))
                 return result
             finally:
                 if switching:self.browser_engine_switching=False
         def get_last_update_status(self):return None
-        def get_git_status(self):return "PWA "+upstream_revision[:8]
+        def get_git_status(self):return "PWA core "+(core_build_identity[:12] if core_build_identity else "unknown")
         async def initialise(self,time_text):
             await super().initialise(time_text)
             initialized.set()
@@ -364,11 +474,21 @@ def historical_artwork_detail(s, display_moves):
     out=b.outcome(claim_draw=False)
     return {'history':history,'result':out.result() if out else '', 'outcome':{'result':out.result(),'winner':('white' if out.winner else 'black') if out.winner is not None else None,'reason':out.termination.name.lower().replace('_',' ')} if out else None,'valid':b.is_valid(),'candidates':[{'uci':m.uci(),'san':b.san(m)} for m in b.legal_moves]}
 
+def browser_user_turn_allowed(s):
+    # The original PicoState predicate is defined only for playing modes.
+    # In analysis/replay the backend owns move policy; do not impose a
+    # fictitious human/engine turn split on read-only browser snapshots.
+    from dgt.util import Mode
+    if s.interaction_mode in (Mode.NORMAL,Mode.BRAIN,Mode.REMOTE,Mode.ENGINE_MATCH,Mode.TRAINING):
+        return not s.is_not_user_turn()
+    return True
+
+
 async def snapshot(detail=False):
     s=main_instance.state
     display_fen,display_moves,display_pending=artwork_display_position(s)
     legal_fens_are_current=False
-    if not s.done_computer_fen and not s.is_not_user_turn() and s.game.legal_moves.count():
+    if not s.done_computer_fen and browser_user_turn_allowed(s) and s.game.legal_moves.count():
         from board_position import board_fen_after_move
         move=next(iter(s.game.legal_moves))
         legal_fens_are_current=board_fen_after_move(s.game,move) in s.legal_fens
@@ -381,11 +501,13 @@ async def snapshot(detail=False):
         if tc.internal_running() and tc.start_time is not None:
             remaining[tc.active_color]=max(0,remaining[tc.active_color]-max(0,time.time()-tc.start_time))
         clock={"whiteSeconds":max(0,remaining[chess.WHITE]),"blackSeconds":max(0,remaining[chess.BLACK]),"running":tc.internal_running()}
-    return json.dumps({"language":str(getattr(s.dgttranslate,"language","en")),"clock":clock,"fen":s.game.fen(),"moves":[x.uci() for x in s.game.move_stack],
+    artwork_state=artwork_intent_state(main_instance)
+    return json.dumps({"artwork_revision":artwork_state["revision"],"artwork_move_allowed":artwork_state["enabled"],"core_build_identity":core_build_identity,"language":str(getattr(s.dgttranslate,"language","en")),"clock":clock,"fen":s.game.fen(),"moves":[x.uci() for x in s.game.move_stack],
                        "display_fen":display_fen,"display_moves":display_moves,"display_pending":display_pending,
                        "artwork_detail":historical_artwork_detail(s,display_moves) if detail else None, "root_fen":s.game.root().fen(), "legal_moves":[x.uci() for x in s.game.legal_moves],
                        "engine":main_instance.engine.get_name(),"events":web_events[-20:],
-                       "accepts_move":legal_fens_are_current and not getattr(main_instance,"browser_retro_restarting",False) and not getattr(main_instance,"browser_engine_switching",False),
+                       "accepts_move":legal_fens_are_current and not getattr(main_instance,"browser_retro_restarting",False) and not getattr(main_instance,"browser_engine_switching",False) and not getattr(main_instance,"_mame_selection_recovery_blocked",False),
+                       "mame_restore_blocked":bool(getattr(main_instance,"_mame_selection_recovery_blocked",False)),
                        "tutor_engines":bool(s.picotutor and s.picotutor.best_engine and s.picotutor.obvious_engine),
                        "game_generation":s.game_generation,
                        "pending_move":s.done_move.uci() if s.done_move else None,
@@ -411,57 +533,68 @@ async def import_pgn(text):
     if not game_id:raise ValueError("PicoChess could not load this PGN")
     await browser_host.persist_archive()
     return json.dumps({"gameid":game_id})
-# Private MAME artwork only: current authoritative state, no independent chess logic.
-# The worker revalidates the exact position and mode immediately before dispatch.
-_retro_consumed_revision = None
-
-def retro_board_state():
-    import hashlib
+# Every interactive artwork is a projection of the same original browser core.
+# Token changes on moves, games, setup, engine/mode switches, artwork visibility
+# and in-flight transitions, including a reset to an identical starting FEN.
+def artwork_intent_state(instance):
     from dgt.util import EBoard, Mode
-    s=main_instance.state
-    fen=s.game.fen(); display_fen,_,_=artwork_display_position(s)
-    engine=main_instance.engine.get_name()
-    identity=[s.game_generation,fen,engine,str(s.engine_file),getattr(s,"user_move_revision",None)]
+    s=instance.state
+    fen=s.game.fen()
+    display_fen,_,_=artwork_display_position(s)
+    engine=instance.engine.get_name()
+    identity=[s.game_generation,fen,engine,str(s.engine_file),
+              getattr(s,"user_move_revision",None),getattr(instance,"browser_artwork_epoch",0)]
     revision=hashlib.sha256(json.dumps(identity,default=str).encode()).hexdigest()[:24]
-    allowed=bool(main_instance.board_type==EBoard.NOEBOARD and not browser_board.snapshot()['configured'] and s.interaction_mode==Mode.NORMAL and s.variant=='chess' and getattr(main_instance,'browser_artwork_visible',False) and main_instance.engine.is_mame_engine() and not getattr(main_instance,'browser_retro_restarting',False) and not getattr(main_instance,'browser_engine_switching',False) and not s.done_computer_fen and not s.done_move and not s.is_not_user_turn() and not s.game.is_game_over())
+    no_board=instance.board_type==EBoard.NOEBOARD and not browser_board.snapshot()["configured"]
+    available=bool(no_board and s.variant=="chess" and not s.game.chess960 and
+                   getattr(instance,"browser_artwork_visible",False) and
+                   not getattr(instance,"browser_artwork_transitions",0) and
+                   not getattr(instance,"browser_retro_restarting",False) and
+                   not getattr(instance,"browser_engine_switching",False) and
+                   not getattr(instance,"_mame_selection_recovery_blocked",False) and
+                   not s.dgtmenu.inside_main_menu() and not s.dgtmenu.inside_updt_menu() and
+                   not s.done_computer_fen and not s.done_move)
+    allowed=available and browser_user_turn_allowed(s) and not s.game.is_game_over()
     if allowed:
         from board_position import board_fen_after_move
         move=next(iter(s.game.legal_moves),None)
         allowed=move is not None and board_fen_after_move(s.game,move) in s.legal_fens
-    legal=[m.uci() for m in s.game.legal_moves] if allowed else []
-    setup=allowed and main_instance.engine.get_mame_capabilities().position
-    return {'revision':revision,'fen':fen,'display_fen':display_fen,'engine':engine,'legal':legal,'enabled':allowed,'setup':bool(setup)}
+    return {"revision":revision,"fen":fen,"display_fen":display_fen,"engine":engine,
+            "legal":[m.uci() for m in s.game.legal_moves] if allowed else [],
+            "enabled":bool(allowed),"setup":bool(available)}
+
+async def artwork_intent(revision,kind,payload):
+    global _artwork_serial
+    if not isinstance(revision,str) or not re.fullmatch(r"[a-f0-9]{24}",revision) or kind not in ("move","setup","retro-setup") or not isinstance(payload,str) or len(payload)>160:
+        raise ValueError("Invalid artwork request")
+    _artwork_serial += 1
+    request_id=_artwork_serial
+    pending=asyncio.get_running_loop().create_future()
+    _artwork_requests[request_id]=pending
+    try:
+        await Observable.fire(BrowserArtworkIntent(request_id,revision,kind,payload))
+        await asyncio.wait_for(pending,10)
+    finally:
+        _artwork_requests.pop(request_id,None)
+
+def retro_board_state():
+    from dgt.util import Mode
+    current=artwork_intent_state(main_instance)
+    allowed=current["enabled"] and main_instance.engine.is_mame_engine() and main_instance.state.interaction_mode==Mode.NORMAL
+    return {**current, "enabled":bool(allowed), "legal":current["legal"] if allowed else [],
+            "setup":bool(allowed and main_instance.engine.get_mame_capabilities().position)}
 
 async def retro_artwork_snapshot():
     return json.dumps(retro_board_state())
 
 async def retro_artwork_intent(revision,kind,payload):
-    from urllib.parse import urlencode
-    global _retro_consumed_revision
     current=retro_board_state()
-    if revision!=current['revision']:raise ValueError('Stale artwork revision')
-    if revision==_retro_consumed_revision:raise ValueError('Artwork revision already consumed')
-    if kind=='move':
-        if not current['enabled'] or payload not in current['legal']:raise ValueError('Artwork move locked or illegal')
-        _retro_consumed_revision = revision
-        try: await submit_move(payload)
-        except Exception:
-            if _retro_consumed_revision == revision: _retro_consumed_revision = None
-            raise
-    elif kind=='setup':
-        if not current['setup']:raise ValueError('Artwork setup locked')
-        board=chess.Board(payload)
-        if not board.is_valid() or board.chess960:raise ValueError('Invalid artwork position')
-        _retro_consumed_revision = revision
-        try: result=json.loads(await browser_http.request('POST','/channel',urlencode({'action':'set_position','fen':board.fen(),'uci960':'false'})))
-        except Exception:
-            if _retro_consumed_revision == revision: _retro_consumed_revision = None
-            raise
-        if result['status']!=200:
-            if _retro_consumed_revision == revision: _retro_consumed_revision = None
-            raise ValueError('PicoChess rejected artwork setup')
-    else:raise ValueError('Unsupported artwork action')
-
+    if revision!=current["revision"]:raise ValueError("Stale artwork revision")
+    if kind=="move" and current["enabled"] and payload in current["legal"]:
+        return await artwork_intent(revision,"move",payload)
+    if kind=="setup" and current["setup"]:
+        return await artwork_intent(revision,"retro-setup",payload)
+    raise ValueError("Artwork action locked or illegal")
 
 async def submit_move(uci):
     await Observable.fire(Event.KEYBOARD_MOVE(move=chess.Move.from_uci(uci)))
@@ -469,8 +602,11 @@ async def new_game():
     await Observable.fire(Event.NEW_GAME(pos960=518))
 async def take_back():
     await Observable.fire(Event.TAKE_BACK(take_back="TAKEBACK"))
-async def artwork_visible(visible):
+async def artwork_visible(visible,owner=None):
+    if main_instance.browser_artwork_visible!=bool(visible) or getattr(main_instance,"browser_artwork_owner",None)!=owner:
+        main_instance.browser_artwork_epoch+=1
     main_instance.browser_artwork_visible=bool(visible)
+    main_instance.browser_artwork_owner=owner
 async def next_artwork():
     await Observable.fire(Event.NEXT_RETRO_VIEW())
 browser_main_task=None

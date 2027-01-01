@@ -19,13 +19,13 @@ function dosAdapterFor(entry){
 function isDosEngine(session){return !!session?.privateDosId && Object.prototype.hasOwnProperty.call(dosRegistry,session.privateDosId);}
 let dosIndexPromise=null;const dosInflight=new Map();
 async function dosManifest(){if(!dosIndexPromise)dosIndexPromise=fetch('./private-dos-index.json').then(r=>{if(!r.ok)throw Error('Private DOS index unavailable');return r.json()}).catch(e=>{dosIndexPromise=null;throw e});return dosIndexPromise;}
-async function ensureDosLocal(id,signal){
+async function ensureDosLocal(id,signal,allowNetwork=true){
  const handler=Object.prototype.hasOwnProperty.call(dosRegistry,id)?dosRegistry[id]:null;if(!handler)throw Error('Unsupported original DOS engine');
  if(dosBatchPromise)await dosBatchPromise;
  if(dosInflight.has(id))return dosInflight.get(id);
  const work=(async()=>{
    try{return await handler.load()}catch(e){if(signal?.aborted)throw e;}
-   const key=privateKey();if(!key)throw Error(handler.name+' requires the private Home Server or an authorized local ZIP import.');
+   const key=privateKey();if(!allowNetwork||!key)throw Error(handler.name+' requires the private Home Server or an authorized local ZIP import.');
    const entry=(await dosManifest())[id];if(!entry||!Number.isSafeInteger(entry.size)||entry.size<=0||entry.size>48*1024*1024||!/^([a-f0-9]{64})$/.test(entry.sha256))throw Error('Invalid DOS asset manifest');
    const response=await fetch('/private-dos/'+encodeURIComponent(id)+'.zip',{headers:{Authorization:'Bearer '+key},cache:'no-store',signal});
    if(!response.ok)throw Error(handler.name+' private DOS package unavailable ('+response.status+')');

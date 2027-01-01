@@ -151,8 +151,20 @@ async def request(method, uri, body=""):
         and any(e.get("key") in ("narrator-output", "narrator-voice") for e in json.loads(body).get("entries", []))
     ):
         browser_host.web_event(json.dumps({"event": "BrowserNarratorClear"}))
+    response_body = b"".join(conn.chunks).decode("utf-8", "replace")
+    if method == "GET" and parsed.path in ("/", "/clock") and conn.status == 200:
+        # Attach upstream's stable menu value to rendered buttons. No translated
+        # labels or DOM ordering are used by the local PGN file picker.
+        import re
+        # Tornado compresses whitespace in rendered JavaScript; match the
+        # exact semantic render function structure regardless of line breaks.
+        response_body, matches = re.subn(
+            r"(btn\.className\s*=\s*'pico-sub-tile';)\s*(if\s*\(item\.disabled\))",
+            r"\1 btn.dataset.picoMenuValue = String(item.value || ''); \2", response_body, count=1)
+        if matches != 1:
+            print("Browser PGN semantic menu marker unavailable in current template")
     return json.dumps(
-        {"status": conn.status, "body": b"".join(conn.chunks).decode("utf-8", "replace"), "headers": conn.headers},
+        {"status": conn.status, "body": response_body, "headers": conn.headers},
         default=str,
     )
 

@@ -20,7 +20,10 @@ Nothing from such a library is in this repository.
 
 `backend/build_pwa.py` takes the core, the templates, the web client, the
 standard voice and Stockfish Lite from this repository when it builds the app.
-All 98 packed core files are byte-identical to `master`. The Narrator changes to
+The packed core files are byte-identical to this repository, except for interim
+fixes in `mainloop.py`, `uci/engine.py` and `app.js`. They are
+listed in `backend/core_fixes.py`, change the packed copy only and can go once the
+shared core has its own solution. The Narrator changes to
 `mainloop.py`, `picotalker.py`, `picotutor.py`, `settings.html` and `app.js` are
 kept in `packaging/narrator/core.patch`. The patch must apply without fuzz, or
 the build stops.
@@ -47,7 +50,7 @@ Needs Python 3.11 or newer, `patch` and `ffmpeg` (Safari needs MP3 copies of the
 Ogg voice).
 
 ```sh
-python3 ios/backend/build_pwa.py --inputs ios/inputs
+python3 ios/backend/build_pwa.py --inputs ios/inputs --input-manifest input-manifest.json
 ```
 
 ### Build inputs
@@ -59,6 +62,11 @@ These files are not in the repository. Put them into `ios/inputs`:
 - `python-chess.zip`: the `chess` package of python-chess 1.11.2.
 - `dependencies.zip`: the pure-Python packages from `requirements.txt` that
   PicoChess imports, such as Tornado, Flask, Requests and pyserial.
+- `dos-runtime/fflate.js` and `dos-runtime/FFLATE-LICENSE`: the MIT-licensed ZIP
+  library fflate. The DOS emulator files are optional.
+
+`input-manifest.json` pins these files by size and SHA-256, so that a changed or
+missing input stops the build. `backend/pwa_inputs.py` shows the expected fields.
 
 This gives an app with Stockfish 18 Lite as opponent and Tutor. More engines are
 optional: put browser-ready engine families into a folder and pass it with `--engines`.

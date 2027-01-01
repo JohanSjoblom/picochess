@@ -1,3 +1,42 @@
+## 0.20.67 – updates from older installed releases complete again
+
+- Fix the update from releases up to 0.20.52, whose page stayed at "is being prepared. Please wait…" with Reload disabled. Those pages only offer Reload once the new service worker controls them, so the new worker now activates at once when, and only when, the running worker is such an older release. Reload itself stays manual. Newer releases keep the coordinated waiting handover.
+- Use a new cache prefix for prepared releases. The regular cleanup of older releases deleted every other cache with the previous prefix, including the one being prepared.
+- Identify the installed predecessor by the build number of its cached start page when it reports no cache name, and ask a sleeping worker again before giving up.
+
+Changes since 0.20.52, developed as 0.20.53 to 0.20.66:
+
+Updates and offline use
+- Verify every cached application file, repair from verified copies and keep the previous version playable if an update cannot be completed. Updates no longer interrupt a running game or import. Downloaded packs are carried over to their new revision and older revisions stay usable.
+- Start from downloaded files when the Home Server does not answer, even if Wi-Fi is connected. Report a failed or stalled start and offer a retry.
+- Allow only one PicoChess window at a time to run a game or to change packs.
+
+Engines and play
+- Limit the waiting time for engine start-up, Stop and timed searches. Infinite analysis, depth and node searches stay unlimited. Report crashed engines.
+- Keep the running game and clock when a switch to another MAME engine fails. If the old machine cannot restore the position, save the game as a separate recovery PGN.
+- Allow Mephisto MM V up to 12 seconds for a forced move. Wait for Super Mondial B to be ready before its level is set.
+- PGN Replay: stay at the end of the game on repeated requests, and recognize its final position.
+
+Artwork and retro computers
+- Check every artwork move and setup request against the current game, position and engine at the moment PicoChess processes it. Requests from an outdated view are rejected.
+- Honor Show Artwork and Overlay as explicit options for historical engines, also per level. A manually closed artwork stays closed.
+- MAME: remember the selected view for each machine, open artwork with the board gesture, recover sound after an interruption and show clear error messages. Play on with the internal layout if the artwork is missing.
+- Novag Robot Adversary: support the additional 3D arm view and continue without mechanical sound if its samples are missing.
+- Load the optional DOS emulator only when a DOS engine is used.
+
+Files, games and settings
+- Save PGN archives without overwriting newer or unreadable existing data. Offer unsaved and conflicting games as recovery downloads.
+- Check ZIP imports for damaged, duplicate or unsafe entries and limit unpacking to the declared size. Cancelled or failed engine imports keep the previous version.
+- Use matching audio index files for imported PGN games with sound.
+- Keep a selected voice, book, narrator or favorite that is temporarily unavailable, and save settings at once.
+- Fix the PGN upload button in other languages and show import errors.
+- Decode Ogg Vorbis voices on iPads without native support, with a bundled decoder (see vendor/VOICE-DECODER-NOTICES.txt).
+
+Build
+- `backend/core_fixes.py` now also carries the Mephisto MM V, MAME fallback and artwork gesture fixes for the packed core. The shared core files are unchanged.
+- Require pinned build inputs and identify the app by the core archives it runs.
+- Remove PGN presets that need files outside this repository.
+
 ## 0.20.52 – package-declared engine capabilities and clearer cleanup status
 
 - Consolidate previously separate browser-host implementations into one common code path. Engine identity is no longer used as a host-side selector for interactive artwork, renderer/worker dispatch, historical telemetry, DOS transport, PGN media import, or the default opponent/tutor roles. Package catalogues declare versioned capabilities and installed resources; the host resolves only trusted, pre-registered adapters, not arbitrary catalogue-supplied scripts or URLs.

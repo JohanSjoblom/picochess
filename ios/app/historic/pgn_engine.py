@@ -177,12 +177,15 @@ def pub_move():
     global move_counter
     global info_str
 
+    previous_move_counter = move_counter
     uci_move, ponder_move, info_str = get_move()
 
     if uci_move != "" and uci_move != "ABORT" and guess_ok:
         board.push(chess.Move.from_uci(uci_move))
     else:
-        move_counter = move_counter - 1
+        # Roll back only a ply fetched by get_move. End/book ABORT did
+        # not fetch a ply; repeated terminal go must stay terminal.
+        move_counter = previous_move_counter
         uci_move = "ABORT"
         ponder_move = ""
 
@@ -485,7 +488,7 @@ def set_move_counter_from_fen(last_move):
 
     count = 0
 
-    while not (found) and count < max_moves:
+    while not (found) and count <= max_moves:
         fen1 = s_board.fen()
         fen2 = input_board.fen()
         if count == 0:
@@ -507,6 +510,10 @@ def set_move_counter_from_fen(last_move):
             move_counter = count
             board = input_board
 
+        # Include the terminal board as a valid history position, without
+        # indexing beyond the last recorded ply.
+        if count == max_moves or found:
+            break
         move = move_list[count]
         s_board.push(chess.Move.from_uci(move))
         count = count + 1

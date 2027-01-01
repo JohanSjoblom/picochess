@@ -39,6 +39,7 @@ class Battle88DosEngine extends LocalDosEngine {
    if(this.ci){try{await this.ci.exit()}catch{} this.ci=null}
    this.frame=null;this.count=0;this.realViewReady=false;this.refreshMetrics();
    const cfg={dosboxConf:'[sdl]\noutput=surface\n[dosbox]\nmachine=svga_s3\nmemsize=16\n[render]\naspect=false\nscaler=none\n[cpu]\ncore=normal\ncycles=fixed 12000\n[mixer]\nnosound=false\n[sblaster]\nsbtype=none\n[midi]\nmpu401=none\n[speaker]\npcspeaker=true\n[dos]\nxms=true\nems=true\n[autoexec]\n@echo off\nmount c .\nc:\ncd V1\nset CONFIG=DOS\ncall C.BAT\n',jsdosConf:{version:'8'}};
+   const emulators=await localDosEmulators();
    emulators.pathPrefix=new URL('./dos-runtime/',location.href).href;
    const ci=await emulators.dosboxWorker([...this.files.map(x=>({path:x.path,contents:x.contents.slice()})),cfg]);
    if(this.disposed||generation!==this.generation){await ci.exit();return}

@@ -32,13 +32,31 @@ document.addEventListener('visibilitychange',()=>syncNovag());window.addEventLis
 window.picoRetroSyncSound=()=>{
  if(!soundEnabled)return;syncNovag();
  const ctx=moduleInstance?.SDL3?.audioContext||moduleInstance?.picoAudioContext;
- const gain=retroGain||moduleInstance?.picoAudioGain;if(gain)gain.gain.value=parent.picoBrowserAudioMuted?.()?0:1;
- if(ctx&&!parent.picoBrowserAudioMuted?.()&&ctx.state!=='running')ctx.resume().catch(()=>{});
+ const muted=!!parent.picoBrowserAudioMuted?.();
+ const gain=retroGain||moduleInstance?.picoAudioGain;if(gain)gain.gain.value=muted?0:1;
+ if(!muted){
+  // When SDL needed its own iframe context, request media playback in that
+  // document too. This does not change the device volume/silent switch or
+  // override the explicit app mute.
+  try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch{}
+  if(ctx&&ctx.state!=='running')ctx.resume().catch(()=>{});
+ }
 };
 window.picoRetroDisposeAudio=()=>{stopNovag();novagAudio?.dispose();novagAudio=null;try{moduleInstance?.SDL3?.audio_playback?.scriptProcessorNode?.disconnect();(retroGain||moduleInstance?.picoAudioGain)?.disconnect()}catch{}};
 for(const name of ['pointerup','touchend','click'])document.addEventListener(name,e=>{if(e.isTrusted)window.picoRetroSyncSound()},{capture:true,passive:true});
 
 const post=(type,fields={})=>parent.postMessage({type,...fields},parentOrigin);
+let fatalPosted=false;
+function retroFailure(reason,code='runtime') {
+ if(fatalPosted)return;fatalPosted=true;running=false;stopNovag();
+ let detail='';
+ try{const native=reason?.picoFailure?.();if(native?.code==='layout-syntax'){code=native.code;detail=native.detail||'';}
+ else if(typeof reason==='string')detail=reason;else if(typeof reason?.message==='string')detail=reason.message;
+ else if(reason?.name==='ErrnoError'&&Number.isInteger(reason.errno))detail='MAME filesystem error '+reason.errno;
+ else if(typeof reason?.name==='string')detail=reason.name;
+ }catch{}
+ post('retro-error',{code,detail:String(detail).replace(/[\r\n\0]/g,' ').slice(0,512)});
+}
 const path=(prefix,n)=>'/session/'+prefix+'-'+String(n).padStart(6,'0');
 const boardDir='/session/pico-boardbridge';let boardBridge=false,boardState=null;
 function writeBoardState(state){if(!boardBridge||!running)return;const fs=moduleInstance.FS;fs.writeFile(boardDir+'/state.tmp',state);fs.rename(boardDir+'/state.tmp',boardDir+'/state')}
@@ -58,7 +76,7 @@ async function loadRuntime(){
    print:x=>{if(!/^Searching font|^font Liberation Sans/.test(String(x)))post('retro-log',{line:String(x)});},
    printErr:x=>{if(!/^Searching font|^font Liberation Sans/.test(String(x)))post('retro-log',{line:String(x)});},
    onRuntimeInitialized(){resolve(window.Module);},
-   onAbort(reason){running=false;stopNovag();post('retro-error',{message:String(reason)});reject(Error(String(reason)));}
+   onAbort(reason){retroFailure(reason,'wasm-abort');reject(Error('MAME WebAssembly aborted'));}
   };
   const script=document.createElement('script');script.src='mmchess.js';script.onerror=()=>reject(Error('MAME runtime missing'));document.head.appendChild(script);
  });
@@ -82,21 +100,22 @@ function receive(){
  try {
   const f=moduleInstance.FS;
   while(f.analyzePath(path('out',outgoing)).exists){let file=path('out',outgoing++);const line=f.readFile(file,{encoding:'utf8'}).trimEnd();f.unlink(file);post('retro-line',{line});if(line==='uciok')reportMetrics();}
-  if(f.analyzePath('/session/closed').exists){running=false;stopNovag();post('retro-error',{message:'MAME session ended'});}
- } catch(e){running=false;stopNovag();post('retro-error',{message:String(e)});}
+  if(f.analyzePath('/session/provider-error').exists){const detail=f.readFile('/session/provider-error',{encoding:'utf8'});retroFailure(detail,'runtime');return;}
+  if(f.analyzePath('/session/closed').exists){retroFailure('','session-ended');}
+ } catch(e){retroFailure(e);}
 }
 async function boot(driver,roms,art,artRequested,launchArgs=[],soundRequested=false,requiresRenderClock=false,visible=false,defaultView=null,bridgeRequested=false){
  novagDriver=driver;novagVisible=!!visible;
  soundEnabled=soundRequested===true;
  artworkEnabled=artRequested===true;boardBridge=artworkEnabled&&bridgeRequested===true;renderClock=requiresRenderClock===true;
  if(starting||running)return;starting=true;
- if(!Array.isArray(launchArgs)||launchArgs.some(a=>typeof a!=='string'||!/^[-a-zA-Z0-9_,=+]+(?::[a-zA-Z0-9_+-]+)?$/.test(a)))throw Error('Invalid original launch arguments');
+ if(!Array.isArray(launchArgs)||launchArgs.some(a=>typeof a!=='string'||!/^[-a-zA-Z0-9_,=+]+(?::[a-zA-Z0-9_+-]+)?$/.test(a))){retroFailure('Invalid original launch arguments','startup');return;}
  try{
   post('retro-status',{message:'Loading MAME 0.289…'});
   const [drivers,interfaces,hashes]=await Promise.all(['drivers.json','interfaces.json','hashes.json'].map(n=>fetch(n).then(r=>{if(!r.ok)throw Error('Missing '+n);return r.json()})));if(!drivers.includes(driver))throw Error('Unsupported built MAME driver');
   moduleInstance=await loadRuntime();const fs=moduleInstance.FS;
   const mechanical=driver==='robotadv'&&artworkEnabled&&soundEnabled&&parent.picoBrowserAudioDevice?.()?.context;
-  if(mechanical)novagAudio=new PicoNovagMechanicalAudio(mechanical,novagAllowed);
+  if(mechanical)novagAudio=new PicoNovagMechanicalAudio(mechanical,novagAllowed,detail=>post('retro-warning',{code:'mechanical-audio',detail}));
   for(const p of ['/session','/session/plugins','/session/plugins/picochessbridge','/session/plugins/picochessbridge/interfaces','/session/plugins/layout','/session/hash','/session/roms','/session/artwork','/session/cfg','/session/nvram','/session/artwork/chess'])fs.mkdir(p);
   if(artworkEnabled)for(const piece of ['wp','wn','wb','wr','wq','wk','bp','bn','bb','br','bq','bk'])fs.writeFile('/session/artwork/chess/'+piece+'.svg',await getBytes('artwork/chess/'+piece+'.svg'));
   for(const file of files)if(artworkEnabled||(!file.endsWith('/artwork_board.lua')&&!file.startsWith('layout/')))fs.writeFile('/session/plugins/'+file,await getBytes('plugins/'+file));
@@ -111,7 +130,7 @@ async function boot(driver,roms,art,artRequested,launchArgs=[],soundRequested=fa
   setInterval(reportMetrics,1000);
   post('retro-status',{message:'MAME '+driver+' starting…'});
   try{moduleInstance.callMain([driver,...launchArgs,'-plugins','-pluginspath','/session/plugins','-plugin',artworkEnabled?((novagAudio?'picochessbridge,layout,novagsound':'picochessbridge,layout')+(boardBridge?',pico_boardbridge':'')):'picochessbridge','-rompath','/session/roms','-hashpath','/session/hash','-artpath','/session/artwork','-cfg_directory','/session/cfg','-nvram_directory','/session/nvram','-skip_gameinfo',...(artworkEnabled?['-window','-video','soft','-uifont','default']:renderClock?['-window','-video','soft','-uifont','default','-noreadconfig']:['-video','none','-noreadconfig']),...(soundEnabled?['-sound','sdl']:['-sound','none'])]);}catch(e){if(String(e)!=='unwind')throw e;}
- }catch(e){running=false;stopNovag();post('retro-error',{message:String(e)});}
+ }catch(e){retroFailure(e);}
 }
-addEventListener('message',e=>{if(e.origin!==parentOrigin||e.source!==parent)return;const d=e.data||{};try{if(d.type==='retro-frame-tick'){const cb=frameRequests.get(d.id);if(cb){frameRequests.delete(d.id);framesRun++;lastFrame=performance.now();if(running&&Date.now()-lastLease>10000){lease();lastLease=Date.now();}cb(lastFrame);if(running&&novagAudio)receiveNovag();if(running&&framesRun%3===0)receive();if(running&&framesRun%60===0)reportMetrics();}}else if(d.type==='retro-boot'&&d.roms)boot(d.driver,d.roms,d.art,d.artworkEnabled,d.launchArgs,d.soundEnabled,d.requiresRenderClock,d.visible,d.defaultView,d.boardBridge);else if(d.type==='retro-board-state'&&typeof d.state==='string'&&d.state.length<16000){boardState=d.state;writeBoardState(boardState)}else if(d.type==='retro-command')send(d.line);}catch(err){post('retro-error',{message:String(err)});}});
+addEventListener('message',e=>{if(e.origin!==parentOrigin||e.source!==parent)return;const d=e.data||{};try{if(d.type==='retro-frame-tick'){const cb=frameRequests.get(d.id);if(cb){frameRequests.delete(d.id);framesRun++;lastFrame=performance.now();if(running&&Date.now()-lastLease>10000){lease();lastLease=Date.now();}cb(lastFrame);if(running&&novagAudio)receiveNovag();if(running&&framesRun%3===0)receive();if(running&&framesRun%60===0)reportMetrics();}}else if(d.type==='retro-boot'&&d.roms)boot(d.driver,d.roms,d.art,d.artworkEnabled,d.launchArgs,d.soundEnabled,d.requiresRenderClock,d.visible,d.defaultView,d.boardBridge);else if(d.type==='retro-board-state'&&typeof d.state==='string'&&d.state.length<16000){boardState=d.state;writeBoardState(boardState)}else if(d.type==='retro-command')send(d.line);}catch(err){retroFailure(err);}});
 post('retro-frame-ready');

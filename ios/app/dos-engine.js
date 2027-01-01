@@ -6,6 +6,22 @@ const KAISSA_DATA_KEY='private-dos-kaissa-1.10-v1:'+KAISSA_EXE_SHA;
 const kaissaInitial='w:Ke1,Qd1,Ra1,Rh1,Bc1,Bf1,Nb1,Ng1,Pa2,b2,c2,d2,e2,f2,g2,h2.\r\nb:Ke8,Qd8,Ra8,Rh8,Bc8,Bf8,Nb8,Ng8,Pa7,b7,c7,d7,e7,f7,g7,h7.\r\n0\r\n12\r\n12\r\n-1';
 let kaissaLocalData=null;
 const dosSleep=ms=>new Promise(r=>setTimeout(r,ms));
+// The emulator bundle is optional. Only DOS games require it, never app startup.
+let localDosEmulatorPromise=null;
+function localDosEmulators(){
+ if(globalThis.emulators?.dosboxWorker)return Promise.resolve(globalThis.emulators);
+ if(localDosEmulatorPromise)return localDosEmulatorPromise;
+ localDosEmulatorPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');let done=false;
+  const complete=(error)=>{if(done)return;done=true;clearTimeout(timer);script.onload=null;script.onerror=null;if(error){script.remove();reject(error)}else resolve(globalThis.emulators);};
+  const unavailable=()=>Error('DOS runtime unavailable. Install the optional DOS runtime first.');
+  const timer=setTimeout(()=>complete(unavailable()),3000);
+  script.onload=()=>complete(globalThis.emulators?.dosboxWorker?null:unavailable());
+  script.onerror=()=>complete(unavailable());script.src='./dos-runtime/emulators.js';document.head.append(script);
+ }).catch(e=>{localDosEmulatorPromise=null;throw e;});
+ return localDosEmulatorPromise;
+}
+
 async function verifiedKaissaFiles(bytes){
  if(!(bytes instanceof ArrayBuffer)||bytes.byteLength<20||bytes.byteLength>48*1024*1024)throw Error('Choose a local ZIP archive of the LONDON directory (up to 48 MB).');
  let size=0,count=0;
@@ -78,6 +94,7 @@ class LocalDosEngine {
    if(this.ci){try{await this.ci.exit()}catch{} this.ci=null}
    this.frame=null;this.count=0;this.realViewReady=false;this.refreshMetrics();
    const cfg={dosboxConf:'[sdl]\noutput=surface\n[dosbox]\nmachine=svga_s3\nmemsize=16\n[render]\naspect=false\nscaler=none\n[cpu]\ncore=normal\ncycles=fixed 12000\n[mixer]\nnosound=false\n[sblaster]\nsbtype=none\n[midi]\nmpu401=none\n[speaker]\npcspeaker=true\n[dos]\nxms=true\nems=true\n[autoexec]\n@echo off\nmount c .\nc:\ncd LONDON\nset CONFIG=DOS\ncall C.BAT\n',jsdosConf:{version:'8'}};
+   const emulators=await localDosEmulators();
    emulators.pathPrefix=new URL('./dos-runtime/',location.href).href;
    const ci=await emulators.dosboxWorker([...this.files.map(x=>({path:x.path,contents:x.contents.slice()})),cfg]);
    if(this.disposed||generation!==this.generation){await ci.exit();return}

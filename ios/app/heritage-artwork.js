@@ -33,7 +33,7 @@ class PicoHeritageArtwork{
  active(f=this.frame){return !!f&&this.shown&&!this.disposed&&this.frame===f&&this.isCurrent();}
  unavailable(f){if(!this.active(f))return;clearTimeout(this.loadWatchdog);this.loadWatchdog=0;this.onUnavailable();}
  noBoard(s){return this.canInput()&&s.online==null&&s.virtual_board?.configured===false;}
- allowMove(s){return this.noBoard(s)&&s.accepts_move===true&&!s.pending_move&&!s.pending_fen&&Array.isArray(s.legal_moves)&&s.legal_moves.length>0;}
+ allowMove(s){return this.noBoard(s)&&s.artwork_move_allowed===true&&!s.pending_move&&!s.pending_fen&&Array.isArray(s.legal_moves)&&s.legal_moves.length>0;}
  onEvent(e){
   if(e&&['Fen','Game','Clock','SystemInfo','Clear','Header','Status','Light'].includes(e.event))this.requestRefresh();
  }
@@ -76,7 +76,7 @@ class PicoHeritageArtwork{
    // Block duplicate or another move submitted against the same authoritative position,
    // even if KEYBOARD_MOVE returned before its resulting FEN reached the UI.
    this.lastSubmitted={fen:s.fen,generation:s.game_generation};
-   try{await window.picoBrowserRequest('submit_move',req.move);return true;}
+   try{await window.picoBrowserRequest('artwork_intent',s.artwork_revision,'move',req.move);return true;}
    catch(e){this.lastSubmitted=null;return false;}
   }catch(e){return false;}
   finally{this.busy=false;this.requestRefresh();}

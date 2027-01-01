@@ -2,7 +2,8 @@
 // The original 3D viewer consumes the canonical Python MainLoop state.
 // No independent chess game, random mover, network engine or duplicate UCI process.
 class PicoBattleArtwork {
- constructor(channel, log) {
+ constructor(channel, log, canMove) {
+  this.canMove=canMove;
   this.channel=channel; this.log=log; this.disposed=false;
   this.artworkEnabled=false; this.metrics={viewReady:true,viewCycle:false};
   this.ready=false; this.shown=false; this.last=null; this.movePending=false;
@@ -47,17 +48,18 @@ class PicoBattleArtwork {
    }
    if(this.movePending&&this.moveFen!==s.fen)this.movePending=false;
    this.last={...s,fen:displayFen,moves:displayMoves};
-   viewer.picoBattleSetLegal?.(s.legal_moves,s.accepts_move&&!s.pending_move&&!this.movePending);
+   const allowed=this.canMove()&&s.artwork_move_allowed===true&&!this.movePending;
+   viewer.picoBattleSetLegal?.(allowed?s.legal_moves:[],allowed);
   }catch(e){this.log('Battle artwork: '+e.message)}finally{this.inflight=false;}
  }
  async move(uci) {
   if(this.movePending)return;
-  const s=await window.picoBrowserSnapshot();
-  if(!this.shown||!s.accepts_move||s.pending_move||!s.legal_moves?.includes(uci)){
+  const s=this.last;
+  if(!this.shown||this.disposed||!this.canMove()||!s||s.artwork_move_allowed!==true||!s.legal_moves?.includes(uci)){
    this.log('Battle artwork move rejected: not a legal current player move');return;
   }
   this.movePending=true;this.moveFen=s.fen;
-  try{await window.picoBrowserRequest('submit_move',uci)}catch(e){this.movePending=false;throw e;}
+  try{await window.picoBrowserRequest('artwork_intent',s.artwork_revision,'move',uci)}catch(e){this.movePending=false;throw e;}
   // If the core declined/stalled, the user can try again after a short timeout.
   setTimeout(()=>{if(this.movePending&&this.moveFen===s.fen){this.movePending=false;this.tick();}},3000);
   this.tick();

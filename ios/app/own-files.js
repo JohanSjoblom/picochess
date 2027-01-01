@@ -10,7 +10,21 @@
  async function paths(){try{const range=IDBKeyRange.bound(PREFIX+'/',PREFIX+'/\uffff');return (await run('readonly',s=>s.getAllKeys(range))).map(k=>k.slice(PREFIX.length));}catch{return [];}}
  async function catalog(){try{return await run('readonly',s=>s.get(CATALOG))||[];}catch{return [];}}
  const saveCatalog=list=>run('readwrite',s=>s.put(list,CATALOG));
+ // Read and publish the merged catalogue in one readwrite transaction. A
+ // failed read must never be treated as an empty catalogue at commit time.
+ async function mergeCatalog(entries){
+  const db=await open();try{return await new Promise((ok,no)=>{
+   const t=db.transaction('files','readwrite'),store=t.objectStore('files');let merged;
+   t.oncomplete=()=>ok(merged);t.onerror=()=>no(t.error||Error('Catalogue transaction failed'));t.onabort=()=>no(t.error||Error('Catalogue transaction cancelled'));
+   function fail(err){try{t.abort()}catch{}no(err);}
+   try{const q=store.get(CATALOG);q.onsuccess=()=>{try{
+    const old=q.result??[];if(!Array.isArray(old))throw Error('Own-engine catalogue is not a list');
+    const byId=new Map(old.map(e=>[e.id,e]));for(const e of entries)byId.set(e.id,e);merged=[...byId.values()];store.put(merged,CATALOG);
+   }catch(err){fail(err)}};}catch(err){fail(err)}
+  });}finally{db.close();}
+ }
+
  const clear=()=>run('readwrite',s=>{s.delete(IDBKeyRange.bound(PREFIX,PREFIX+'\uffff'));});
  const remove=list=>run('readwrite',s=>{for(const p of list)s.delete(PREFIX+p);});
- scope.PicoOwn=Object.freeze({get,put,paths,catalog,saveCatalog,clear,remove});
+ scope.PicoOwn=Object.freeze({get,put,paths,catalog,saveCatalog,mergeCatalog,clear,remove});
 })(globalThis);

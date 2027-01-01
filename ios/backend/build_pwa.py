@@ -11,8 +11,9 @@ as --inputs; see "Build inputs" in ios/README.md.
 
 import argparse, hashlib, io, json, re, shutil, subprocess, sys, tempfile, zipfile  # noqa: E401, F401
 from pathlib import Path
-from core_fixes import patch_mainloop
+from core_fixes import FIXES, patch_core
 from engine_level_shortcut import patch_clock
+from pwa_inputs import verify_inputs, verify_selected, verify_startup_refs
 
 IOS = Path(__file__).resolve().parent.parent
 REPO = IOS.parent
@@ -42,13 +43,13 @@ def patched_core(work):
         ["patch", "-p1", "--fuzz=0", "-s", "-d", str(work), "-i", str(IOS / "packaging/narrator/core.patch")],
         check=True,
     )
-    mainloop = work / "mainloop.py"
-    mainloop.write_text(patch_mainloop(mainloop.read_text()))
+    for name in ("mainloop.py", APP_JS):
+        (work / name).write_text(patch_core(name, (work / name).read_text()))
 
 
 def core_file(name):
     data = (REPO / name).read_bytes()
-    return patch_mainloop(data.decode()).encode() if name == "mainloop.py" else data
+    return patch_core(name, data.decode()).encode() if name in FIXES else data
 
 
 def voice(work, ffmpeg):
@@ -74,6 +75,7 @@ def voice(work, ffmpeg):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--inputs", type=Path, required=True)
+    p.add_argument("--input-manifest", type=Path, required=True, help="Reviewed exact runtime/engine input and dependency closure pins")
     p.add_argument("--engines", type=Path, help="Optional folder with self-built WebAssembly engines")
     p.add_argument(
         "--with-library",
@@ -86,6 +88,7 @@ def main():
     missing = [n for n in INPUTS if not (a.inputs / n).exists()]
     if missing:
         sys.exit("Missing build inputs: " + ", ".join(missing))
+    input_manifest = verify_inputs(a.inputs,a.engines,json.loads(a.input_manifest.read_text()))
     www = a.output / "www"
     if www.exists():
         sys.exit(f"{www} already exists; choose a new --output")
@@ -94,6 +97,12 @@ def main():
     for name in INPUTS:
         src = a.inputs / name
         (shutil.copytree if src.is_dir() else shutil.copyfile)(src, www / name)
+    for rel in input_manifest["startup_assets"]:
+        dst=www/rel
+        dst.parent.mkdir(parents=True,exist_ok=True)
+        if dst.exists():
+            if dst.read_bytes()!=(a.inputs/rel).read_bytes():sys.exit("Conflicting pinned startup runtime: "+rel)
+        else:shutil.copyfile(a.inputs/rel,dst)
     shutil.copytree(REPO / "web/picoweb/static", www / "static")
     engine = www / "engine"
     engine.mkdir(exist_ok=True)
@@ -153,14 +162,16 @@ def main():
             continue
         if e["kind"] == "dos" and not (www / "dos-runtime/wdosbox.wasm").is_file():
             continue
-        if e["kind"] == "python":
-            continue  # historical engines and PGN library come from the home server
+        if e["kind"] == "python" and e.get("id") != "pgn_engine":
+            continue  # optional historical engines come from the home server
         catalog.append(e)
+    verify_selected(www,catalog,input_manifest,a.with_library)
     (www / "engine-catalog.json").write_text(json.dumps(catalog, ensure_ascii=False))
 
     files = sorted(str(f.relative_to(www)) for f in www.rglob("*") if f.is_file())
     # The service worker cannot check itself or the version file used for updates.
     cached = [f for f in files if f not in ("sw.js", "sw-config.js", "version.json")]
+    verify_startup_refs(www,cached)
     hashes = {"/" + f: hashlib.sha256((www / f).read_bytes()).hexdigest() for f in cached}
     version = json.loads((www / "version.json").read_text())["version"]
     sw = (www / "sw-config.js").read_text()

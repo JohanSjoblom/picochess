@@ -107,27 +107,35 @@ def levels(entry):
     return list(entry.get("profiles", {}))
 
 
+def favorite_ids(value):
+    """Favorites are inert profile IDs, not paths to read or execute.
+    Preserve unavailable IDs so a removed pack or own engine can return.
+    """
+    from uci.engine_provider import EngineProvider
+    return [i for i in EngineProvider.parse_starred_ids(value)
+            if isinstance(i, str) and len(i) <= 180 and
+            re.fullmatch(r"(?:[A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*", i)][:100]
+
+
 def normalized(k, v):
     if k in ("computer-voice", "user-voice") and str(v).strip().lower() in ("", "none", "mute"):
         return "mute"
     if k == "engine-favorites":
-        from uci.engine_provider import EngineProvider
-
-        ids = EngineProvider.parse_starred_ids(v)
+        ids = favorite_ids(v)
         return json.dumps(ids, separators=(",", ":"))
     return str(v)
 
 
 def valid(k, v):
     if k in ("computer-voice", "user-voice"):
-        return str(v) == "mute" or str(v) in json.loads(Path("/upstream/private-voices.json").read_text())
+        return str(v) in ("mute", "en:christina") or str(v) in json.loads(Path("/upstream/private-voices.json").read_text())
     if k in CHOICES:
         return str(v).lower() in CHOICES[k]
     if k == "time":
         parts = str(v).split()
         return 1 <= len(parts) <= 4 and all(p.isdigit() and 0 <= int(p) < 999 for p in parts)
     if k == "book":
-        return str(v) in books() and str(v).startswith("books/")
+        return str(v) == "books/a-nobook.bin" or (str(v) in books() and str(v).startswith("books/"))
     if k == "engine":
         return not v or str(v) in {str(local_engine_directory() / e["file"]) for e in catalog()}
     if k == "engine-level":
@@ -138,7 +146,7 @@ def valid(k, v):
             return (
                 isinstance(ids, list)
                 and len(ids) <= 100
-                and all(isinstance(i, str) and i in {e["file"] for e in catalog()} for i in ids)
+                and ids == favorite_ids(ids)
             )
         except (ValueError, TypeError):
             return False
@@ -163,6 +171,32 @@ def read_preferences():
     return result
 
 
+def latent_preferences(saved):
+    """Retain inert unavailable selections separately from executable INI paths."""
+    try:
+        data = json.loads(saved or "{}")
+    except (ValueError, TypeError):
+        return "{}"
+    if not isinstance(data, dict):
+        return "{}"
+    result = {}
+    for key in ("user-voice", "computer-voice", "book"):
+        pref = data.get(key)
+        if not isinstance(pref, dict):
+            continue
+        value = pref.get("value")
+        if not isinstance(value, str) or ".." in value or valid(key, value):
+            continue
+        safe = (
+            re.fullmatch(r"[A-Za-z0-9_-]{1,24}:[A-Za-z0-9 _.-]{1,100}", value)
+            if key != "book" else
+            value == "books/opening.data" or re.fullmatch(r"books/[A-Za-z0-9_][A-Za-z0-9 _().+-]{0,135}\.bin", value)
+        )
+        if safe:
+            result[key] = {"value": value, "enabled": bool(pref.get("enabled", True))}
+    return json.dumps(result)
+
+
 def restore(saved, defaults="{}"):
     try:
         local_defaults = json.loads(defaults)
@@ -176,17 +210,20 @@ def restore(saved, defaults="{}"):
         data = {}
     if not isinstance(data, dict):
         data = {}
+    latent = json.loads(latent_preferences(saved))
     active = ConfigObj(encoding="utf-8")
     disabled = []
     for k, v in DEFAULTS.items():
         if k in ("narrator-voice", "narrator-frequency") and k in local_defaults and valid(k, local_defaults[k]):
             v = local_defaults[k]
         pref = data.get(k, {})
+        if k == "engine-favorites" and isinstance(pref, dict) and "value" in pref:
+            pref = {**pref, "value": normalized(k, pref["value"])}
         if isinstance(pref, dict) and "value" in pref and valid(k, pref["value"]):
             v = pref["value"]
             enabled = bool(pref.get("enabled", True))
         else:
-            enabled = True
+            enabled = latent.get(k, {}).get("enabled", True)
         if k in ("computer-voice", "user-voice") and v == "mute":
             enabled = False
         if enabled and not (k in ("engine", "engine-level") and not v):

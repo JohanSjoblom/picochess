@@ -1,7 +1,7 @@
 -- Private browser adaptation of the original Randy Novag Robot event plugin.
 -- Only append real output events; never change firmware, emulator speed, or artwork.
 local plugin,subscriptions = {},{}
-local views={['Artwork by Luis - 3D Arm']=true,['Vertical - 3D Robot - Classic']=true,['Vertical - 3D Robot - Green']=true,['Horizontal - 3D Robot - Classic']=true,['Horizontal - 3D Robot - Green']=true}
+local views={['Artwork by Luis - 3D Arm']=true,['Artwork by Luis - 3D Arm - PicoChess UCI']=true,['Vertical - 3D Robot - Classic']=true,['Vertical - 3D Robot - Green']=true,['Horizontal - 3D Robot - Classic']=true,['Horizontal - 3D Robot - Green']=true}
 function plugin.startplugin()
  local event_path='/session/novag-events'
  local enabled_path='/session/novag-visible'

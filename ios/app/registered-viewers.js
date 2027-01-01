@@ -1,9 +1,9 @@
 PicoViewerRegistry.register("pico-terminal-view-v1",{
- create:c=>new PicoPionierArtwork(c.channel,c.log),
+ create:c=>new PicoPionierArtwork(c.channel,c.log,c.canMove),
  line:(a,l)=>{a.line(l);return false;},command:(a,l)=>a.command(l)
 });
-PicoViewerRegistry.register("pico-mainframe-view-v1",{create:c=>new PicoCrayArtwork(c.channel,c.log)});
-PicoViewerRegistry.register("pico-animated-scene-v1",{create:c=>new PicoBattleArtwork(c.channel,c.log),nativeAudio:true});
+PicoViewerRegistry.register("pico-mainframe-view-v1",{create:c=>new PicoCrayArtwork(c.channel,c.log,c.canMove)});
+PicoViewerRegistry.register("pico-animated-scene-v1",{create:c=>new PicoBattleArtwork(c.channel,c.log,c.canMove),nativeAudio:true});
 
 // Legacy animated-scene compatibility and mobile audio facade, installed by this trusted package only.
 PicoViewerRegistry.registerHostService("pico-animated-scene-audio-v1",({getView,isMuted,preferNative,key,log,notifyError})=>{

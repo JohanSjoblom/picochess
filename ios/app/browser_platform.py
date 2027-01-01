@@ -65,6 +65,12 @@ class BrowserUciTransport:
         self.protocol = protocol
         self.returncode = None
         self.closing = False
+        # Exact MM V browser runtime: its forced ENT/display reply has
+        # repeatedly arrived ~8 s after stop on Intel and physical M5.
+        # This is not a search speed/strength option or a general MAME limit.
+        # Browser launches the identical MM V driver with or without the
+        # _art viewer suffix. Both paths use the same firmware stop input.
+        self._force_move_grace = 12.0 if Path(str(executable)).parts[-2:] in (("mame", "mm5"), ("mame", "mm5_art")) else None
         _channels[self.channel] = self
         # The host must accept only a registered engine ID, not arbitrary
         # shell commands. Different opened channels are independent workers.
@@ -79,11 +85,14 @@ class BrowserUciTransport:
             browser_host.send(self.channel, line)
 
     def get_extra_info(self, name, default=None):
+        if name == "pico_force_move_timeout" and self._force_move_grace is not None:
+            return self._force_move_grace
         return default
 
     def get_pid(self):
-        # No OS PID exists in a browser. Never expose a dummy PID to killpg.
-        raise NotImplementedError("Browser worker has no process ID")
+        # No OS PID exists in a browser. None is safe for protocol repr;
+        # never expose a dummy integer PID to the native killpg fallback.
+        return None
 
     def get_returncode(self):
         return self.returncode

@@ -5,6 +5,8 @@
 # Jede Stufe setzt alle Werte selbst, damit ein Wechsel nichts von der vorigen Stufe uebrig laesst.
 
 [DEFAULT]
+Show Artwork = true
+Overlay = true
 Style = Original
 TimeManagement = Original
 OwnBook = true

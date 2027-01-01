@@ -71,6 +71,7 @@
  }
  for(const evt of ['touchend','click'])document.addEventListener(evt,e=>{
    if(!e.isTrusted)return;
+   parent.picoBrowserSyncRetroAudio?.();
    if(e.target.closest?.('#btn-mute')){
      unlockAudio(true).catch(()=>{});
    }else if(!parent.picoBrowserAudioMuted()&&(!audioContext||audioContext.state!=='running'))unlockAudio(true).catch(()=>{});
@@ -107,7 +108,7 @@
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installMuteState,{once:true});else installMuteState();
  window.addEventListener('load',installMuteState,{once:true});
- window.picoBrowserAudioDiagnostics=()=>({context:audioContext?.state||parent.picoBrowserAudioDevice().context?.state||'not started',volume:voiceVolume,...audioStats,clips:audioStats.clips.slice(-30),host:parent.picoBrowserAudioReport()});
+ window.picoBrowserAudioDiagnostics=()=>({context:audioContext?.state||parent.picoBrowserAudioDevice().context?.state||'not started',volume:voiceVolume,...audioStats,clips:audioStats.clips.slice(-30),vorbis:parent.PicoVoiceVorbis?.diagnostics(),host:parent.picoBrowserAudioReport()});
  let narratorCaption=null, captionTimer=null,captionId=null;
  function clearNarratorCaption(id=null){if(id&&id!==captionId)return;if(captionTimer!==null){clearTimeout(captionTimer);captionTimer=null;}if(narratorCaption){narratorCaption.hidden=true;narratorCaption.textContent='';}captionId=null;}
  function showNarratorCaption(message){
@@ -157,49 +158,75 @@
    return new Blob([ab],{type:'audio/wav'});
  }
  class LocalBackendClip {
-   constructor(src){this._src=src;this.playbackRate=1;this.onended=null;this.onerror=null;this.node=null;this.generation=0;this.clipGainNode=null;this.nativeClipURL=null;}
+   constructor(src){this._src=src;this.playbackRate=1;this.onended=null;this.onerror=null;this.node=null;this.generation=0;this.clipGainNode=null;this.nativeClipURL=null;this.decodeAbort=null;this.nativeToken=null;}
    disposeGain(){if(this.clipGainNode){try{this.clipGainNode.disconnect()}catch{}this.clipGainNode=null;}if(this.nativeClipURL){URL.revokeObjectURL(this.nativeClipURL);this.nativeClipURL=null;}}
    set src(v){this.pause();this._src=v;}
    get src(){return this._src;}
-   async playNative(generation){
+   async decodeVoice(context,data,signal){
+     // Exact original OGG is still the upstream input, including gain tags.
+     // Only actual native Vorbis decode failure invokes the local worker.
+     if(parent.PicoVoiceVorbis)return parent.PicoVoiceVorbis.decodeAudioBuffer(context,data,{signal});
+     return {buffer:await context.decodeAudioData(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength)),software:false};
+   }
+   async playNative(generation,data,nativeVorbisUnsupported,signal){
      const native=parent.picoBrowserNativeClip();if(!native)throw Error('Native audio needs a real tap');
-     const data=Uint8Array.from(atob(this._src.split(',')[1]),c=>c.charCodeAt(0)), explicit=Number.isFinite(this.picoNarratorGain)&&this.picoNarratorGain>=0.25&&this.picoNarratorGain<=4?this.picoNarratorGain:null, db=explicit===null?clipReplayGain(data):20*Math.log10(explicit);
-     let adjusted=this._src, rg={db,peak:null,linear:1}, fallbackVolume=voiceVolume;
-     if(explicit!==null||(db!==null&&db!==0)){
-       try{await unlockAudio();const buffer=await audioContext.decodeAudioData(data.buffer);if(generation!==this.generation)return;rg=clipGain(buffer,db,explicit);
-         if(rg.linear!==1){this.nativeClipURL=URL.createObjectURL(gainedWav(buffer,rg.linear));adjusted=this.nativeClipURL;}
+     const explicit=Number.isFinite(this.picoNarratorGain)&&this.picoNarratorGain>=0.25&&this.picoNarratorGain<=4?this.picoNarratorGain:null, db=explicit===null?clipReplayGain(data):20*Math.log10(explicit);
+     let adjusted=this._src, rg={db,peak:null,linear:1}, fallbackVolume=voiceVolume,decoded=null;
+     if(nativeVorbisUnsupported||explicit!==null||(db!==null&&db!==0)){
+       try{
+         if(nativeVorbisUnsupported){
+           // Native media was primed by a tap but WebAudio resume may fail.
+           // A suspended/offline context can still hold decoded PCM for a
+           // temporary native-playable WAV, without changing original bytes.
+           const O=parent.OfflineAudioContext||parent.webkitOfflineAudioContext;
+           const context=parent.picoBrowserAudioDevice().context||(O?new O(1,1,44100):null);
+           if(!context)throw Error('Local Vorbis playback context unavailable');
+           decoded=await this.decodeVoice(context,data,signal);
+         }else{await unlockAudio();decoded=await this.decodeVoice(audioContext,data,signal);}
+         if(generation!==this.generation)return;rg=clipGain(decoded.buffer,db,explicit);
+         if(nativeVorbisUnsupported||decoded.software||rg.linear!==1){this.nativeClipURL=URL.createObjectURL(gainedWav(decoded.buffer,rg.linear));adjusted=this.nativeClipURL;}
        }catch(e){
-         // On a native-only decoder, retain speech rather than silence. Only
-         // the bounded HTMLAudio gain is available; mark this degraded path.
-         if(generation!==this.generation)return;rg={db,peak:null,linear:Math.min(1,explicit===null?Math.pow(10,db/20):explicit),degraded:true};fallbackVolume=voiceVolume*rg.linear;
+         if(generation!==this.generation)return;
+         if(nativeVorbisUnsupported||signal.aborted)throw e;
+         // Preserve the existing native-only decoder gain degradation for
+         // formats that can play natively but cannot decode in WebAudio.
+         rg={db,peak:null,linear:Math.min(1,explicit===null?Math.pow(10,db/20):explicit),degraded:true};fallbackVolume=voiceVolume*rg.linear;
        }
      }
      if(generation!==this.generation)return;
-     this.native=native;native.pause();native.src=adjusted;native.playbackRate=this.playbackRate;native.volume=fallbackVolume;
-     native.onended=()=>{if(generation!==this.generation)return;this.native=null;this.disposeGain();audioStats.completed++;this.onended?.();};
-     native.onerror=()=>{if(generation!==this.generation)return;this.native=null;this.disposeGain();audioStats.errors++;parent.picoBrowserAudioError(Error('Native speech decoding failed'));this.onerror?.(Error('Native speech decoding failed'));};
+     const owner={clip:this,generation};this.native=native;this.nativeToken=owner;native.__picoLocalClipOwner=owner;
+     const owns=()=>generation===this.generation&&native.__picoLocalClipOwner===owner;
+     const clearOwned=()=>{if(native.__picoLocalClipOwner===owner){native.onended=null;native.onerror=null;delete native.__picoLocalClipOwner;}this.native=null;this.nativeToken=null;this.disposeGain();};
+     native.pause();native.src=adjusted;native.playbackRate=this.playbackRate;native.volume=fallbackVolume;
+     native.onended=()=>{if(!owns())return;clearOwned();audioStats.completed++;this.onended?.();};
+     native.onerror=()=>{if(!owns())return;clearOwned();audioStats.errors++;parent.picoBrowserAudioError(Error('Native speech decoding failed'));this.onerror?.(Error('Native speech decoding failed'));};
      try{await Promise.race([native.play(),new Promise((_,reject)=>setTimeout(()=>reject(Error('Native audio activation timed out')),3000))]);}
-     catch(e){native.pause();native.onended=null;native.onerror=null;this.native=null;this.disposeGain();throw e;}
-     if(generation!==this.generation)return;
-     audioStats.started++;audioStats.clips.push({bytes:Math.floor(this._src.length*0.75),duration:native.duration||null,rate:this.playbackRate,device:'native',replayGain:rg});if(audioStats.clips.length>30)audioStats.clips.shift();
+     catch(e){if(owns()){native.pause();clearOwned();}throw e;}
+     if(!owns())return;
+     audioStats.started++;audioStats.clips.push({bytes:data.byteLength,duration:native.duration||null,rate:this.playbackRate,device:'native',replayGain:rg,softwareVorbis:decoded?.software===true,originalSha:decoded?.originalSha||null,sourceIncomplete:decoded?.sourceIncomplete===true,multiplexed:decoded?.multiplexed===true});if(audioStats.clips.length>30)audioStats.clips.shift();
    }
-   async playWeb(generation){
+   async playWeb(generation,data,nativeVorbisUnsupported,signal){
      await unlockAudio();if(generation!==this.generation)return;
-     const data=Uint8Array.from(atob(this._src.split(',')[1]),c=>c.charCodeAt(0));
-     const byteLength=data.byteLength,explicit=Number.isFinite(this.picoNarratorGain)&&this.picoNarratorGain>=0.25&&this.picoNarratorGain<=4?this.picoNarratorGain:null,db=explicit===null?clipReplayGain(data):20*Math.log10(explicit);const buffer=await audioContext.decodeAudioData(data.buffer);if(generation!==this.generation)return;const rg=clipGain(buffer,db,explicit);
+     const byteLength=data.byteLength,explicit=Number.isFinite(this.picoNarratorGain)&&this.picoNarratorGain>=0.25&&this.picoNarratorGain<=4?this.picoNarratorGain:null,db=explicit===null?clipReplayGain(data):20*Math.log10(explicit),decoded=await this.decodeVoice(audioContext,data,signal),buffer=decoded.buffer;if(generation!==this.generation)return;const rg=clipGain(buffer,db,explicit);
      const n=audioContext.createBufferSource();this.node=n;n.buffer=buffer;n.playbackRate.value=this.playbackRate;
      if(rg.linear===1)n.connect(gain);else{const level=audioContext.createGain();level.gain.value=rg.linear;this.clipGainNode=level;n.connect(level);level.connect(gain);}
-     audioStats.started++;audioStats.clips.push({bytes:byteLength,duration:buffer.duration,rate:this.playbackRate,device:'web',replayGain:rg});if(audioStats.clips.length>30)audioStats.clips.shift();
+     audioStats.started++;audioStats.clips.push({bytes:byteLength,duration:buffer.duration,rate:this.playbackRate,device:'web',replayGain:rg,softwareVorbis:decoded.software===true,originalSha:decoded.originalSha||null,sourceIncomplete:decoded.sourceIncomplete===true,multiplexed:decoded.multiplexed===true});if(audioStats.clips.length>30)audioStats.clips.shift();
      n.onended=()=>{if(generation!==this.generation)return;this.node=null;this.disposeGain();audioStats.completed++;this.onended?.();};n.start();
    }
    async play(){
-     const generation=++this.generation;const preferNative=parent.picoBrowserPreferNative?.();
-     const choices=preferNative?[this.playNative,this.playWeb]:[this.playWeb,this.playNative];let last;
-     for(const method of choices){try{await method.call(this,generation);return;}catch(e){if(generation!==this.generation)return;last=e;}}
+     if(this.native||this.node||this.decodeAbort)this.pause();
+     const generation=++this.generation;this.decodeAbort=new AbortController();const signal=this.decodeAbort.signal;
+     let data;try{data=Uint8Array.from(atob(this._src.split(',')[1]),c=>c.charCodeAt(0));}catch(e){if(generation===this.generation){audioStats.errors++;parent.picoBrowserAudioError(e);this.onerror?.(e);}return;}
+     const preferNative=parent.picoBrowserPreferNative?.(),native=parent.picoBrowserNativeClip(),nativeVorbisUnsupported=!!(parent.PicoVoiceVorbis?.isVorbis(data)&&native&&native.canPlayType('audio/ogg; codecs="vorbis"')==='');
+     // On older iOS prefer decoded WebAudio float PCM for this unsupported
+     // format only; if the media-session context cannot resume, fall back to
+     // the primed native device via transient WAV. New Safari/MP3 unchanged.
+     const choices=preferNative&&!nativeVorbisUnsupported?[this.playNative,this.playWeb]:[this.playWeb,this.playNative];let last;
+     for(const method of choices){try{await method.call(this,generation,data,nativeVorbisUnsupported,signal);return;}catch(e){if(generation!==this.generation||signal.aborted)return;last=e;}}
      if(generation===this.generation){audioStats.errors++;parent.picoBrowserAudioError(last);this.onerror?.(last);}
    }
 
-   pause(){this.generation++;if(this.native){this.native.onended=null;this.native.onerror=null;this.native.pause();this.native=null;audioStats.stopped++;}if(this.node){const n=this.node;this.node=null;n.onended=null;try{n.stop()}catch(e){}audioStats.stopped++;}this.disposeGain();}
+   pause(){this.generation++;this.decodeAbort?.abort();this.decodeAbort=null;if(this.native){const n=this.native;if(n.__picoLocalClipOwner===this.nativeToken){n.onended=null;n.onerror=null;n.pause();delete n.__picoLocalClipOwner;audioStats.stopped++;}this.native=null;this.nativeToken=null;}if(this.node){const n=this.node;this.node=null;n.onended=null;try{n.stop()}catch(e){}audioStats.stopped++;}this.disposeGain();}
 
  }
  if(AudioContext){
@@ -324,9 +351,10 @@
 // The operating system's native upload page is not available in a PWA.
 // Reuse the actual original game menu action as a local file-picker gesture.
 document.addEventListener('click',event=>{
- const button=event.target.closest?.('#ovl-game-tile-grid button');if(!button||!button.textContent.toLowerCase().includes('upload pgn'))return;
+ const button=event.target.closest?.('#ovl-game-tile-grid button[data-pico-menu-value="upload-pgn"]');if(!button||button.disabled)return;
  event.preventDefault();event.stopImmediatePropagation();
  const picker=document.createElement('input');picker.type='file';picker.accept='.pgn,application/x-chess-pgn,text/plain';picker.hidden=true;document.body.appendChild(picker);
- picker.addEventListener('change',async()=>{try{const file=picker.files[0];if(!file)return;if(file.size>2*1024*1024)throw Error('PGN exceeds the preview limit');await parent.picoBrowserImportPgn(await file.text());}catch(e){if(e.message.includes('limit'))alert(e.message)}finally{picker.remove()}},{once:true});
+ picker.addEventListener('cancel',()=>picker.remove(),{once:true});
+ picker.addEventListener('change',async()=>{try{const file=picker.files[0];if(!file)return;if(file.size>2*1024*1024)throw Error('PGN exceeds the preview limit');await parent.picoBrowserImportPgn(await file.text());}catch(e){alert(String(e?.message||e))}finally{picker.remove()}},{once:true});
  picker.click();
 },true);

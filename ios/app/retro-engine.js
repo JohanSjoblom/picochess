@@ -9,7 +9,12 @@ class LocalRetroEngine {
  }
  async start(driver,roms,art=null,artworkEnabled=false,launchArgs=[],soundEnabled=false,requiresRenderClock=false){
   if(this.frame||this.disposed)return;
-  this.driver=driver;this.boardBusy=false;this.boardLast=null;this.boardState=null;this.launchArgs=launchArgs;this.roms=roms;this.art=art;this.artworkEnabled=!!artworkEnabled;this.soundEnabled=!!soundEnabled;this.requiresRenderClock=requiresRenderClock===true;
+  this.driver=driver;
+  // Machine-specific render view, chosen by exact reported name (never index).
+  // Preserve the configured default if the user has not selected a view yet.
+  this.viewStorageKey='pico.mame.view.v1.'+driver;
+  if(artworkEnabled)try{const saved=localStorage.getItem(this.viewStorageKey);if(saved&&saved.length<=200&&!/[\r\n\0]/.test(saved))this.defaultView=saved}catch{}
+  this.boardBusy=false;this.boardLast=null;this.boardState=null;this.launchArgs=launchArgs;this.roms=roms;this.art=art;this.artworkEnabled=!!artworkEnabled;this.soundEnabled=!!soundEnabled;this.requiresRenderClock=requiresRenderClock===true;
   const f=document.createElement('iframe');f.src='./retro-runtime/engine.html';f.title='Local '+driver+' emulation';f.setAttribute('aria-hidden','true');f.tabIndex=-1;
   this.frame=f;this.layout(this.visible);document.body.appendChild(f);if(this.boardBridge&&this.artworkEnabled)this.boardTimer=setInterval(()=>this.publishBoard(),160);
  }
@@ -50,6 +55,7 @@ class LocalRetroEngine {
  }
  send(line){
   if(this.disposed)return;
+  if(/^setoption name View value next$/i.test(line.trim())&&this.artworkEnabled)this.viewSelectionPending=true;
   if(!this.started){this.commands.push(line);return;}
   this.frame.contentWindow.postMessage({type:'retro-command',line},location.origin);
  }
@@ -65,9 +71,35 @@ class LocalRetroEngine {
   else if(d.type==='retro-frame-cancel')this.cancelFrame(d.id);
   else if(d.type==='retro-line')this.onLine(d.line);
   else if(d.type==='retro-status')this.onStatus(d.message);
-  else if(d.type==='retro-error'){this.frame?.contentWindow?.picoRetroSetVisible?.(false);this.onError(d.message);}
+  else if(d.type==='retro-error'){
+   this.frame?.contentWindow?.picoRetroSetVisible?.(false);
+   const de=(window.picoBrowserLanguage?.()||String(navigator.language||'en').toLowerCase().split('-')[0])==='de';
+   const labels={
+    'layout-syntax':de?'Fehler in der MAME-Artwork-Layoutdatei':'MAME artwork layout file is invalid',
+    'startup':de?'MAME konnte nicht gestartet werden':'MAME could not start',
+    'wasm-abort':de?'MAME-WebAssembly wurde abgebrochen':'MAME WebAssembly aborted',
+    'session-ended':de?'MAME-Sitzung wurde beendet':'MAME session ended',
+    'runtime':de?'MAME-Emulatorfehler':'MAME emulator error'
+   };
+   const detail=typeof d.detail==='string'&&d.detail?d.detail:(typeof d.message==='string'&&d.message!=='[object Object]'?d.message:'');
+   this.onError('MAME '+this.driver+': '+(labels[d.code]||labels.runtime)+(detail?(' ('+detail+')'):''));
+  }
+  else if(d.type==='retro-warning'&&d.code==='mechanical-audio'){
+   const de=(window.picoBrowserLanguage?.()||String(navigator.language||'en').toLowerCase().split('-')[0])==='de';
+   const message=de?'Novag: Mechanikgeräusche vorübergehend nicht verfügbar. Das Spiel und Artwork funktionieren weiterhin.':'Novag: mechanical audio temporarily unavailable. The game and artwork remain playable.';
+   (this.onWarning||this.onStatus)(message+(typeof d.detail==='string'&&d.detail?(' ('+d.detail.slice(0,200)+')'):''));
+  }
   else if(d.type==='retro-board-intent')this.boardIntent(d.request);
-  else if(d.type==='retro-metrics'){this.metrics=d.metrics;this.onMetrics?.(this.metrics);}
+  else if(d.type==='retro-metrics'){
+   const old=this.metrics?.selectedView,name=d.metrics?.selectedView;
+   if(this.artworkEnabled&&d.metrics?.viewReady&&typeof name==='string'&&name.length>0&&name.length<=200&&!/[\r\n\0]/.test(name)){
+    // Only confirmed changes while visible, or an explicit Next View action.
+    // Initial default setup cannot overwrite an existing preference.
+    if(this.viewSelectionPending&&(old!==name||!old)){this.viewSelectionPending=false;try{localStorage.setItem(this.viewStorageKey,name)}catch{}}
+    else if(this.visible&&old&&old!==name)try{localStorage.setItem(this.viewStorageKey,name)}catch{}
+   }
+   this.metrics=d.metrics;this.onMetrics?.(this.metrics);
+  }
   else if(d.type==='retro-log')console.debug('[MAME]',d.line);
  }
 }

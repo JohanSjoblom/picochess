@@ -15,32 +15,27 @@
       "Beginner": {
         "Skill Level": "0",
         "Hash": "32",
-        "Threads": "1",
-        "Analysis": "false"
+        "Threads": "1"
       },
       "Easy": {
         "Skill Level": "5",
         "Hash": "32",
-        "Threads": "1",
-        "Analysis": "false"
+        "Threads": "1"
       },
       "Medium": {
         "Skill Level": "10",
         "Hash": "32",
-        "Threads": "1",
-        "Analysis": "false"
+        "Threads": "1"
       },
       "Strong": {
         "Skill Level": "15",
         "Hash": "32",
-        "Threads": "1",
-        "Analysis": "false"
+        "Threads": "1"
       },
       "Full strength": {
         "Skill Level": "20",
         "Hash": "32",
-        "Threads": "1",
-        "Analysis": "false"
+        "Threads": "1"
       },
       "Elo@1320": {
         "UCI_LimitStrength": "true",
@@ -6279,7 +6274,7 @@
     "adapter": "pgn",
     "manufacturer": "Other",
     "levels": true,
-    "level": "EvergreenG",
+    "level": "Last Game",
     "packGroup": "keepSpecial",
     "menuGroup": "Other",
     "pgnAudioSync": true,
@@ -6529,7 +6524,8 @@
     "heritageCard": "pionier",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Paper & Concept Engines",
-    "viewerProtocol": "pico-terminal-view-v1"
+    "viewerProtocol": "pico-terminal-view-v1",
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "turochamp",
@@ -6544,17 +6540,27 @@
     "category": "special",
     "level": "Historic",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Historic": {
         "Preset": "Historic",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Martin compatibility": {
         "Preset": "PyTuroChamp",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Improved": {
         "Preset": "Improved",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "pythonSource": "turochamp.py",
@@ -6565,7 +6571,7 @@
     "heritageCard": "turochamp",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Paper & Concept Engines",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "ajedrecista",
@@ -6582,17 +6588,27 @@
     "pythonSource": "ajedrecista.py",
     "adapter": "paper",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Historic": {
         "Preset": "Historic",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Martin compatibility": {
         "Preset": "PyTuroChamp",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Improved": {
         "Preset": "Improved",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "manufacturer": "Paper & Concept Engines",
@@ -6601,7 +6617,7 @@
     "heritageCard": "torres",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Paper & Concept Engines",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "plankalkuel",
@@ -6618,17 +6634,27 @@
     "pythonSource": "plankalkuel.py",
     "adapter": "paper",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Historic": {
         "Preset": "Historic",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Martin compatibility": {
         "Preset": "PyTuroChamp",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Improved": {
         "Preset": "Improved",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "manufacturer": "Paper & Concept Engines",
@@ -6637,7 +6663,7 @@
     "heritageCard": "plankalkul",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Paper & Concept Engines",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "shannon",
@@ -6654,17 +6680,27 @@
     "pythonSource": "shannon.py",
     "adapter": "paper",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Historic": {
         "Preset": "Historic",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Martin compatibility": {
         "Preset": "PyTuroChamp",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Improved": {
         "Preset": "Improved",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "manufacturer": "Paper & Concept Engines",
@@ -6673,7 +6709,7 @@
     "heritageCard": "shannon",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Paper & Concept Engines",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "soma",
@@ -6690,17 +6726,27 @@
     "pythonSource": "soma.py",
     "adapter": "paper",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Historic": {
         "Preset": "Historic",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Martin compatibility": {
         "Preset": "PyTuroChamp",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Improved": {
         "Preset": "Improved",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "manufacturer": "Paper & Concept Engines",
@@ -6709,7 +6755,7 @@
     "heritageCard": "soma",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Paper & Concept Engines",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "bernstein",
@@ -6726,17 +6772,27 @@
     "pythonSource": "bernstein.py",
     "adapter": "paper",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Historic": {
         "Preset": "Historic",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Martin compatibility": {
         "Preset": "PyTuroChamp",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Improved": {
         "Preset": "Improved",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "manufacturer": "Mainframe Era Classics",
@@ -6745,7 +6801,7 @@
     "heritageCard": "bernstein_martin",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Mainframe Era Classics",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "bernstein1957",
@@ -6768,7 +6824,7 @@
     "heritageCard": "bernstein",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Mainframe Era Classics",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "chess46",
@@ -6794,7 +6850,7 @@
     "heritageCard": "chess46",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Mainframe Era Classics",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "duchess",
@@ -6817,7 +6873,7 @@
     "heritageCard": "duchess",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Mainframe Era Classics",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "machack_dec_enhanced",
@@ -6840,7 +6896,7 @@
     "heritageCard": "machack",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Mainframe Era Classics",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "machack_its",
@@ -6863,7 +6919,7 @@
     "heritageCard": "machack",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Mainframe Era Classics",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "crayblitz-legacy-wasm",
@@ -6885,23 +6941,28 @@
       },
       "Depth 2": {
         "Depth": "2",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true"
       },
       "Depth 3": {
         "Depth": "3",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true"
       },
       "Depth 4": {
         "Depth": "4",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true"
       },
       "Depth 5": {
         "Depth": "5",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true"
       },
       "Depth 1": {
         "Depth": "1",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true"
       }
     },
     "artwork": "crayblitz",
@@ -6916,7 +6977,8 @@
         "base"
       ]
     },
-    "viewerProtocol": "pico-mainframe-view-v1"
+    "viewerProtocol": "pico-mainframe-view-v1",
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "kaissa-wasm",
@@ -6932,48 +6994,70 @@
     "worker": "private-preview/engine/kaissa/kaissa-worker.js",
     "level": "Original",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Original": {
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@1": {
         "PicoDepth": "1",
         "Analysis": "false",
-        "Ponder": "false"
+        "Ponder": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@2": {
         "PicoDepth": "2",
         "Analysis": "false",
-        "Ponder": "false"
+        "Ponder": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@3": {
         "PicoDepth": "3",
         "Analysis": "false",
-        "Ponder": "false"
+        "Ponder": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@4": {
         "PicoDepth": "4",
         "Analysis": "false",
-        "Ponder": "false"
+        "Ponder": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@5": {
         "PicoDepth": "5",
         "Analysis": "false",
-        "Ponder": "false"
+        "Ponder": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@6": {
         "PicoDepth": "6",
         "Analysis": "false",
-        "Ponder": "false"
+        "Ponder": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@7": {
         "PicoDepth": "7",
         "Analysis": "false",
-        "Ponder": "false"
+        "Ponder": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@8": {
         "PicoDepth": "8",
         "Analysis": "false",
-        "Ponder": "false"
+        "Ponder": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "comments": "1992 Turbo-C Kaissa modernized by Jim Ablett; Jasper Sinclair UCI + November 2026 fixes. Private testing; search unchanged.",
@@ -6988,7 +7072,7 @@
         "base"
       ]
     },
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "belle-wasm",
@@ -7004,46 +7088,68 @@
     "manufacturer": "Mainframe Era Classics",
     "level": "Standard",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Standard": {
-        "OwnBook": "true"
+        "OwnBook": "true",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "No Book": {
-        "OwnBook": "false"
+        "OwnBook": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@1": {
         "PicoDepth": "1",
         "Analysis": "false",
-        "OwnBook": "true"
+        "OwnBook": "true",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@2": {
         "PicoDepth": "2",
         "Analysis": "false",
-        "OwnBook": "true"
+        "OwnBook": "true",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@3": {
         "PicoDepth": "3",
         "Analysis": "false",
-        "OwnBook": "true"
+        "OwnBook": "true",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@4": {
         "PicoDepth": "4",
         "Analysis": "false",
-        "OwnBook": "true"
+        "OwnBook": "true",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@5": {
         "PicoDepth": "5",
         "Analysis": "false",
-        "OwnBook": "true"
+        "OwnBook": "true",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@6": {
         "PicoDepth": "6",
         "Analysis": "false",
-        "OwnBook": "true"
+        "OwnBook": "true",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Level@7": {
         "PicoDepth": "7",
         "Analysis": "false",
-        "OwnBook": "true"
+        "OwnBook": "true",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "privatePreview": true,
@@ -7057,7 +7163,7 @@
         "base"
       ]
     },
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "retroresearch-tech",
@@ -7074,13 +7180,21 @@
     "retroResearch": "tech",
     "level": "Historical depth 5",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Historical depth 5": {
         "Depth": "5",
-        "MoveDelay": "0"
+        "MoveDelay": "0",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Adaptive clock": {
         "Depth": "0",
-        "MoveDelay": "0"
+        "MoveDelay": "0",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "comments": "Gillogly Technology program; modern C reconstruction, not HiTech; historical depth approximation; book and opening cap not recreated.",
@@ -7095,7 +7209,7 @@
         "engine/retroresearch/"
       ]
     },
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "retroresearch-kotok",
@@ -7112,10 +7226,16 @@
     "retroResearch": "kotok",
     "level": "Historical widths",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Historical widths": {
         "Depth": "8",
         "Widths": "4,3,2,2,1,1,1,1",
-        "MoveDelay": "0"
+        "MoveDelay": "0",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "comments": "MIT IBM 7090 thesis-based reconstruction; historically provisional; opens Nc3 rather than e4.",
@@ -7130,7 +7250,7 @@
         "engine/retroresearch/"
       ]
     },
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "chess05",
@@ -7148,25 +7268,37 @@
     "pythonSource": "chess05.py",
     "adapter": "chess05",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Original 1978": {
         "UsePST": "false",
         "FNODEL": "100000",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Original+PST": {
         "UsePST": "true",
         "FNODEL": "100000",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Easy": {
         "UsePST": "false",
         "FNODEL": "5000",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Strong": {
         "UsePST": "true",
         "FNODEL": "1000000",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "privateSource": true,
@@ -7174,7 +7306,7 @@
     "heritageCard": "chess05",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Computational Chess Milestones",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "zargon-wasm",
@@ -7190,33 +7322,51 @@
     "worker": "private-preview/engine/zargon/zargon-worker.js",
     "level": "Depth 3",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Depth 1": {
         "FixedDepth": "1",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Depth 2": {
         "FixedDepth": "2",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Depth 3": {
         "FixedDepth": "3",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Depth 4": {
         "FixedDepth": "4",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Depth 5": {
         "FixedDepth": "5",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Depth 6": {
         "FixedDepth": "6",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Adaptive": {
         "FixedDepth": "0",
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "comments": "1978 Spracklen Sargon algorithm; Bill Forster C++ port; local WASM.",
@@ -7231,7 +7381,7 @@
         "base"
       ]
     },
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "micromax-wasm",
@@ -7247,15 +7397,21 @@
     "worker": "engine/micromax/micromax-worker.js",
     "level": "Original",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Original": {
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "comments": "H.G. Muller’s original 4.8; 64Logic Web Core, fixed native search. Standard-start games; queen promotion only.",
     "heritageCard": "micromax",
     "packGroup": "keepSpecial",
     "menuGroup": "Historical / Computational Chess Milestones",
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "giraffe-20161023",
@@ -7271,8 +7427,14 @@
     "category": "special",
     "level": "Original",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Original": {
-        "Analysis": "false"
+        "Analysis": "false",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "comments": "Matthew Lai original 20161023; trained eval.t7 verified byte-for-byte; optional Gaviota tablebases not bundled.",
@@ -7287,7 +7449,7 @@
         "base"
       ]
     },
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "retroresearch-abramson",
@@ -7304,19 +7466,27 @@
     "retroResearch": "abramson",
     "level": "Convergence sampler",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Convergence sampler": {
         "MaxSamples": "1024",
         "ClipPlies": "300",
         "IgnoreDraws": "false",
         "Converge": "true",
-        "MoveDelay": "0"
+        "MoveDelay": "0",
+        "Show Artwork": "true",
+        "Overlay": "true"
       },
       "Clock-budget sampler": {
         "MaxSamples": "0",
         "ClipPlies": "300",
         "IgnoreDraws": "false",
         "Converge": "false",
-        "MoveDelay": "0"
+        "MoveDelay": "0",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "comments": "Modern C playing-engine experiment using the expected outcome sampler documented in the 1987 thesis; not a historical binary.",
@@ -7331,7 +7501,7 @@
         "engine/retroresearch/"
       ]
     },
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "retroresearch-beal",
@@ -7348,10 +7518,16 @@
     "retroResearch": "beal",
     "level": "Random evaluation",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Random evaluation": {
         "Range": "1000",
         "Quiescence": "false",
-        "MoveDelay": "0"
+        "MoveDelay": "0",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "comments": "Modern C reconstruction of Beal/Smith random evaluation with alpha-beta; genuine random leaf scores.",
@@ -7366,7 +7542,7 @@
         "engine/retroresearch/"
       ]
     },
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "retroresearch-uct",
@@ -7383,11 +7559,17 @@
     "retroResearch": "uct",
     "level": "Chess research settings",
     "profiles": {
+      "DEFAULT": {
+        "Show Artwork": "true",
+        "Overlay": "true"
+      },
       "Chess research settings": {
         "Exploration": "40",
         "Episodes": "10000",
         "ClipPlies": "300",
-        "MoveDelay": "0"
+        "MoveDelay": "0",
+        "Show Artwork": "true",
+        "Overlay": "true"
       }
     },
     "comments": "Modern reconstruction of UCT using the 2010 chess study parameters; actual Monte Carlo tree search, not a historic executable.",
@@ -7402,7 +7584,7 @@
         "engine/retroresearch/"
       ]
     },
-    "historyGesture": "legacy-static-v1"
+    "heritagePolicy": "explicit-v1"
   },
   {
     "id": "kaissa-dos-original",
@@ -13882,7 +14064,10 @@
     "levels": "11",
     "ponder/brain": "y",
     "packGroup": "keepRetro",
-    "menuGroup": "Retro / MAME"
+    "menuGroup": "Retro / MAME",
+    "legacyRomKeys": {
+      "mm5.zip": "mm5-rom"
+    }
   },
   {
     "id": "mm5",
@@ -13911,7 +14096,10 @@
     "levels": "11",
     "ponder/brain": "y",
     "packGroup": "keepRetro",
-    "menuGroup": "Retro / MAME"
+    "menuGroup": "Retro / MAME",
+    "legacyRomKeys": {
+      "mm5.zip": "mm5-rom"
+    }
   },
   {
     "id": "mm5a",

@@ -1237,6 +1237,41 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
         )
 
 
+class TestNeedEngineAnalyser(unittest.TestCase):
+    def _need(self, mode, user_turn, thinking):
+        controller = object.__new__(mainloop.MainLoop)
+        controller.engine = SimpleNamespace(
+            is_thinking=Mock(return_value=thinking),
+            should_skip_engine_analyser=Mock(return_value=False),
+        )
+        controller.state = SimpleNamespace(
+            position_checkpoint_restore_pending=False,
+            interaction_mode=mode,
+            loaded_pgn_finished=False,
+            done_computer_fen=None,
+            game_started=True,
+            variant="chess",
+            game=chess.Board(),
+            is_user_turn=Mock(return_value=user_turn),
+        )
+        controller.pgn_mode = Mock(return_value=False)
+        controller.playing_game_analysis_stopped = Mock(return_value=False)
+        controller.is_coach_analyser = Mock(return_value=False)
+        return controller.need_engine_analyser()
+
+    def test_engine_turn_never_starts_the_watching_analyser(self):
+        # The search can be done while its BEST_MOVE event is still queued.
+        for thinking in (True, False):
+            with self.subTest(thinking=thinking):
+                self.assertFalse(self._need(Mode.NORMAL, user_turn=False, thinking=thinking))
+
+    def test_user_turn_and_non_playing_modes_keep_the_analyser(self):
+        self.assertTrue(self._need(Mode.NORMAL, user_turn=True, thinking=False))
+        for user_turn in (True, False):
+            with self.subTest(user_turn=user_turn):
+                self.assertTrue(self._need(Mode.ANALYSIS, user_turn=user_turn, thinking=False))
+
+
 class TestPicochessAlternativeTutorRollback(unittest.IsolatedAsyncioTestCase):
     async def test_successful_rollback_does_not_force_resync(self):
         board = chess.Board()

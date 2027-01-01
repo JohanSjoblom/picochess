@@ -3782,15 +3782,15 @@ class MainLoop:
         # engine ContinuousAnalysis sister for it.
         if self.eng_plays() and self.state.done_computer_fen is not None:
             return False
-        engine_thinking = bool(self.engine and self.engine.is_thinking())
         # reverse the first if in analyse(), meaning: it does not use tutor analysis
         result = not (
             self.is_coach_analyser()
             and self._require_picotutor().can_use_coach_analyser()
         )
-        # skip engine analyser when engine is thinking about its move
-        # (engine play will get info from PlayingContinuousAnalyser instead)
-        result = result and not (self.eng_plays() and not self.state.is_user_turn() and engine_thinking)
+        # Skip engine analyser on the engine turn: PlayingContinuousAnalysis owns it.
+        # Do not ask is_thinking() here. It is already False when the search is done
+        # but BEST_MOVE has not updated the board yet, so the position is still stale.
+        result = result and not (self.eng_plays() and not self.state.is_user_turn())
         return result
 
     def tutor_analysis_enabled_for_current_mode(self) -> bool:

@@ -185,7 +185,7 @@ final class OexCatalog {
     }
     String viewerCapabilities(String id) {
         ViewerAssets owner=viewerAssets(id);
-        return owner==null?"":String.join(",",owner.capabilities);
+        return owner==null?"":android.text.TextUtils.join(",",owner.capabilities);
     }
     boolean viewerIsHeritage(String id) {
         ViewerAssets owner=viewerAssets(id);

@@ -45,8 +45,15 @@ class Launcher:
     def engineRevision(self, id): return "test-fixture-v1-" + str(id)
     def openEngine(self, exe): return Process(exe, self.base/"stockfish-options.log", self.engineRevision("stockfish"))
     def scanOex(self):
+        if os.getenv("PICO_VERIFY_OEX_STALL")=="1":
+            time.sleep(120)
         missing = (self.base/"uninstalled-oex.fixture")
         return json.dumps([e for e in CANDIDATES if not (missing.exists() and e["id"] == missing.read_text())])
+    def providerPresetConfig(self,id):
+        if os.getenv("PICO_VERIFY_PRESET_ERRORS")!="1" or id!=MODERN:return None
+        return json.dumps({"version":1,"id":id,"category":"modern","group":"Other Modern Engines",
+            "replace_generated":True,"levels":[{"name":"Fixture Accepted","options":{"Skill Level":10}},
+                                            {"name":"Fixture Rejected","options":{"Skill Level":999}}]})
     def queryHistoricalGames(self, directory, fen):
         tcscid = os.getenv("PICO_VERIFY_ANDROID_GAMES")
         if not tcscid:
@@ -119,7 +126,8 @@ class RetroLauncher(Launcher):
 
 if len(sys.argv)>1 and sys.argv[1]=="--worker":
     import android_launch
-    android_launch.run(sys.argv[2], str(PAYLOAD), 0, sys.argv[3], str(STOCK), (RetroLauncher if any(os.getenv(k)=="1" for k in ("PICO_VERIFY_RETRO","PICO_VERIFY_RETRO_LIFT","PICO_VERIFY_RETRO_START","PICO_VERIFY_RETRO_BOOT_AUDIO","PICO_VERIFY_RETRO_BOOT_FAILURE")) else Launcher)(sys.argv[2]))
+    eligible={"yes":True,"no":False}.get(os.getenv("PICO_TEST_DOS_ELIGIBILITY"))
+    android_launch.run(sys.argv[2], str(PAYLOAD), 0, sys.argv[3], str(STOCK), (RetroLauncher if any(os.getenv(k)=="1" for k in ("PICO_VERIFY_RETRO","PICO_VERIFY_RETRO_LIFT","PICO_VERIFY_RETRO_START","PICO_VERIFY_RETRO_BOOT_AUDIO","PICO_VERIFY_RETRO_BOOT_FAILURE")) else Launcher)(sys.argv[2]),eligible)
     sys.exit()
 
 def get(base, path, cookie=None, data=None, headers=None):
@@ -276,6 +284,36 @@ async def browser(base, token, state_dir, tmp):
         assert footer_version == f"PicoChess {version_value} · Android 0.1.7", footer_version
         assert await ev("document.querySelector('.footer-version').textContent") == f"Pico {version_value} · A 0.1.7" 
         print("PASS footer derives upstream and APK version separately:", footer_version, flush=True)
+        if os.getenv("PICO_VERIFY_OEX_STALL")=="1" or os.getenv("PICO_VERIFY_CORE_CACHE_REPAIR")=="1":
+            await ev("""(()=>{window.stallMoveEvents=[];let s=new WebSocket('ws://'+location.host+'/event');
+                s.onmessage=e=>window.stallMoveEvents.push(JSON.parse(e.data)); window.stallSocket=s; return true})()""")
+            await wait("stallSocket.readyState===1 && typeof onSnapEnd==='function' && canSubmitWebBoardMove('white')")
+            await ev("onSnapEnd('e2','e4').then(()=>true)")
+            fen=await wait("window.stallMoveEvents.find(x=>x.event==='Fen' && x.fen?.includes(' w ') && x.fen?.split(' ')[5]==='2')?.fen")
+            import chess
+            board=chess.Board(fen)
+            assert board.is_valid() and board.piece_at(chess.E4)==chess.Piece(chess.PAWN,chess.WHITE),fen
+            print("PASS built-in real Stockfish game after generated core cache repair:" if os.getenv("PICO_VERIFY_CORE_CACHE_REPAIR")=="1"
+                  else "PASS built-in real Stockfish game while optional native OEX discovery remains blocked:",fen,flush=True)
+            ws.close()
+            return
+        if os.getenv("PICO_VERIFY_PRESET_ERRORS")=="1":
+            await click("#picoMenuBtn")
+            await click("#ovl-engine")
+            await click("#ovl-engine-add-oex")
+            await wait("document.querySelectorAll('#pico-oex-results button').length===4")
+            await ev("(()=>{let f=document.querySelector('#pico-oex-query');f.value='Fixture One';f.dispatchEvent(new Event('input'))})()")
+            await wait("document.querySelectorAll('#pico-oex-results button').length===1")
+            await click("#pico-oex-results button")
+            await wait("document.querySelector('#pico-oex-results button').textContent.includes('Unavailable levels: Fixture Rejected')")
+            entries=jsonget(base,ENGINES,token)['engines']
+            chosen=next(e for e in entries if e['name']=='Fixture One')
+            assert 'Fixture Accepted' in chosen['levels'] and 'Fixture Rejected' not in chosen['levels'],chosen
+            assert any(n.startswith('Elo@') for n in chosen['levels']),chosen
+            print("PASS actual OEX picker shows rejected named preset and retains valid + ordinary generated levels",flush=True)
+            ws.close()
+            return
+
         if os.getenv("PICO_VERIFY_SESSION_PAUSE_EVO")=="1":
             import chess
             route="/android/session"
@@ -1904,6 +1942,30 @@ with tempfile.TemporaryDirectory(prefix="pico-original-oex-") as tmp:
         p=subprocess.Popen([sys.executable,"-u",__file__,"--worker",str(state),token],stdout=out,stderr=out)
         try:
             base = ready(p,state,token)
+            if os.getenv("PICO_VERIFY_CORE_CACHE_REPAIR")=="1":
+                core,=list(state.glob("core-*"))
+                asset=core/"web/picoweb/templates/clock.html"
+                correct=asset.read_bytes()
+                user_game=state/"games"/"cache-repair-user.pgn"
+                game_bytes=b'[Event "Cache repair user fixture"]'
+                user_game.write_bytes(game_bytes)
+                p.terminate();p.wait(timeout=10)
+                # The desktop fixture SIGTERM bypasses Android service's clean
+                # marker removal; never mistake its old port for the new boot.
+                (state/"ready.json").unlink(missing_ok=True)
+                damage=b"#"+correct[1:]
+                assert damage!=correct and len(damage)==len(correct)
+                asset.write_bytes(damage)
+                stamp=core/".android-core-assets.json"
+                reduced=json.loads(stamp.read_text());reduced.pop("web/picoweb/templates/clock.html")
+                stamp.write_text(json.dumps(reduced))
+                p=subprocess.Popen([sys.executable,"-u",__file__,"--worker",str(state),token],stdout=out,stderr=out)
+                base=ready(p,state,token)
+                assert asset.read_bytes()==correct
+                assert user_game.read_bytes()==game_bytes
+                preserved,=list((state/"core-repair-backup").glob("*/web/picoweb/templates/clock.html"))
+                assert preserved.read_bytes()==damage
+                print("PASS real second boot recovered same-size corrupted clock.html hidden by a valid reduced local manifest, preserving user PGN and old bytes",flush=True)
             if syzygy_source:
                 assert "setoption name SyzygyPath value "+str(fixture.resolve()) in (state/"stockfish-options.log").read_text()
                 print("PASS original PicoChess core sent verified private Syzygy path to bundled Stockfish.", flush=True)

@@ -58,9 +58,9 @@ class SessionPause:
     async def pause(self, *, allow_retro=False, search_inflight=False, pause_at=None):
         async with self._lock:
             if self.checkpoint is not None:
-                if not self._ready:
-                    raise PauseError("Previous pause did not complete")
-                return self.checkpoint
+                if self._ready:
+                    return self.checkpoint
+                return await self._finish_pause(pause_at)
             core, state = self.core, self.core.state
             retro = core.emulation_mode()
             if retro and not allow_retro:
@@ -83,25 +83,30 @@ class SessionPause:
                             bool(restart_search), bool(tutor and tutor._should_run_tutor()), bool(retro))
             self.checkpoint = cp
             self._ready = False
-
-            # Invalidate the reply from a stopped search, before any await. The
-            # original BEST_MOVE handler already checks the search revision.
             if restart_search:
                 state.engine_search_revision += 1
-            if running:
-                refund=max(0.0,time.time()-pause_at) if pause_at is not None else 0.0
-                await state.stop_clock(refund_seconds=refund)
-                # Android has no separate authoritative hardware clock in
-                # this path. Retain the exact already-accounted internal time.
-                cp.clock.clock_time.update(cp.clock.internal_time)
-            if not retro and not await core.stop_search():
-                raise PauseError("Engine did not reach idle; do not resume automatically")
-            if tutor:
-                await tutor.stop()
-            if not cp.matches(core):
-                raise PauseError("Position changed during pause")
-            self._ready = True
-            return cp
+            return await self._finish_pause(pause_at)
+
+    async def _finish_pause(self, pause_at=None):
+        """Retry only quiescence of the same captured game; never refund twice
+        or invalidate a second search revision after a failed stop."""
+        cp=self.checkpoint
+        core,state=self.core,self.core.state
+        if not cp.matches(core):
+            raise PauseError("Position changed during pause")
+        if state.time_control.internal_running():
+            refund=max(0.0,time.time()-pause_at) if pause_at is not None else 0.0
+            await state.stop_clock(refund_seconds=refund)
+        if cp.clock_running:
+            cp.clock.clock_time.update(cp.clock.internal_time)
+        if not cp.retro and not await core.stop_search():
+            raise PauseError("Engine did not reach idle; retry pause before resuming")
+        if state.picotutor:
+            await state.picotutor.stop()
+        if not cp.matches(core):
+            raise PauseError("Position changed during pause")
+        self._ready=True
+        return cp
 
     async def resume(self):
         async with self._lock:
@@ -182,8 +187,12 @@ class LifecycleGate:
     async def pause(self, pause_at=None):
         async with self.lock:
             if self.gated and self.pause_state.paused:
-                if not self.pause_state._ready:
-                    raise PauseError("Previous pause did not complete")
+                cp = await self.pause_state.pause(pause_at=pause_at)
+                await self._drain(allow_think=cp.retro, seconds=5)
+                if self.deferred_search or self.clock_requested:
+                    self.pause_state.checkpoint=replace(cp,
+                        restart_search=cp.restart_search or self.deferred_search,
+                        clock_running=cp.clock_running or self.clock_requested)
                 return self.pause_state.checkpoint
             self.gated = True
             self.clock_requested = self.deferred_search = False
@@ -230,7 +239,18 @@ class LifecycleGate:
             before, current = self.native_before, self.native_board()
             if before and before[1] == "connected" and current != before:
                 raise PauseError("Restore the physical board position and connection")
-            retro = bool(self.pause_state.checkpoint and self.pause_state.checkpoint.retro)
+            cp = self.pause_state.checkpoint
+            if cp is not None and not self.pause_state._ready:
+                cp = await self.pause_state.pause()
+                await self._drain(allow_think=cp.retro, seconds=5)
+                if self.deferred_search or self.clock_requested:
+                    self.pause_state.checkpoint=replace(cp,
+                        restart_search=cp.restart_search or self.deferred_search,
+                        clock_running=cp.clock_running or self.clock_requested)
+            retro = bool(cp and cp.retro)
+            await self._drain(allow_think=retro,seconds=5)
+            if cp is not None and not cp.matches(self.core):
+                raise PauseError("Session changed before resume")
             self.resume_task = asyncio.current_task()
             try:
                 if retro:
@@ -242,6 +262,9 @@ class LifecycleGate:
                             raise PauseError("MAME worker has not confirmed resume")
                         await asyncio.sleep(.05)
                 restored = await self.pause_state.resume()
+            except Exception:
+                if retro:self.request_retro_pause(True)
+                raise
             finally:
                 self.resume_task = None
             self.gated = False

@@ -15,7 +15,7 @@ def _load_legacy_policy():
     data=json.loads(raw)
     if not isinstance(data,dict) or data.get("schema")!=1:raise ValueError("Unsupported legacy policy schema")
     return data
-POLICY_SHA256="d4bd0ed62f457a2d1ec0bf346c22b6480366f805124eb4a1f304e795de180c79"
+POLICY_SHA256="ee6f1d554de7439f025b6137c2001f8874afba65310589a0c74d2563db84714b"
 _POLICY=_load_legacy_policy()
 
 def legacy_display_label(binary,label):
@@ -107,14 +107,18 @@ WASP_AUTO_ELO = _POLICY['variable_auto_elo_formula']
 _EXACT_RANDY_AUTO_RANGE = {a:tuple(b) for a,b in _POLICY['legacy_elo_ranges'].items()}
 def exceptional(ident,name,value,option,approved):
     if not approved:return None
-    if ident in _EXACT_RANDY_AUTO_RANGE and name=="UCI_Elo" and option["type"]=="spin":
-        lo,hi=_EXACT_RANDY_AUTO_RANGE[ident]
-        if option["min"]==lo and option["max"]==hi and value==f"min({hi}, max({lo}, int(auto / 50 + 1) * 50))":return value
-    if ident==WASP716 and name=="UCI_Elo" and value==WASP_AUTO_ELO and option["type"]=="spin" and option["min"]==1500 and 3250<=option["max"]<=3300:return value
-    if ident==ARASAN_STANDARD and name=="UCI_Elo" and value==ARASAN_AUTO_ELO and option["type"]=="spin" and option["min"]==1000 and option["max"]==3450:return value
-    if ident==RODENT and name=="UCI_Elo" and value==RODENT_AUTO_ELO and option["type"]=="spin" and option["min"]==800 and option["max"]==2800:return value
-    if ident==GALJOEN_STANDARD and name=="UCI_Elo" and value==GALJOEN_AUTO_ELO and option["type"]=="spin" and option["min"]==1500 and option["max"]==2600:return value
-    if ident==_POLICY["legacy_rook_file_provider"] and name in {"RookOpenFileMg","RookOpenFileEg","RookSemiOpenFileMg","RookSemiOpenFileEg"} and option["type"]=="spin" and type(value) is int and option["edit_min"]<=value<=option["edit_max"]:return value
+    if name=="UCI_Elo" and option["type"]=="spin" and type(option.get("min")) is int and type(option.get("max")) is int:
+        lo,hi=option["min"],option["max"]
+        if 0<=lo<=hi<=10000 and value==f"min({hi}, max({lo}, int(auto / 50 + 1) * 50))":return value
+    for rule in _POLICY["legacy_option_rules"]:
+        if ident not in rule["providers"] or name not in rule["names"] or option["type"]!=rule["type"]:continue
+        if "min_eq" in rule and option.get("min")!=rule["min_eq"]:continue
+        if "max_range" in rule and not rule["max_range"][0]<=option.get("max",-1)<=rule["max_range"][1]:continue
+        if "values" in rule and value in rule["values"]:return value
+        kind=rule.get("value_kind")
+        if kind=="bounded_integer" and type(value) is int and option["edit_min"]<=value<=option["edit_max"]:return value
+        if kind=="boolean" and type(value) is bool:return value
+        if kind=="closed_combo" and isinstance(value,str) and value in option["choices"] and (value in rule.get("allowed_values",()) or rule.get("allow_alpha") and value.isalpha()):return value
     if name=="Profile" and option["type"]=="combo" and isinstance(value,str):
         allowed=PERSONALITY_HYBRID_PROFILES.get(hashlib.sha256(ident.encode("utf-8")).hexdigest())
         # Approved signed providers may advertise this fixed, path-free profile vocabulary.
@@ -123,12 +127,7 @@ def exceptional(ident,name,value,option,approved):
             choices=option.get("choices",())
             if choices and set(choices)<=closed:allowed=closed
         if allowed is not None and value in allowed and value in option["choices"]:return value
-    if ident==FAIRY14 and name=="UCI_Variant" and option["type"]=="combo" and isinstance(value,str) and value in FAIRY_VARIANTS and value in option["choices"]:return value
-    if ident in {PIONIER,PIONIER_ARTWORK} and name in ("Historical Model","Safety Net") and option["type"]=="check" and type(value) is bool:return value
-    if ident==RODENT and name=="Personality" and option["type"]=="combo" and value in option["choices"]:
-        # Advertised static bundled combo, not a path accepted from upstream user data.
-        if value in ("---","Bosboom.txt") or (isinstance(value,str) and value.isalpha()):return value
-    if ident==MATILDA and name=="EngineCmd" and option["type"]=="string" and value in ("auto","<empty>"):return value
+    if name=="UCI_Variant" and option["type"]=="combo" and isinstance(value,str) and value in FAIRY_VARIANTS and value in option["choices"]:return value
     return None
 
 def compile_presets(ident,schema,manifest,*,approved=False):
@@ -154,7 +153,7 @@ def compile_presets(ident,schema,manifest,*,approved=False):
             if not isinstance(opts,dict) or not opts or len(opts)>64:raise ValueError("options absent/too many")
             display={}
             if "Variant" in opts or "UCI_Variant" in opts:
-                if not approved or ident!=FAIRY14 or not isinstance(opts.get("Variant"),str) or opts.get("Variant") not in FAIRY_VARIANTS or opts.get("Variant")!=opts.get("UCI_Variant"):
+                if not approved or not isinstance(opts.get("Variant"),str) or opts.get("Variant") not in FAIRY_VARIANTS or opts.get("Variant")!=opts.get("UCI_Variant"):
                     raise ValueError("unsupported or mismatched variant")
             for key,val in opts.items():
                 if key=="Variant":display[key]=val;continue
@@ -203,18 +202,34 @@ def provider_catalog_changed(launcher,ident,caps):
 PROVIDER_MARKER="PicoChess_AndroidProviderPreset"
 def provider_schema(ident,revision,protocol):
     schema=EngineSchema.from_protocol("provider-preset",revision,protocol)
-    if ident!=WASP716:return schema
-    # Wasp's real upper reported Elo varies 3255/3256 by process. Use the
-    # highest safe common 50-point step, only for this signed provider schema.
-    if schema.identity!=_POLICY["variable_elo_schema_identity"]:raise ValueError("Wasp identity changed")
-    rows=[];found=False
-    for row in schema.options:
-        if row["name"]=="UCI_Elo":
-            if row["type"]!="spin" or row["min"]!=1500 or not 3250<=row["max"]<=3300:raise ValueError("Wasp Elo schema changed")
-            row={**row,"max":3250,"edit_max":3250,"default":3250};found=True
-        rows.append(row)
-    if not found:raise ValueError("Wasp Elo option absent")
-    return EngineSchema._build(schema.profile_id,schema.revision,schema.identity,tuple(rows))
+    for rule in _POLICY["schema_overrides"]:
+        if ident!=rule["provider"]:continue
+        if schema.identity!=rule["identity"]:raise ValueError("Legacy engine identity changed")
+        rows=[];found=False
+        for row in schema.options:
+            if row["name"]==rule["name"]:
+                if row["type"]!=rule["type"] or row["min"]!=rule["min_eq"] or not rule["max_range"][0]<=row["max"]<=rule["max_range"][1]:
+                    raise ValueError("Legacy engine option schema changed")
+                row={**row,**rule["replace"]};found=True
+            rows.append(row)
+        if not found:raise ValueError("Legacy engine option absent")
+        schema=EngineSchema._build(schema.profile_id,schema.revision,schema.identity,tuple(rows))
+    return schema
+
+def replace_generated_levels(ident,caps):
+    raw=caps.get("provider_levels")
+    if caps.get("provider_errors") or not caps.get("provider_signature") or not isinstance(raw,(list,tuple)) or not raw:return False
+    if caps.get("provider_replace_generated") is True:return True
+    for rule in _POLICY["legacy_catalog_replacements"]:
+        if ident!=rule["provider"]:continue
+        if rule.get("require_standard_hash") and (ident,caps.get("provider_hash")) not in _STANDARD_TRUSTED:continue
+        if "level_count" in rule and len(raw)==rule["level_count"]:return True
+        if "levels" in rule and list(raw)==rule["levels"]:return True
+    return False
+
+def legacy_slot_fallback(slot):
+    return _POLICY["legacy_slot_fallbacks"].get(str(slot))
+
 
 def read_signed_presets(launcher,ident,revision,protocol):
     raw=signed_manifest(launcher,ident)
@@ -231,7 +246,9 @@ def read_signed_presets(launcher,ident,revision,protocol):
     schema=provider_schema(ident,revision,protocol)
     group,presets,errors=compile_presets(ident,schema,manifest,approved=True)
     group=canonical_group(group,ident,hashlib.sha256(raw.encode("utf-8")).hexdigest())
-    return dict(provider_group=group,provider_levels=list(presets),provider_revision=revision,provider_hash=hashlib.sha256(raw.encode("utf-8")).hexdigest(),provider_signature=schema.signature)
+    return dict(provider_group=group,provider_levels=list(presets),provider_revision=revision,provider_hash=hashlib.sha256(raw.encode("utf-8")).hexdigest(),provider_signature=schema.signature,
+                provider_errors=errors,
+                provider_replace_generated=(manifest.get("replace_generated") is True and bool(presets) and not errors))
 
 # Exact Randy Dec7 LC0 original profiles carry PicoChess's managed Analysis=false.
 # The same-signer Java asset reader already gates these manifests; match full

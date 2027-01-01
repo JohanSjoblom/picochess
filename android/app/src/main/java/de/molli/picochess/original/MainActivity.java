@@ -135,6 +135,18 @@ public final class MainActivity extends Activity {
         }
     };
 
+    /** API 24–32 lack RECEIVER_NOT_EXPORTED. The manifest declares a
+     * signature-level permission, and the receiver additionally validates the
+     * private session token. Lint cannot infer the dynamic applicationId
+     * permission string, so only this compatibility registration is annotated. */
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private void registerLegacyInternalReceiver(IntentFilter filter,String privateEvents){
+        if(Build.VERSION.SDK_INT>=33)throw new IllegalStateException("Legacy receiver on modern Android");
+        if(!privateEvents.equals(getPackageName()+".permission.INTERNAL_EVENTS"))
+            throw new SecurityException("Invalid private receiver permission");
+        registerReceiver(retroReceiver,filter,privateEvents,null);
+    }
+
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         // The native snapshot must exist before starting the private Python core.
@@ -156,8 +168,11 @@ public final class MainActivity extends Activity {
         filter.addAction(RetroUciProcess.SESSION_PAUSE);
         filter.addAction(RetroUciProcess.TOGGLE_ARTWORK);
         filter.addAction(EngineViewFeed.TOGGLE_ARTWORK);
-        if(Build.VERSION.SDK_INT>=33)registerReceiver(retroReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
-        else registerReceiver(retroReceiver,filter);
+        // A signature permission protects same-app cross-process events even on
+        // API 24–32 where RECEIVER_NOT_EXPORTED was not yet available.
+        String privateEvents=getPackageName()+".permission.INTERNAL_EVENTS";
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(retroReceiver,filter,privateEvents,null,Context.RECEIVER_NOT_EXPORTED);
+        else registerLegacyInternalReceiver(filter,privateEvents);
         failure=state==null ? null : state.getString("pico_failure");
         launchOnStart=failure==null;
         android.content.SharedPreferences handoff=getSharedPreferences(BOARD_HANDOFF,MODE_PRIVATE);
@@ -941,6 +956,14 @@ public final class MainActivity extends Activity {
                 if(attempt<6||restore)externalTimer.postDelayed(()->{
                     if(generation==g&&sessionSequence==seq)requestSessionState(paused,attempt+1);
                 },restore?1000:500);
+                else if(!paused && !sessionBackground){
+                    new AlertDialog.Builder(this).setMessage(getString(R.string.session_recovery)).setCancelable(false)
+                        .setPositiveButton(R.string.retry,(dialog,choice)->requestSessionState(false,0))
+                        .setNeutralButton(R.string.quit,(dialog,choice)->new AlertDialog.Builder(this)
+                            .setMessage(R.string.quit_question).setNegativeButton(android.R.string.cancel,null)
+                            .setPositiveButton(R.string.quit,(d,c)->{stopCore();finish();}).show())
+                        .show();
+                }
             });
         });
     }

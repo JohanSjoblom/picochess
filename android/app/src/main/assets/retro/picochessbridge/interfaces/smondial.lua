@@ -10,6 +10,42 @@ local function output_value(name)
 	return out ~= nil and out:get() or 0
 end
 
+-- The browser's Super Mondial B ROM may still be showing the power-on
+-- time self-test at the first Level key. A Level square in ordinary PLAY
+-- is a chess move, not a level selection. Wait in emulated time, then
+-- require the actual firmware menu acknowledgement before pressing it.
+-- Do not change the calculation throttle/speed or other Mondial models.
+local function is_browser_b()
+ return machine.system.name == "smondialb"
+end
+
+local function digit(n) return output_value("digit"..n) & 0x7f end
+local function display_half(start,a,b,c,d)
+ return digit(start)==a and digit(start+1)==b and digit(start+2)==c and digit(start+3)==d
+end
+local function play_ready()
+ return display_half(4,0x73,0x38,0x77,0x6e) or display_half(0,0x73,0x38,0x77,0x6e)
+end
+local function level_menu()
+ -- All original level families have distinct text (e.g. tiME or bLit),
+ -- but the firmware always lights exactly one file LED and no rank LED
+ -- in the level menu. The power-on test has no file LED, a chess square
+ -- has both a file and a rank LED, and PLAY is not a level menu.
+ local files,ranks=0,0
+ for i=0,7 do
+  if output_value(i..".5")~=0 then files=files+1 end
+  if output_value(i..".3")~=0 then ranks=ranks+1 end
+ end
+ return files==1 and ranks==0 and not play_ready()
+end
+local function require_state(predicate,seconds,description)
+ for i=0,math.ceil(seconds*10) do
+  if predicate() then return end
+  emu.wait(0.1)
+ end
+ error("[SMONDIALB FIRMWARE] "..description,0)
+end
+
 function interface.get_module()
 	if machine.system.name == "smondial" then
 		return "Mephisto Super Mondial"
@@ -42,7 +78,7 @@ function interface.setlevel()
 	if (interface.cur_level == nil or interface.cur_level == interface.level) then
 		return
 	end
-	interface.cur_level = interface.level
+	if not is_browser_b() then interface.cur_level = interface.level end
 	local cols_idx = { a=1, b=2, c=3, d=4, e=5, f=6, g=7, h=8 }
 	local x = cols_idx[interface.level:sub(1,1)]
 	if (x > 5) then
@@ -51,23 +87,54 @@ function interface.setlevel()
 	local throttled_state = machine.video.throttled
 	machine.video.throttled = false
 	local y = interface.level:sub(2,2)
-	send_input(":KEY.1", 0x08, 0.5) -- LEV
-	emu.wait(0.5)
-	sb_press_square(":board", 1, x, y)
-	emu.wait(0.5)
-	send_input(":KEY.0", 0x08, 0.5) -- CL
+	if not is_browser_b() then
+		send_input(":KEY.1", 0x08, 0.5) -- LEV
+		emu.wait(0.5)
+		sb_press_square(":board", 1, x, y)
+		emu.wait(0.5)
+		send_input(":KEY.0", 0x08, 0.5) -- CL
+		machine.video.throttled = throttled_state
+		return
+	end
+	local ok,err = pcall(function()
+		send_input(":KEY.1", 0x08, 0.5) -- LEV
+		emu.wait(0.5)
+		if is_browser_b() then require_state(level_menu,2,"Level menu did not acknowledge LEV; no level square sent") end
+		sb_press_square(":board", 1, x, y)
+		emu.wait(0.5)
+		if is_browser_b() then require_state(function() return level_menu() and output_value((x-1)..".5") ~= 0 end,2,"Level square acknowledgement missing") end
+		send_input(":KEY.0", 0x08, 0.5) -- CL
+		if is_browser_b() then require_state(function() return not level_menu() end,2,"Level menu did not close") end
+	end)
 	machine.video.throttled = throttled_state
+	if not ok then error(err,0) end
+	if is_browser_b() then interface.cur_level=interface.level end
 end
 
 function interface.setup_machine()
 	local throttled_state = machine.video.throttled
 	machine.video.throttled = false
-	sb_reset_board(":board")
-	interface.invert = false
-	emu.wait(1)
-	send_input(":KEY.3", 0x08, 0.5) -- RES
-	emu.wait(1)
+	if not is_browser_b() then
+		sb_reset_board(":board")
+		interface.invert = false
+		emu.wait(1)
+		send_input(":KEY.3", 0x08, 0.5) -- RES
+		emu.wait(1)
+		machine.video.throttled = throttled_state
+		interface.cur_level = "c2"
+		interface.setlevel()
+		return
+	end
+	local ok,err=pcall(function()
+		sb_reset_board(":board")
+		interface.invert = false
+		emu.wait(1)
+		send_input(":KEY.3", 0x08, 0.5) -- RES
+		emu.wait(1)
+		if is_browser_b() then require_state(play_ready,10,"Reset did not reach PLAY-ready display") end
+	end)
 	machine.video.throttled = throttled_state
+	if not ok then error(err,0) end
 	interface.cur_level = "c2"
 	interface.setlevel()
 end

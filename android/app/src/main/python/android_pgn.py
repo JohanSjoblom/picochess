@@ -2,7 +2,7 @@
 queue and AudioSync algorithm; only process I/O, safe absolute paths and real
 MediaPlayer sample clock adapted. No process-global sys.modules or cwd changes.
 """
-import ast,base64,builtins,configparser,hashlib,json,logging,os,queue,re,shutil,stat,tempfile,threading,time,types,zipfile
+import ast,base64,errno,builtins,configparser,hashlib,json,logging,os,queue,re,shutil,stat,tempfile,threading,time,types,zipfile
 from pathlib import Path
 from android_pgn_assets import SOURCE,LEVELS,GAMES,INDEXES
 from android_pgn_audio_sync import AudioSync
@@ -244,19 +244,161 @@ def checked_entries(archive):
 
 class PgnBridge:
     def __init__(self,base,core,engine_dir,stockfish):
+        base=Path(base).resolve()
         self.core=Path(core).resolve();self.engine_dir=Path(engine_dir).resolve();self.stockfish=Path(stockfish).resolve();self.games=(Path(base)/'games').resolve();self.library=(Path(base)/'pgn-library').resolve();self.audio=(Path(base).parent/'pico-pgn-audio').resolve();self.indexes=(Path(base)/'pgn-indexes').resolve();self.library.mkdir(exist_ok=True);self.audio.mkdir(exist_ok=True);self.games.mkdir(exist_ok=True);self.indexes.mkdir(exist_ok=True)
-        self.level_file=Path(base)/'pgn-levels.ini';self.inbox=Path(base).parent/'pico-pgn-import';self.import_lock=threading.Lock();shutil.rmtree(self.inbox,ignore_errors=True)
+        self.level_file=Path(base)/'pgn-levels.ini';self.inbox=Path(base).parent/'pico-pgn-import';self.import_lock=threading.Lock();self._recover_import();shutil.rmtree(self.inbox,ignore_errors=True)
         for root,contents in ((self.library,GAMES),(self.indexes,INDEXES)):
             for name,value in contents.items():
                 p=root/name;data=base64.b64decode(value)
-                if not p.is_file() or p.read_bytes()!=data:p.write_bytes(data)
+                if not p.is_file():p.write_bytes(data)
         self._migrate_local_levels()
         self.write_profile()
+    @staticmethod
+    def _sync_directory(path):
+        fd=os.open(str(path),os.O_RDONLY)
+        try:os.fsync(fd)
+        finally:os.close(fd)
+    def _recovery_target(self,target):
+        """A journal may only name the exact app-owned PGN import roots and
+        generated level/profile paths. Never follow linked paths."""
+        if not target.is_absolute() or target.is_symlink() or ".." in target.parts:return False
+        if target.parent.is_symlink() or target.parent.resolve()!=target.parent:return False
+        if target in (self.level_file.absolute(),self.engine_dir/(PROFILE+'.uci')):return True
+        kinds={self.library:('.pgn',),self.audio:('.ogg','.mp3','.wav'),self.indexes:('.json',)}
+        if target.parent in kinds:
+            name=target.name
+            return (not name.startswith('.') and name.isprintable() and len(name.encode())<=200
+                    and target.suffix.lower() in kinds[target.parent])
+        # A core upgrade can interrupt recovery of the previous generated
+        # profile. Limit that case to the known private core layout.
+        if self.core.name.startswith("core-") and target.name==PROFILE+'.uci':
+            try:parts=target.relative_to(self.core.parent).parts
+            except ValueError:return False
+            if len(parts)==4 and re.fullmatch(r"core-[a-f0-9]{16}",parts[0]) and parts[1:3]==("engines","aarch64"):
+                return True
+        return False
+
+    def _recover_import(self):
+        journal=self.inbox/'journal.json'
+        if not journal.exists() and not journal.is_symlink():return
+        if journal.is_symlink() or self.inbox.is_symlink() or journal.stat().st_size>1048576:
+            raise OSError("Invalid PGN import journal")
+        rows=json.loads(journal.read_text(encoding='utf-8'))
+        if not isinstance(rows,list) or len(rows)>MAX_ENTRIES+2:
+            raise OSError("Invalid PGN import journal rows")
+        backup_dir=self.inbox/'backup'
+        checked=[];seen=set()
+        # Validate all rows before touching any file. In particular a malformed
+        # journal must not turn a rollback into deletion of an arbitrary path.
+        for i,row in enumerate(rows):
+            if not isinstance(row,list) or len(row)!=2 or not isinstance(row[0],str):
+                raise OSError("Invalid PGN import journal row")
+            path,backup=row;target=Path(path)
+            if not self._recovery_target(target) or target in seen:
+                raise OSError("Invalid PGN import recovery target")
+            if target.exists() and not target.is_file():raise OSError("Invalid PGN recovery target type")
+            seen.add(target);saved=None
+            if backup is not None:
+                if not isinstance(backup,str):raise OSError("Invalid PGN recovery backup")
+                saved=Path(backup)
+                if (saved!=backup_dir/str(i) or backup_dir.is_symlink() or saved.is_symlink()
+                    or not saved.is_file() or saved.resolve()!=saved):
+                    raise OSError("Invalid or missing PGN recovery backup")
+            checked.append((target,saved))
+        # A completed transaction removes the journal first. An interrupted
+        # transaction restores every overwritten file and removes new files.
+        for target,saved in reversed(checked):
+            if saved is not None:
+                fd,name=tempfile.mkstemp(prefix=".pgn-rollback-",dir=target.parent)
+                os.close(fd);temp=Path(name)
+                try:
+                    temp.unlink()
+                    self._link_or_verified_copy(saved,temp)
+                    os.replace(temp,target)
+                finally:temp.unlink(missing_ok=True)
+            elif target.exists():target.unlink()
+            self._sync_directory(target.parent)
+        journal.unlink()
+        self._sync_directory(self.inbox)
+    @staticmethod
+    def _backup_identity(s):
+        return (s.st_dev,s.st_ino,s.st_mode,s.st_size,s.st_mtime_ns)
+    def _copy_import_backup(self,target,backup,before):
+        # The inbox and all managed roots are app-private. Refuse links,
+        # substituted source inodes and partial backups; never overwrite a backup.
+        if shutil.disk_usage(backup.parent).free<before.st_size+RESERVE:
+            raise PgnImportError('Not enough free storage for a safe PGN backup')
+        flags=getattr(os,'O_NOFOLLOW',0)
+        source=os.open(target,os.O_RDONLY|flags)
+        with os.fdopen(source,'rb') as src:
+            if self._backup_identity(os.fstat(src.fileno()))!=self._backup_identity(before):
+                raise PgnImportError('PGN import target changed')
+            dest=os.open(backup,os.O_RDWR|os.O_CREAT|os.O_EXCL|flags,0o600)
+            with os.fdopen(dest,'w+b') as dst:
+                digest=hashlib.sha256();size=0
+                while chunk:=src.read(1048576):
+                    digest.update(chunk);size+=len(chunk)
+                    if size>before.st_size:raise PgnImportError('PGN import target changed')
+                    dst.write(chunk)
+                if size!=before.st_size or self._backup_identity(os.fstat(src.fileno()))!=self._backup_identity(before):
+                    raise PgnImportError('PGN import target changed')
+                os.fchmod(dst.fileno(),stat.S_IMODE(before.st_mode))
+                dst.flush();os.fsync(dst.fileno())
+                dst.seek(0);verified=hashlib.sha256()
+                while chunk:=dst.read(1048576):verified.update(chunk)
+                after=os.fstat(dst.fileno());named=backup.lstat()
+                if (not stat.S_ISREG(after.st_mode) or after.st_size!=size or
+                        (named.st_dev,named.st_ino)!=(after.st_dev,after.st_ino) or
+                        verified.digest()!=digest.digest()):
+                    raise PgnImportError('PGN backup verification failed')
+    def _link_or_verified_copy(self,target,backup,before=None):
+        before=target.lstat() if before is None else before
+        if not stat.S_ISREG(before.st_mode):raise PgnImportError('Invalid existing PGN import target')
+        try:
+            os.link(target,backup,follow_symlinks=False)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES,errno.EPERM,errno.EOPNOTSUPP,errno.ENOTSUP,errno.EXDEV):raise
+            # Android SELinux can forbid hardlinks in app-private storage.
+            self._copy_import_backup(target,backup,before)
+        else:
+            saved=backup.lstat()
+            if not stat.S_ISREG(saved.st_mode) or (saved.st_dev,saved.st_ino)!=(before.st_dev,before.st_ino):
+                raise PgnImportError('PGN backup target changed')
+        if self._backup_identity(target.lstat())!=self._backup_identity(before):
+            raise PgnImportError('PGN import target changed')
+    def _begin_import(self,targets):
+        journal=self.inbox/'journal.json'
+        backup_dir=self.inbox/'backup'
+        backup_dir.mkdir()
+        rows=[]
+        for i,target in enumerate(targets):
+            backup=None
+            try: before=target.lstat()
+            except FileNotFoundError: before=None
+            if before is not None:
+                backup=backup_dir/str(i)
+                self._link_or_verified_copy(target,backup,before)
+            rows.append((str(target),str(backup) if backup else None))
+        # A rollback may itself need a verified copy on Android. Reserve
+        # room for the largest backup before any target can be changed.
+        largest=max((Path(saved).stat().st_size for _,saved in rows if saved is not None),default=0)
+        if shutil.disk_usage(backup_dir).free<largest+RESERVE:
+            raise PgnImportError('Not enough free storage for safe PGN recovery')
+        self._sync_directory(backup_dir)
+        temp=journal.with_suffix('.tmp')
+        with temp.open('w',encoding='utf-8') as f:
+            json.dump(rows,f);f.flush();os.fsync(f.fileno())
+        os.replace(temp,journal)
+        self._sync_directory(self.inbox)
+    def _finish_import(self):
+        (self.inbox/'journal.json').unlink()
+        self._sync_directory(self.inbox)
     def _save_levels(self,levels):
         c=configparser.ConfigParser(interpolation=None);c.optionxform=str;c.read_dict(levels)
         temp=self.level_file.with_suffix('.tmp')
-        with temp.open('w',encoding='utf-8') as f:c.write(f)
+        with temp.open('w',encoding='utf-8') as f:c.write(f);f.flush();os.fsync(f.fileno())
         os.replace(temp,self.level_file)
+        self._sync_directory(self.level_file.parent)
     def _migrate_local_levels(self):
         # Existing imported catalogue is authoritative; never replace it. Older
         # app-private generated .uci may retain the prior user-only metadata.
@@ -273,7 +415,10 @@ class PgnBridge:
             if rows:self._save_levels(rows);return
     def write_profile(self):
         uci=configparser.ConfigParser(interpolation=None);uci.optionxform=str;uci.read_dict(self.levels());profile=self.engine_dir/(PROFILE+'.uci')
-        with profile.open('w',encoding='utf-8') as f:uci.write(f)
+        temp=profile.with_suffix('.tmp')
+        with temp.open('w',encoding='utf-8') as f:uci.write(f);f.flush();os.fsync(f.fileno())
+        os.replace(temp,profile)
+        self._sync_directory(profile.parent)
     def game_path(self,value):
         # Allow only previously mapped absolute private paths, or native defaults.
         original=Path(value)
@@ -321,6 +466,7 @@ class PgnBridge:
         if not self.import_lock.acquire(blocking=False):raise PgnImportError('Another PGN import is still running')
         stage=None
         try:
+            self._recover_import()
             with zipfile.ZipFile(path) as archive:
                 entries=checked_entries(archive);need=sum(e.file_size for e,_,_ in entries)
                 if shutil.disk_usage(self.library).free<need+RESERVE:raise PgnImportError('Not enough free storage for this PGN collection')
@@ -332,20 +478,35 @@ class PgnBridge:
                             size+=len(chunk)
                             if size>e.file_size:raise PgnImportError('Damaged ZIP')
                             dst.write(chunk)
+                        dst.flush();os.fsync(dst.fileno())
                     if size!=e.file_size:raise PgnImportError('Damaged ZIP')
                     if kind=='levels':levels.update(parse_levels(target.read_text(encoding='utf-8-sig')))
                     else:_check_content(target,kind);ready.append((kind,name,target))
                 counts=dict(games=0,audio=0,indexes=0)
-                for kind,name,target in sorted(ready,key=lambda row:row[0]):
-                    os.replace(target,getattr(self,{'games':'library'}.get(kind,kind))/name);counts[kind]+=1
-                if levels:self._save_levels(dict(self.imported_levels(),**levels))
-                listed={Path(v['pgn_game_file']).name for v in self.levels().values()};extra={}
-                for kind,name,_ in ready:
-                    if kind=='games' and name not in listed and not levels:extra[Path(name).stem[:40]]=dict(pgn_game_file=name,max_guess='0',think_time='1')
-                if extra:self._save_levels(dict(extra,**self.imported_levels()))
-                self.write_profile();counts['levels']=len(self.levels());return counts
+                merged=dict(self.imported_levels(),**levels)
+                if not levels:
+                    listed={Path(v['pgn_game_file']).name for v in self.levels().values()}
+                    for kind,name,_ in ready:
+                        if kind=='games' and name not in listed:
+                            stem=Path(name).stem[:40]
+                            if stem not in merged:merged[stem]=dict(pgn_game_file=name,max_guess='0',think_time='1')
+                if len(merged)>500:raise PgnImportError('Too many imported levels in the merged list')
+                files=[(kind,target,getattr(self,{'games':'library'}.get(kind,kind))/name)
+                       for kind,name,target in sorted(ready,key=lambda row:row[0])]
+                self._begin_import([final for _,_,final in files]+[self.level_file,self.engine_dir/(PROFILE+'.uci')])
+                for kind,target,final in files:
+                    os.replace(target,final);self._sync_directory(final.parent);counts[kind]+=1
+                self._save_levels(merged)
+                self.write_profile()
+                counts['levels']=len(self.levels())
+                self._finish_import()
+                return counts
         except (zipfile.BadZipFile,EOFError,UnicodeError,NotImplementedError) as exc:raise PgnImportError('Damaged or unsupported ZIP') from exc
-        finally:shutil.rmtree(self.inbox,ignore_errors=True);self.import_lock.release()
+        finally:
+            try:
+                self._recover_import()
+                shutil.rmtree(self.inbox,ignore_errors=True)
+            finally:self.import_lock.release()
     def refresh(self,imports):
         from uci.engine_provider import EngineProvider as provider
         entry=provider.profiles_by_id.get(PROFILE)

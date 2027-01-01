@@ -166,7 +166,7 @@ final class RetroEmbeddedAssets {
                         if(e.isDirectory())continue;
                         String name=e.getName();
                         List<String> logical=resolve(machine,name);
-                        if(logical==null||!String.join("/",logical).equals(machine+"/"+name)||!names.add(name))
+                        if(logical==null||!android.text.TextUtils.join("/",logical).equals(machine+"/"+name)||!names.add(name))
                             throw new IOException("Invalid artwork ZIP entry");
                         output.putNextEntry(new ZipEntry(name));
                         try(InputStream in=input.getInputStream(e)){
@@ -191,7 +191,7 @@ final class RetroEmbeddedAssets {
         }
 
         String localizeLayout(String xml,List<String> layout,File artwork,String machine,Map<String,File> linked){
-            String base=String.join("/",layout.subList(0,layout.size()-1));
+            String base=android.text.TextUtils.join("/",layout.subList(0,layout.size()-1));
             String relativeParent=base.length()>machine.length()?base.substring(machine.length()+1)+"/":"";
             Matcher m=FILE_ATTR.matcher(xml);
             StringBuffer b=new StringBuffer();
@@ -199,9 +199,9 @@ final class RetroEmbeddedAssets {
                 String val=(m.group(1)!=null?m.group(1):m.group(2)).replace("&amp;","&");
                 List<String> path=resolve(base,val);
                 if(path==null||machine.equals(path.get(0)))continue;
-                File src=new File(artwork,String.join("/",path));
+                File src=new File(artwork,android.text.TextUtils.join("/",path));
                 if(!src.isFile())continue;
-                String newPath="__pico_shared_assets/"+String.join("/",path);
+                String newPath="__pico_shared_assets/"+android.text.TextUtils.join("/",path);
                 linked.put(relativeParent+newPath,src);
                 String quote=m.group(1)!=null?"\"":"'";
                 m.appendReplacement(b,Matcher.quoteReplacement("file="+quote+newPath.replace("&","&amp;")+quote));
@@ -240,14 +240,14 @@ final class RetroEmbeddedAssets {
                 if(data.size()+n>XML_MAX)throw new IOException("Artwork layout exceeds size limit");
                 data.write(buf,0,n);
             }
-            String base=String.join("/",layout.subList(0,layout.size()-1));
+            String base=android.text.TextUtils.join("/",layout.subList(0,layout.size()-1));
             String xml=data.toString("UTF-8");
             Matcher m=FILE_ATTR.matcher(xml);
             while(m.find()){
                 String val=(m.group(1)!=null?m.group(1):m.group(2)).replace("&amp;","&");
                 List<String> path=resolve(base,val);
                 if(path!=null){
-                    deps.add(String.join("/",path));
+                    deps.add(android.text.TextUtils.join("/",path));
                     if(deps.size()>MAX_FILES)throw new IOException("Too many artwork dependencies");
                 }
             }

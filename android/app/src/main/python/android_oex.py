@@ -5,6 +5,7 @@ import hashlib
 from html import escape
 import json
 import logging
+import os
 from pathlib import Path
 import re
 import tempfile
@@ -17,6 +18,7 @@ ID = re.compile(r"oex:[a-zA-Z0-9._]{1,255}:lib[A-Za-z0-9_][A-Za-z0-9_.+-]{0,117}
 ALIAS_PREFIX = "android-oex-"
 CATEGORIES = ("modern", "special")
 MAX_IMPORTS = 256
+MAX_CAP_BYTES = 16 * 1024 * 1024
 
 
 def alias_for(id):
@@ -69,7 +71,7 @@ class Imports:
         except (OSError, ValueError):
             pass
         try:
-            raw = json.loads(self.caps_file.read_text()) if self.caps_file.stat().st_size <= 100000 else {}
+            raw = json.loads(self.caps_file.read_text()) if self.caps_file.stat().st_size <= MAX_CAP_BYTES else {}
         except (OSError, ValueError):
             raw = {}
         self.caps = {k: v for k, v in raw.items() if isinstance(v, dict) and _provider_id(k)} if isinstance(raw, dict) else {}
@@ -77,6 +79,12 @@ class Imports:
         self.engine_dir = engine_dir
         self.launcher = launcher
         self.imports = self._load()
+        self.caps={key:value for key,value in self.caps.items() if key in self.imports}
+        from android_launch import ReadOnlyDiscovery
+        self.discovery=ReadOnlyDiscovery(self.read_scan)
+        self.viewer_discovery=ReadOnlyDiscovery(self.read_viewer_configs)
+        self.viewer_refresh_discovery=ReadOnlyDiscovery()
+        self.catalog_revision_discovery=ReadOnlyDiscovery()
         self.board_shortcuts = {}
         self._normalize_historical_categories(base)
         self._canonicalize_auto_board_shortcuts(base)
@@ -115,7 +123,11 @@ class Imports:
                 json.dump(imports, f, ensure_ascii=True)
                 f.write("\n")
                 f.flush()
+                os.fsync(f.fileno())
                 saved.replace(target)
+                directory=os.open(str(target.parent),os.O_RDONLY)
+                try:os.fsync(directory)
+                finally:os.close(directory)
             except BaseException:
                 saved.unlink(missing_ok=True)
                 raise
@@ -134,7 +146,8 @@ class Imports:
                     self.board_shortcuts={int(k):v for k,v in raw.items() if isinstance(k,str) and k in "01234567" and len(k)==1 and isinstance(v,str) and 0<len(v)<=256}
                 if not saved.get("pending",False):return
             if self.imports.get(ident)=="modern":
-                verified=legacy_giraffe_reclassification(self.launcher,self.imports)
+                from android_launch import bounded_discovery
+                verified=bounded_discovery(lambda:legacy_giraffe_reclassification(self.launcher,self.imports))
                 if verified is None:return
                 if not self.board_shortcuts:
                     import configparser
@@ -157,7 +170,7 @@ class Imports:
         their current same-signer metadata hashes independently match.
         """
         if not self.board_shortcuts:return
-        from provider_presets import STANDARD_ENGINES, _STANDARD_TRUSTED, _GIRAFFE_RECLASS, signed_manifest, PREVIOUS_C_PATRICIA
+        from provider_presets import STANDARD_ENGINES, _STANDARD_TRUSTED, _GIRAFFE_RECLASS, signed_manifest, legacy_slot_fallback
         legacy=base / "oex-group-hierarchy-v2.json"
         marker=base / "oex-standard-shortcuts-v3.json"
         try:
@@ -176,27 +189,39 @@ class Imports:
             if marker.exists():
                 # Accept the exact prior automatic C=Patricia marker as well.
                 # The saved original v2 journal, previous map and digest must match.
-                prior_canonical=dict(canonical); prior_canonical["2"]=alias_for(PREVIOUS_C_PATRICIA)
+                prior_canonical=dict(canonical)
+                for slot in prior_canonical:
+                    rule=legacy_slot_fallback(slot)
+                    if rule:prior_canonical[slot]=alias_for(rule["fallback"])
                 prior={**recorded_marker, "canonical":prior_canonical}
                 if json.loads(marker.read_text()) in (recorded_marker,prior):
                     self.board_shortcuts={}
                 return
             if old!={str(i):pid for i,pid in enumerate(historical[:8])}:return
             if alias_for(_GIRAFFE_RECLASS[0]) not in old.values():return
-            for ident in STANDARD_ENGINES.values():
-                if not ident.startswith("oex:"):continue
-                if self.imports.get(ident)!="modern":return
-                manifest=signed_manifest(self.launcher,ident)
-                if manifest is None or (ident,hashlib.sha256(manifest.encode("utf-8")).hexdigest()) not in _STANDARD_TRUSTED:return
+            from android_launch import bounded_discovery
+            def verified_current_slots():
+                for ident in STANDARD_ENGINES.values():
+                    if not ident.startswith("oex:"):continue
+                    if self.imports.get(ident)!="modern":return False
+                    manifest=signed_manifest(self.launcher,ident)
+                    if manifest is None or (ident,hashlib.sha256(manifest.encode("utf-8")).hexdigest()) not in _STANDARD_TRUSTED:return False
+                return True
+            if not bounded_discovery(verified_current_slots):return
             self._save(recorded_marker,marker)
             self.board_shortcuts={}
-        except (OSError,ValueError,TypeError,AttributeError):
+        except (OSError,ValueError,TypeError,AttributeError,TimeoutError):
             log.warning("Canonical A–H migration deferred; saved shortcuts retained")
 
-    def scan(self):
+    def read_scan(self):
         language = web_language.get()
         localized = getattr(self.launcher, "scanOexForLanguage", None)
-        raw = json.loads(str(localized(language) if language is not None and localized else self.launcher.scanOex()))
+        return json.loads(str(localized(language) if language is not None and localized else self.launcher.scanOex()))
+
+    def scan(self):
+        return self.apply_scan(self.read_scan())
+
+    def apply_scan(self,raw):
         fresh = {}
         for record in raw if isinstance(raw, list) else ():
             if not isinstance(record, dict):
@@ -213,7 +238,8 @@ class Imports:
                 continue
             display_name, _ = engine_display_names(id, name, self.caps.get(id, {}).get("uci_name"))
             fresh[id] = {"id": id, "name": display_name[:90], "package": package,
-                         "error": error, "category": self.imports.get(id, "")}
+                         "error": error, "category": self.imports.get(id, ""),
+                         "presetErrors": self.caps.get(id,{}).get("provider_errors",{})}
         # A package may have been uninstalled via Android Settings. Keep its
         # imported entry manageable until the user removes it from PicoChess.
         for id, category in self.imports.copy().items():
@@ -244,39 +270,46 @@ class Imports:
                 log.warning("Previously selected OEX package is absent or not runnable; starting built-in Stockfish")
         return stockfish_path
 
+    def _read_viewer_config(self,id):
+        read=getattr(self.launcher,"viewerLevelConfig",None)
+        try:
+            raw=read(id) if read else None
+            return overlay_levels(raw),artwork_levels(raw)
+        except Exception:
+            return {},{}
+
+    def read_viewer_configs(self):
+        return {ident:self._read_viewer_config(ident) for ident,row in self.discovered.copy().items()
+                if not row.get("error") and ident in self.imports}
+
+    def apply_viewer_configs(self,configs):
+        for ident,(overlay,artwork) in configs.items():
+            self._viewer_levels[ident]=overlay
+            self._viewer_artwork_levels[ident]=artwork
+
+    async def refresh_viewer_config(self,id):
+        try:
+            result=await self.viewer_refresh_discovery.read_async(5,key=id,call=lambda:self._read_viewer_config(id))
+            if id in self.imports or id in self.discovered:self.apply_viewer_configs({id:result})
+        except TimeoutError:log.warning("Optional viewer metadata unavailable for %s",id)
+
     def overlay_for(self, id, level="Default"):
-        if id not in self._viewer_levels:
-            read_config = getattr(self.launcher, "viewerLevelConfig", None)
-            try:
-                self._viewer_levels[id] = overlay_levels(read_config(id)) if read_config else {}
-            except Exception:
-                # The optional viewer metadata must not prevent engine play.
-                self._viewer_levels[id] = {}
-        return overlay_level_value(self._viewer_levels[id], level)
+        return overlay_level_value(self._viewer_levels.get(id,{}), level)
 
     def artwork_for(self, id, level="Default"):
-        if id not in self._viewer_artwork_levels:
-            read_config = getattr(self.launcher, "viewerLevelConfig", None)
-            try:
-                self._viewer_artwork_levels[id] = artwork_levels(read_config(id)) if read_config else {}
-            except Exception:
-                self._viewer_artwork_levels[id] = {}
-        options = overlay_level_value(self._viewer_artwork_levels[id], level) or {}
+        options=overlay_level_value(self._viewer_artwork_levels.get(id,{}),level) or {}
         return explicit_graphics(options)
 
     def effective_levels(self, id, caps):
         generated = levels(caps)
-        from provider_presets import PROVIDER_MARKER, MAX_PROVIDER_LEVELS, FAIRY14, ARASAN_STANDARD, _STANDARD_TRUSTED
+        from provider_presets import PROVIDER_MARKER, MAX_PROVIDER_LEVELS, replace_generated_levels
         from android_custom_levels import _namekey, _canonical_name
         try:
             reserved = self.provider_custom_store.reserved_custom_names(alias_for(id))
             taken = {_namekey(n) for n in reserved} | {"default"}
             raw = caps.get("provider_levels", ())
-            if id == FAIRY14 and caps.get("provider_signature") and isinstance(raw, (tuple,list)) and len(raw)==20:
-                generated = {}  # all original variant levels explicitly set Variant + UCI_Variant
-            elif (id == ARASAN_STANDARD and caps.get("provider_signature") and (id,caps.get("provider_hash")) in _STANDARD_TRUSTED
-                  and isinstance(raw,(tuple,list)) and list(raw)==["Auto",*[f"Elo@{r}" for r in range(1000,3500,100)],"Elo@3450"]):
-                generated={}  # new exact Randy profiles; no pre-existing Default for this identity
+            if replace_generated_levels(id,caps):
+                generated={}
             for name in raw[:MAX_PROVIDER_LEVELS] if isinstance(raw, (tuple,list)) else ():
                 if isinstance(name,str) and _canonical_name(name) == name and _namekey(name) not in taken:
                     # Exact provider presets supersede only generic generated alternatives.
@@ -422,6 +455,13 @@ class Imports:
                         self._save(self.imports)
                         raise
                     provider.starred_profile_ids = saved_stars
+                    if id in self.caps:
+                        remaining = {key:value for key,value in self.caps.items() if key != id}
+                        try:
+                            self._save(remaining,self.caps_file)
+                            self.caps=remaining
+                        except OSError:
+                            log.exception("Removed OEX capability cache could not be pruned")
                 self.imports = latest
                 for catalog in (provider.modern_engines, provider.favorite_engines):
                     catalog[:] = [e for e in catalog if e["profile_id"] != profile]
@@ -477,7 +517,7 @@ class Imports:
         # Only existing installations with a sanctioned migration need this
         # board shortcut alias. The ordinary GUI/engine-ready setter must
         # continue to take the real current catalog index unchanged.
-        from provider_presets import STANDARD_ENGINES, ARASAN_STANDARD, PREVIOUS_C_PATRICIA, _STANDARD_TRUSTED
+        from provider_presets import STANDARD_ENGINES, legacy_slot_fallback, _STANDARD_TRUSTED
         canonical_shortcuts={i:ident if not ident.startswith("oex:") else alias_for(ident) for i,ident in enumerate(STANDARD_ENGINES.values())}
         # Never overwrite pre-existing shortcut journal: existing installations explicitly retain their prior map.
         if self.board_shortcuts or canonical_shortcuts:
@@ -500,13 +540,13 @@ class Imports:
                 if slot is not None and index==slot:
                     slot_context.set(None)  # consume only this exact queen gesture
                     pid=(self.board_shortcuts or canonical_shortcuts).get(slot)
-                    if not self.board_shortcuts and slot==2 and (
-                            self.imports.get(ARASAN_STANDARD)!="modern" or
-                            (ARASAN_STANDARD,self.caps.get(ARASAN_STANDARD,{}).get("provider_hash")) not in _STANDARD_TRUSTED or
-                            not any(e.get("profile_id")==pid for e in provider.installed_engines)):
-                        # Keep former automatic C usable while the new signed
-                        # package is absent, unimported or not yet probed.
-                        pid=alias_for(PREVIOUS_C_PATRICIA)
+                    fallback=legacy_slot_fallback(slot)
+                    if not self.board_shortcuts and fallback:
+                        required=fallback["provider"]
+                        if (self.imports.get(required)!="modern" or
+                                (fallback.get("require_standard_hash") and (required,self.caps.get(required,{}).get("provider_hash")) not in _STANDARD_TRUSTED) or
+                                not any(e.get("profile_id")==pid for e in provider.installed_engines)):
+                            pid=alias_for(fallback["fallback"])
                     if pid:
                         target=next((i for i,e in enumerate(provider.installed_engines) if e.get("profile_id")==pid),None)
                         if target is None:raise IndexError("preserved board shortcut unavailable")
@@ -561,7 +601,14 @@ class Imports:
 
     async def scan_bounded(self):
         try:
-            return await asyncio.wait_for(asyncio.to_thread(self.scan), 5)
+            raw=await self.discovery.read_async(5,key=web_language.get())
+            result=self.apply_scan(raw)
+            try:self.apply_viewer_configs(await self.viewer_discovery.read_async(5))
+            except TimeoutError:log.warning("Optional viewer metadata discovery deferred")
+            for ident in self.imports:
+                self.publish(ident)
+                self._refresh_profile(ident,self.caps.get(ident,{}))
+            return result
         except TimeoutError as exc:
             raise TimeoutError(message(self.launcher, 'Android did not return the installed OEX list within 5 seconds.', 'Android hat die Liste installierter OEX-Engines nicht innerhalb von 5 Sekunden geliefert.')) from exc
 
@@ -581,7 +628,9 @@ class Imports:
             if not entry or entry["error"]:
                 raise ValueError(message(self.launcher, 'OEX package unavailable. Reopen the installed-engine list.', 'Das OEX-Paket ist nicht verfügbar. Öffne die Liste installierter Engines erneut.'))
             from android_uci import probe_oex
-            self.record_caps(id, await probe_oex(self.launcher, id))
+            probed=await probe_oex(self.launcher,id)
+            await self.refresh_viewer_config(id)
+            self.record_caps(id,probed)
             latest = dict(self.imports)
             latest[id] = category
             self._save(latest)
@@ -592,10 +641,17 @@ class Imports:
             return category
 
     def record_caps(self, id, caps):
-        latest = dict(self.caps)
+        latest = {key:value for key,value in self.caps.items() if key in self.imports}
         latest[id] = caps
+        if caps.get("provider_errors"):
+            log.warning("Rejected signed engine presets for %s: %s",id,caps["provider_errors"])
+        if len(json.dumps(latest,ensure_ascii=True).encode("utf-8"))+1 > MAX_CAP_BYTES:
+            raise ValueError("OEX capability cache exceeds storage limit")
         self._save(latest, self.caps_file)
         self.caps = latest
+        self._refresh_profile(id,caps)
+
+    def _refresh_profile(self,id,caps):
         from uci.engine_provider import EngineProvider
         existing = EngineProvider.profiles_by_id.get(alias_for(id))
         if existing is not None:
@@ -626,16 +682,17 @@ class Imports:
             if not entry or entry["error"]:
                 continue
             try:
-                if id in self.caps and not await asyncio.wait_for(asyncio.to_thread(
-                        provider_catalog_changed, self.launcher, id, self.caps[id]), 5):
-                    continue
+                if id in self.caps:
+                    cached=self.caps[id]
+                    changed=await self.catalog_revision_discovery.read_async(
+                        5,key=id,call=lambda ident=id,record=cached:provider_catalog_changed(self.launcher,ident,record))
+                    if not changed:continue
                 # Upgrade/repack with new signed metadata also refreshes old
                 # imported records; do not require removal or re-import.
                 refreshed = await probe_oex(self.launcher, id)
                 if id in self.imports:
-                    self._viewer_levels.pop(id, None)
-                    self._viewer_artwork_levels.pop(id, None)
-                    self.record_caps(id, refreshed)
+                    await self.refresh_viewer_config(id)
+                    if id in self.imports:self.record_caps(id, refreshed)
             except Exception:
                 # A stale provider marker can never launch (hash and live
                 # schema are verified), retain existing generated/user levels.
@@ -684,7 +741,8 @@ class Imports:
                         category = await imports.add(data.get("id"), data.get("category"))
                     else:
                         category = await imports.manage(data.get("id"), action, data.get("category"))
-                    self.write({"ok": True, "category": category})
+                    errors=imports.caps.get(data.get("id"),{}).get("provider_errors",{})
+                    self.write({"ok": True, "category": category, "presetErrors":errors})
                 except (json.JSONDecodeError, UnicodeError):
                     self.api_error(400, message(imports.launcher, "Invalid OEX request.", "Ungültige OEX-Anfrage."))
                 except ValueError as exc:

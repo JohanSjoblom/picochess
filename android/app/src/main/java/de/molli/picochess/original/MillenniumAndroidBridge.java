@@ -190,6 +190,9 @@ final class MillenniumAndroidBridge {
             dialog.show();
             scanner.startScan(Collections.emptyList(),new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),cb);
             h.postDelayed(()->{if(scan==cb){stopScan();showDevices();}},5000);
+        }catch(SecurityException revoked){
+            stopScan();
+            publish("error",tr("Bluetooth permission unavailable.","Bluetooth-Berechtigung fehlt."));
         }catch(RuntimeException ex){
             stopScan();
             publish("error",tr("Bluetooth scan could not start.","Bluetooth-Suche konnte nicht starten."));
@@ -212,7 +215,7 @@ final class MillenniumAndroidBridge {
             found.put(address,r.getDevice());
             String clean=name==null?"":name.replaceAll("[\\p{Cntrl}]"," ").trim();
             labels.put(address,clean.isEmpty()?"Millennium ChessLink":clean.substring(0,Math.min(clean.length(),56)));
-        }catch(RuntimeException ignored){}
+        }catch(SecurityException revoked){}catch(RuntimeException ignored){}
     }
     private void showDevices(){
         if(!active||!enabled||destroyed||host.isFinishing())return;
@@ -235,7 +238,7 @@ final class MillenniumAndroidBridge {
     }
     private void stopScan(){
         ScanCallback cb=scan;scan=null;
-        if(scanner!=null&&cb!=null)try{scanner.stopScan(cb);}catch(RuntimeException ignored){}
+        if(scanner!=null&&cb!=null)try{scanner.stopScan(cb);}catch(SecurityException revoked){}catch(RuntimeException ignored){}
         scanner=null;
         if(dialog!=null){dialog.dismiss();dialog=null;}
     }
@@ -254,7 +257,8 @@ final class MillenniumAndroidBridge {
             timeout=()->{if(link==fresh&&!"connected".equals(mode))
                 lost(tr("Millennium did not send a board position.","Millennium sendet keine Brettstellung."));};
             h.postDelayed(timeout,14000);
-        }catch(RuntimeException e){lost(tr("Bluetooth connection failed.","Bluetooth-Verbindung fehlgeschlagen."));}
+        }catch(SecurityException revoked){lost(tr("Bluetooth permission unavailable.","Bluetooth-Berechtigung fehlt."));}
+        catch(RuntimeException e){lost(tr("Bluetooth connection failed.","Bluetooth-Verbindung fehlgeschlagen."));}
     }
     private final BluetoothGattCallback gatt=new BluetoothGattCallback(){
         @Override public void onConnectionStateChange(BluetoothGatt b,int result,int state){
@@ -265,7 +269,8 @@ final class MillenniumAndroidBridge {
                 }
                 if(state==BluetoothProfile.STATE_CONNECTED)try{
                     if(!b.discoverServices())lost(tr("ChessLink service discovery failed.","ChessLink-Dienste nicht lesbar."));
-                }catch(RuntimeException e){lost(tr("ChessLink service discovery failed.","ChessLink-Dienste nicht lesbar."));}
+                }catch(SecurityException revoked){lost(tr("Bluetooth permission unavailable.","Bluetooth-Berechtigung fehlt."));}
+                catch(RuntimeException e){lost(tr("ChessLink service discovery failed.","ChessLink-Dienste nicht lesbar."));}
             });
         }
         @Override public void onServicesDiscovered(BluetoothGatt b,int code){h.post(()->subscribe(b,code));}
@@ -308,6 +313,8 @@ final class MillenniumAndroidBridge {
             if(Build.VERSION.SDK_INT>=33)ok=b.writeDescriptor(d,val)==BluetoothStatusCodes.SUCCESS;
             else{d.setValue(val);ok=b.writeDescriptor(d);}
             if(!ok)throw new IllegalStateException();
+        }catch(SecurityException revoked){
+            lost(tr("Bluetooth permission unavailable.","Bluetooth-Berechtigung fehlt."));
         }catch(RuntimeException e){
             lost(tr("Device has no compatible ChessLink BLE data service.","Kein kompatibler ChessLink-BLE-Datendienst."));
         }
@@ -394,7 +401,8 @@ final class MillenniumAndroidBridge {
                 if(noResponse)wrote(owner);
                 else lost(tr("ChessLink did not acknowledge a write.","ChessLink hat einen Schreibbefehl nicht bestätigt."));
             }, noResponse?35:2500);
-        }catch(RuntimeException e){lost(tr("ChessLink write failed.","ChessLink-Schreibfehler."));}
+        }catch(SecurityException revoked){lost(tr("Bluetooth permission unavailable.","Bluetooth-Berechtigung fehlt."));}
+        catch(RuntimeException e){lost(tr("ChessLink write failed.","ChessLink-Schreibfehler."));}
     }
     private void wrote(BluetoothGatt owner){
         if(link!=owner||!writing||frame==null)return;
@@ -434,8 +442,8 @@ final class MillenniumAndroidBridge {
         subscribed=writing=closing=false;fen=candidateFen="";lastAsk=lastRx=ledRev=0;
         lamps.delete();
         if(old!=null){
-            try{old.disconnect();}catch(RuntimeException ignored){}
-            try{old.close();}catch(RuntimeException ignored){}
+            try{old.disconnect();}catch(SecurityException revoked){}catch(RuntimeException ignored){}
+            try{old.close();}catch(SecurityException revoked){}catch(RuntimeException ignored){}
         }
     }
     private void publish(String newMode,String message){

@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 log = logging.getLogger(__name__)
+_signed_metadata_discovery=None
 
 
 class OexProbeError(RuntimeError):
@@ -66,6 +67,20 @@ def bound_viewer(launcher, provider, process_revision):
         return heritage, caps, artwork
     except Exception:
         return disabled
+
+
+async def bound_viewer_async(lane,launcher,provider,process_revision,timeout=5):
+    """Optional package/asset inspection must never freeze the host's UI
+    event loop or attach metadata received after the launch timed out."""
+    disabled=(False,frozenset(),None)
+    if provider is None or not process_revision:return disabled
+    try:
+        return await lane.read_async(timeout,key=(provider,process_revision),
+                    call=lambda:bound_viewer(launcher,provider,process_revision))
+    except TimeoutError:
+        log.warning("Optional OEX artwork metadata did not respond for %s",provider)
+        return disabled
+
 
 
 class AndroidTransport:
@@ -239,9 +254,14 @@ async def _probe_process(process, launcher, check_depth=True, provider_id=None):
                     raise ValueError("package changed during probe")
                 return dict(data, catalog_revision=installation)
             try:
-                caps.update(await asyncio.wait_for(asyncio.to_thread(signed_caps),5))
+                from android_launch import ReadOnlyDiscovery
+                global _signed_metadata_discovery
+                if _signed_metadata_discovery is None:_signed_metadata_discovery=ReadOnlyDiscovery()
+                caps.update(await _signed_metadata_discovery.read_async(
+                    5,key=(id(launcher),provider_id,id(process)),call=signed_caps))
             except Exception:
-                log.info("Provider presets unavailable; retaining normal generated levels")
+                log.exception("Provider presets unavailable; retaining normal generated levels")
+                caps["provider_errors"]={"Metadata":"Could not validate signed provider metadata; normal UCI levels retained."}
         engine_name = protocol.id.get("name")
         if isinstance(engine_name, str) and engine_name.strip():
             caps["uci_name"] = engine_name[:160]
@@ -327,6 +347,8 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None,
     syzygy_path = verified_syzygy_path(syzygy_directory)
     retro = getattr(oex_imports, "retro", None)
     original_force_kill = UciEngine._force_kill_transport
+    from android_launch import ReadOnlyDiscovery
+    viewer_metadata_discovery=ReadOnlyDiscovery()
 
     async def force_kill(self):
         if getattr(self, "_android_retro_transport", False) or getattr(self, "_android_dos_transport", False) or getattr(self, "_android_pgn_transport", False):
@@ -373,7 +395,14 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None,
             self.engine = CooperativeUciProtocol()
             self.engine.output_label = self.whoami
             self.engine.discard_stopped_info = self.whoami == "best picotutor"
-        self._android_heritage_view, self._android_viewer_capabilities, artwork = bound_viewer(launcher,id,self._android_executable_revision)
+        try:
+            self._android_heritage_view, self._android_viewer_capabilities, artwork = await bound_viewer_async(
+                viewer_metadata_discovery,launcher,id,self._android_executable_revision)
+        except BaseException:
+            # No transport owns the native process yet; cancellation here must
+            # not leave the private engine alive with unread pipes.
+            asyncio.get_running_loop().run_in_executor(None,process.stop,True)
+            raise
         self.transport = AndroidTransport(process, self.engine, artwork, id,
                                           verified_heritage=self._android_heritage_view, capabilities=self._android_viewer_capabilities)
         try:

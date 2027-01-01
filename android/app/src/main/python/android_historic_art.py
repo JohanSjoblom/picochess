@@ -62,7 +62,15 @@ class HistoricCapture:
                 return
         if s.startswith('info string pico-turo-trace ') and self.kind=='turochamp':
             try:
-                t=json.loads(s[len("info string pico-turo-trace "):]);assert t['schema']=='pico.turo.trace' and t['fen']==self.position and t['board_restored'] and len(s)<17000;self.pending_trace=t
+                if len(s)>=17000:raise ValueError('Trace too long')
+                t=json.loads(s[len("info string pico-turo-trace "):])
+                if (not isinstance(t,dict) or t.get('schema')!='pico.turo.trace'
+                    or t.get('fen')!=self.position or t.get('board_restored') is not True
+                    or not isinstance(t.get('result'),dict)
+                    or not isinstance(t['result'].get('bestmove'),str)
+                    or not re.fullmatch(r'[a-h][1-8][a-h][1-8][qrbn]?',t['result']['bestmove'])):
+                    raise ValueError('Invalid trace')
+                self.pending_trace=t
             except Exception:self.pending_trace=None
         elif self.kind=='ajedrecista' and s.startswith('info string '):
             r=s[len('info string '):];rule=next((k for k,v in RULES.items() if v==r),None)
@@ -73,7 +81,7 @@ class HistoricCapture:
             if v:self.pv=v[1]
             for k in ('nodes','time'):
                 m=re.search(r'\b'+k+r' (\d+)',s)
-                if m:self.info[k]=int(m[1])
+                if m and len(m[1])<=20:self.info[k]=int(m[1])
         if s.startswith('bestmove '):
             self.searching=False;move=s.split()[1];t=self.pending_trace;self.pending_trace=None
             if self.kind=='ajedrecista' and self.position and self.reason and self.pv==move and not self.cancelled and move!='0000':
@@ -95,7 +103,8 @@ class HistoricCapture:
             else:
                 self.buffer+=part
                 if end:
-                    raw=self.buffer;self.buffer=b'';self.handle(raw)
+                    raw=self.buffer;self.buffer=b''
+                    self.handle(raw)
             if end:self.discard_line=False
     def eof(self):
         self.discard()

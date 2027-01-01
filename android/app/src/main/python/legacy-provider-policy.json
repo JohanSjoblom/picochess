@@ -2,6 +2,45 @@
   "empty_command_provider": "oex:de.molli.picochess.matilda:libpico_python_matilda.so",
   "historical_model_artwork_provider": "oex:de.molli.picochess.python.pionierartwork:libpico_python_pioneer07.so",
   "historical_model_provider": "oex:de.molli.picochess.python.historic:libpico_python_pioneer07.so",
+  "legacy_catalog_replacements": [
+    {
+      "level_count": 20,
+      "provider": "oex:de.molli.picochess.engines.fairy14:libfairy14.so"
+    },
+    {
+      "levels": [
+        "Auto",
+        "Elo@1000",
+        "Elo@1100",
+        "Elo@1200",
+        "Elo@1300",
+        "Elo@1400",
+        "Elo@1500",
+        "Elo@1600",
+        "Elo@1700",
+        "Elo@1800",
+        "Elo@1900",
+        "Elo@2000",
+        "Elo@2100",
+        "Elo@2200",
+        "Elo@2300",
+        "Elo@2400",
+        "Elo@2500",
+        "Elo@2600",
+        "Elo@2700",
+        "Elo@2800",
+        "Elo@2900",
+        "Elo@3000",
+        "Elo@3100",
+        "Elo@3200",
+        "Elo@3300",
+        "Elo@3400",
+        "Elo@3450"
+      ],
+      "provider": "oex:de.molli.picochess.engines.standard:libarasan261.so",
+      "require_standard_hash": true
+    }
+  ],
   "legacy_closed_profile_choices": {
     "150c5fea81be108754c31ceb1325c4b4e18acb95b400a66137933beb7f137b9e": [
       "both",
@@ -155,6 +194,78 @@
       "d124816e1eedde62043f51a0e23d68b14845d01a6965c5b3b4a0077ea0f9cbfc"
     ]
   ],
+  "legacy_option_rules": [
+    {
+      "max_range": [
+        3250,
+        3300
+      ],
+      "min_eq": 1500,
+      "names": [
+        "UCI_Elo"
+      ],
+      "providers": [
+        "oex:de.molli.picochess.engines.requested:libwasp716.so"
+      ],
+      "type": "spin",
+      "values": [
+        "min(3250, max(1500, int(auto / 50 + 1) * 50))"
+      ]
+    },
+    {
+      "names": [
+        "RookOpenFileMg",
+        "RookOpenFileEg",
+        "RookSemiOpenFileMg",
+        "RookSemiOpenFileEg"
+      ],
+      "providers": [
+        "oex:de.molli.picochess.engines.standard:libwyld20171120.so"
+      ],
+      "type": "spin",
+      "value_kind": "bounded_integer"
+    },
+    {
+      "names": [
+        "Historical Model",
+        "Safety Net"
+      ],
+      "providers": [
+        "oex:de.molli.picochess.python.historic:libpico_python_pioneer07.so",
+        "oex:de.molli.picochess.python.pionierartwork:libpico_python_pioneer07.so"
+      ],
+      "type": "check",
+      "value_kind": "boolean"
+    },
+    {
+      "allow_alpha": true,
+      "allowed_values": [
+        "---",
+        "Bosboom.txt"
+      ],
+      "names": [
+        "Personality"
+      ],
+      "providers": [
+        "oex:de.molli.picochess.engines.modern:librodentiv.so"
+      ],
+      "type": "combo",
+      "value_kind": "closed_combo"
+    },
+    {
+      "names": [
+        "EngineCmd"
+      ],
+      "providers": [
+        "oex:de.molli.picochess.matilda:libpico_python_matilda.so"
+      ],
+      "type": "string",
+      "values": [
+        "auto",
+        "<empty>"
+      ]
+    }
+  ],
   "legacy_personality_manifest_hashes": [
     "0b9336c0f4551235cfb44edb456fa1dd5c1a2e21f993dbcfd4a7171eb4b76cfb",
     "d261a3af7261d6846b5a64afd1141e9d5bd716af5f859f0d44301e6fffbfa67f",
@@ -172,6 +283,13 @@
     "b6d0c7d20156508eb865b4fd0c40168d9e3e074626663f33ef56a9936bcb7625"
   ],
   "legacy_rook_file_provider": "oex:de.molli.picochess.engines.standard:libwyld20171120.so",
+  "legacy_slot_fallbacks": {
+    "2": {
+      "fallback": "oex:de.molli.picochess.engines.extra:libpatricia51.so",
+      "provider": "oex:de.molli.picochess.engines.standard:libarasan261.so",
+      "require_standard_hash": true
+    }
+  },
   "old_category_correction": [
     "oex:de.molli.picochess.engines.giraffe:libgiraffe2016.so",
     "be1f85a2dd01dec393011a412c70b1dac75865ef3c671c03bfe4060b0a3d7594"
@@ -194,6 +312,27 @@
   "personality_combo_provider": "oex:de.molli.picochess.engines.modern:librodentiv.so",
   "previous_slot_c_provider": "oex:de.molli.picochess.engines.extra:libpatricia51.so",
   "schema": 1,
+  "schema_overrides": [
+    {
+      "identity": {
+        "author": "John Stanback",
+        "name": "Wasp 7.16"
+      },
+      "max_range": [
+        3250,
+        3300
+      ],
+      "min_eq": 1500,
+      "name": "UCI_Elo",
+      "provider": "oex:de.molli.picochess.engines.requested:libwasp716.so",
+      "replace": {
+        "default": 3250,
+        "edit_max": 3250,
+        "max": 3250
+      },
+      "type": "spin"
+    }
+  ],
   "standard_auto_elo_formula": "min(3450, max(1000, int(auto / 50 + 1) * 50))",
   "standard_bounded_auto_elo_formula": "min(2600, max(1500, int(auto / 50 + 1) * 50))",
   "standard_bounded_elo_provider": "oex:de.molli.picochess.engines.standard:libgaljoen0412.so",

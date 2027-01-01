@@ -113,6 +113,17 @@ class AppPauseTest(unittest.IsolatedAsyncioTestCase):
             await self.pause.resume()
         self.core.think.assert_not_awaited()
 
+    async def test_retry_failed_stop_retains_checkpoint_and_search_revision(self):
+        self.core.stop_search.return_value=False
+        with self.assertRaises(PauseError):
+            await self.pause.pause()
+        checkpoint=self.pause.checkpoint
+        revision=self.state.engine_search_revision
+        self.core.stop_search.return_value=True
+        self.assertIs(await self.pause.pause(),checkpoint)
+        self.assertEqual(self.state.engine_search_revision,revision)
+        self.assertTrue(await self.pause.resume())
+
     async def test_mame_not_sent_unsafe_uci_stop(self):
         self.core.emulation_mode.return_value = True
         with self.assertRaises(PauseError):

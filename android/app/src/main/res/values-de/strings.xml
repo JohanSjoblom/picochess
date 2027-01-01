@@ -72,4 +72,7 @@
     <string name="session_restore_board">PicoChess pausiert. Bitte Brettstellung und Verbindung wiederherstellen.</string>
     <string name="session_resume_failed">Partie noch pausiert. Erneuter Versuch…</string>
     <string name="session_keepalive_failed">Android könnte PicoChess im Hintergrund beenden.</string>
+    <string name="session_recovery">PicoChess konnte nicht sicher fortsetzen. Partie und Uhr bleiben pausiert. Bitte erneut versuchen, sobald Engine und Brett bereit sind, oder die Partie verlassen.</string>
+    <string name="board_evo_title">Chessnut Evo</string>
+    <string name="board_evo_warning">Schalte Chessnut Vision aus, bevor du fortfährst, damit nur PicoChess die Züge verarbeitet. Für den Brettwechsel startet PicoChess neu. Die aktuelle Sitzung wird beendet.</string>
 </resources>

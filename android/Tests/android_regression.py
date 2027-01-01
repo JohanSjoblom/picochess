@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JAVAROOT = ROOT / "app/src/main/java/de/molli/picochess/original"
 PERSISTENT_SDK = Path.home() / "Library/Android/picochess-buildtools/sdk"
 SDK = Path(os.environ.get("ANDROID_HOME", str(PERSISTENT_SDK if PERSISTENT_SDK.is_dir() else Path("/tmp/molli-pico-android-buildtools/sdk"))))
-PAYLOAD = ROOT / "app/src/main/assets/picochess-core.payload"
+PAYLOAD = Path(os.environ.get("PICOCHESS_TEST_CORE_PAYLOAD", ROOT / "app/src/main/assets/picochess-core.payload"))
 SDK_FALLBACK = Path("/tmp/molli-pico-android-buildtools/sdk")
 PKG = "de.molli.picochess.original"
 VERSION_RE = re.compile(r"^PicoChess-Original-Android-(\d+)\.(\d+)\.(\d+).+\.apk$")
@@ -102,11 +102,13 @@ def python_fixtures():
     count = re.search(r"Ran ([1-9]\d*) tests?", out)
     if result.returncode or not count:
         raise RuntimeError(out[-3200:])
-    return f"{count.group(1)} Tests"
+    skipped=re.search(r"skipped=(\d+)",out)
+    return f"{count.group(1)} Tests" + (f", davon {skipped.group(1)} übersprungen" if skipped else "")
 
 def java_fixtures(report):
     probes = {"ChessnutLedProbe":"ChessnutWire", "DgtWireProbe":"DgtWire",
-              "EngineRevisionProbe":"EngineRevision", "SessionLeaseProbe":"SessionLease"}
+              "EngineRevisionProbe":"EngineRevision", "SessionLeaseProbe":"SessionLease",
+              "AndroidIndependentReviewProbe":"VendorTransactionGate"}
     for fixture in sorted((ROOT/"Tests").glob("*Probe.java")):
         if fixture.stem not in probes:
             probes[fixture.stem] = fixture.stem.removesuffix("Probe")
@@ -116,6 +118,8 @@ def java_fixtures(report):
             def work():
                 javac, java = (tool(k, (jab/k,)) for k in ("javac", "java"))
                 dependencies=[str(JAVAROOT/"EngineRevision.java")] if probe=="ViewerCapabilitiesProbe" else []
+                if probe=="AndroidIndependentReviewProbe":
+                    dependencies=[str(JAVAROOT/name) for name in ("RetroScratch.java","BoundedArchiveCopy.java","VerifiedPayloadCache.java")]
                 run(javac, "-d", tmp, str(JAVAROOT / f"{source}.java"), *dependencies,
                     str(ROOT / "Tests" / f"{probe}.java"), timeout=35)
                 return run(java, "-cp", tmp, f"{PKG}.{probe}")
@@ -313,6 +317,9 @@ BROWSER_MODES = {
     "dgt":"PICO_VERIFY_ANDROID_DGT",
     "go":"PICO_VERIFY_ANDROID_GO",
     "oex":None,
+    "oex-stall":"PICO_VERIFY_OEX_STALL",
+    "oex-preset-errors":"PICO_VERIFY_PRESET_ERRORS",
+    "core-cache-repair":"PICO_VERIFY_CORE_CACHE_REPAIR",
     "retro":"PICO_VERIFY_RETRO",
     "retro-lift":"PICO_VERIFY_RETRO_LIFT",
     "retro-start":"PICO_VERIFY_RETRO_START",

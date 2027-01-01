@@ -74,4 +74,5 @@
     <string name="session_restore_board">PicoChess paused. Restore the board and its connection to continue.</string>
     <string name="session_resume_failed">The session is still paused. Retrying…</string>
     <string name="session_keepalive_failed">PicoChess may be stopped by Android in the background.</string>
+    <string name="session_recovery">PicoChess could not safely resume. The game and clock remain paused. Retry when the engine and board are ready, or quit the session.</string>
 </resources>

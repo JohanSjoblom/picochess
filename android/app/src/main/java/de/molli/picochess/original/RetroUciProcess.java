@@ -168,6 +168,24 @@ public final class RetroUciProcess {
         }
     }
 
+    /** Core startup has no new Retro worker yet. Never clean if Android
+     * cannot verify the absence of the app's disposable native worker. */
+    static void retireAbandonedRuns(Context context){
+        try{
+            android.app.ActivityManager am=(android.app.ActivityManager)context.getSystemService(Context.ACTIVITY_SERVICE);
+            if(am==null)return;
+            java.util.List<android.app.ActivityManager.RunningAppProcessInfo> processes=am.getRunningAppProcesses();
+            if(processes==null||processes.isEmpty())return;
+            boolean foundSelf=false;
+            for(android.app.ActivityManager.RunningAppProcessInfo process:processes){
+                if(process.pid==android.os.Process.myPid())foundSelf=true;
+                if((context.getPackageName()+":retro").equals(process.processName))return;
+            }
+            if(!foundSelf)return;
+            RetroScratch.retire(new File(context.getFilesDir(),"retro-runs"),System.currentTimeMillis(),true);
+        }catch(IOException|RuntimeException e){Log.w("PicoRetro","Old scratch cleanup deferred",e);}
+    }
+
     static File control(Context c,String ticket){
         if(ticket==null||!ticket.matches("[a-f0-9]{32}"))throw new IllegalArgumentException("Invalid Retro launch token");
         return new File(new File(c.getFilesDir(),"retro-runs"),ticket);
@@ -278,7 +296,7 @@ public final class RetroUciProcess {
                 }
                 for(String dir:new String[]{"diff","comments","input","memcard","scores","samples","hash","language","cheat"})
                     directory(own,dir);
-                cli=String.join(" ",entry.launchArgs)+" -skip_gameinfo -plugins -plugin picochessbridge"+(robotLayout?",layout":"")+(sound?"":" -sound none")+
+                cli=android.text.TextUtils.join(" ",entry.launchArgs)+" -skip_gameinfo -plugins -plugin picochessbridge"+(robotLayout?",layout":"")+(sound?"":" -sound none")+
                     (artwork || "smondialb".equals(entry.driver) ? "" : " -video none")+
                     " -pluginspath "+cliPath(plugins.getAbsolutePath())+
                     " -rompath "+cliPath(files.roms.getAbsolutePath())+
@@ -369,8 +387,11 @@ public final class RetroUciProcess {
                 heartbeat();
                 String pause=pauseSnapshot();
                 if(RetroSessionTime.activeTime(SystemClock.elapsedRealtime(),pause)>=deadline)break;
-                if(marked("returned")||new File(session,"closed").isFile())
+                if(marked("returned")||new File(session,"closed").isFile()) {
+                    String firmware = RetroFirmwareFailure.firstOnClose(entry.driver, this::next);
+                    if(firmware != null) throw new IOException(firmware);
                     throw new IOException("Internal MAME closed before "+prefix.trim());
+                }
                 if(RetroSessionTime.isPaused(pause)){Thread.sleep(150);continue;}
                 if(playing&&commands.contains("ucinewgame"))return null;
                 if(playing&&stopSearch&&!requestedStop){send("stop");requestedStop=true;}
@@ -379,6 +400,8 @@ public final class RetroUciProcess {
                 if(playing && hasArtworkView() && commands.remove(NEXT_VIEW))send(NEXT_VIEW);
                 String line=next();
                 if(line!=null){
+                    String firmware = RetroFirmwareFailure.message(entry.driver,line);
+                    if(firmware != null) throw new IOException(firmware);
                     if(observed!=null)observed.add(line);
                     if(line.startsWith(prefix))return line;
                     if(playing&&line.startsWith("info "))emit(line);

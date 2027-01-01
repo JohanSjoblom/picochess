@@ -64,7 +64,7 @@ VIEW = r"""            function _oexText() {
                     manage:'Verwalten', move:'Verschieben nach', remove:'Aus PicoChess entfernen',
                     moved:'Verschoben. Die laufende Engine bleibt unverändert.',
                     removed:'Aus PicoChess entfernt. Das Android-Paket bleibt installiert.',
-                    saving:'Engine-Liste wird gespeichert …'
+                    saving:'Engine-Liste wird gespeichert …', rejectedPresets:'Nicht verfügbare Level'
                 } : {
                     title:'Add / manage engines', loading:'Looking for installed OEX packages …',
                     search:'Search installed OEX engines', group:'Add to', add:'Add',
@@ -77,7 +77,7 @@ VIEW = r"""            function _oexText() {
                     manage:'Manage', move:'Move to', remove:'Remove from PicoChess',
                     moved:'Moved. Your current opponent is unchanged.',
                     removed:'Removed from PicoChess. The Android package remains installed.',
-                    saving:'Saving engine list …'
+                    saving:'Saving engine list …', rejectedPresets:'Unavailable levels'
                 };
             }
 
@@ -180,7 +180,7 @@ VIEW = r"""            function _oexText() {
                     if (model.scanning || model.pending) return;
                     model.result = null;
                     model.editing = null;
-                    model.scanning = _oexRequest({}, 9000, strings)
+                    model.scanning = _oexRequest({}, 13000, strings)
                         .then(function(data) {
                             model.hasList = true;
                             model.engines = data.engines || [];
@@ -197,8 +197,9 @@ VIEW = r"""            function _oexText() {
                     try {
                         var result = await _oexRequest({method:'POST',
                             headers:{'Content-Type':'application/json'},
-                            body:JSON.stringify({id:engine.id,action:action,category:group})}, 22000, strings);
+                            body:JSON.stringify({id:engine.id,action:action,category:group})}, 28000, strings);
                         engine.category = result.category;
+                        engine.presetErrors = result.presetErrors || {};
                         model.result = {id:engine.id, category:result.category, action:action};
                         model.editing = null;
                         if (action === 'remove' && engine.missing) {
@@ -251,6 +252,13 @@ VIEW = r"""            function _oexText() {
                             engine.error ? strings.unavailable + ' · ' + engine.error :
                             strings.add + ' · ' + engine.package;
                         button.appendChild(detail);
+                        if (engine.presetErrors && Object.keys(engine.presetErrors).length) {
+                            var rejected = document.createElement('span');
+                            rejected.style.display = 'block';
+                            rejected.textContent = strings.rejectedPresets + ': ' +
+                                Object.entries(engine.presetErrors).map(function(pair){return pair[0] + ' (' + pair[1] + ')';}).join('; ');
+                            button.appendChild(rejected);
+                        }
                         rows.appendChild(button);
                         button.addEventListener('click', function() {
                             if (model.pending || model.scanning || revision !== navigationRevision) return;

@@ -1,11 +1,11 @@
 """Exercise the real Android startup/transport logic against actual bundled upstream filter."""
-import asyncio, ast, configparser, enum, pathlib, sys, tempfile, types, unittest, tarfile, functools
+import asyncio, ast, configparser, enum, pathlib, sys, tempfile, types, unittest, tarfile, functools, os
 from unittest.mock import patch
 from types import SimpleNamespace as N
 import chess, chess.engine
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'app/src/main/python'))
-PAYLOAD=ROOT/'app/src/main/assets/picochess-core.payload'
+PAYLOAD=pathlib.Path(os.environ.get('PICOCHESS_TEST_CORE_PAYLOAD',ROOT/'app/src/main/assets/picochess-core.payload'))
 @functools.lru_cache(maxsize=3)
 def core_text(name):
  with tarfile.open(PAYLOAD,'r:gz') as archive:return archive.extractfile(name).read()

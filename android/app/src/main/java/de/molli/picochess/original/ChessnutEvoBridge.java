@@ -35,7 +35,7 @@ final class ChessnutEvoBridge {
     private static final String PACKAGE="com.chessnutech.chessnutevo.launcher";
     private static final ComponentName SERVICE=new ComponentName(PACKAGE,
         "com.chessnutech.chessnutevo.chessnutservice.ChessnutService");
-    private static final long RETRY_MS=2200, BIND_TIMEOUT_MS=4000, MOVE_FLASH_MS=500, LIFT_PREVIEW_MS=1900;
+    private static final long RETRY_MS=2200, BIND_TIMEOUT_MS=4000, TRANSACTION_TIMEOUT_MS=5000, MOVE_FLASH_MS=500, LIFT_PREVIEW_MS=1900;
     private static final int MAX_LED_BYTES=4096;
     private final Context context;
     private final SharedPreferences preferences;
@@ -49,6 +49,10 @@ final class ChessnutEvoBridge {
     private JSONArray paintedSquares;
     private boolean enabled, active, covered, stopped;
     private boolean readingFen, writingLed;
+    // A previous Activity may have been destroyed while a vendor call was
+    // blocked. Keep its transaction lane process-wide until completion, so a
+    // new Activity cannot race stale callbacks or LED cleanup.
+    private static final VendorTransactionGate transactions=new VendorTransactionGate();
     private String fen="", mode="touch", detail="Touch input";
     private Link link;
 
@@ -138,7 +142,7 @@ final class ChessnutEvoBridge {
         h.removeCallbacks(bind);
         if(covered)return;
         detach();
-        if(enabled)setState("connect","Waiting for Chessnut Evo","");
+        if(enabled&&!transactions.timedOut())setState("connect","Waiting for Chessnut Evo","");
     }
 
     void destroy(){
@@ -153,11 +157,16 @@ final class ChessnutEvoBridge {
 
     private void scheduleBind(long delay){
         h.removeCallbacks(bind);
-        if(active&&wantsBoard()&&link==null)h.postDelayed(bind,delay);
+        if(active&&wantsBoard()&&link==null)
+            h.postDelayed(bind,transactions.busy()?Math.max(delay,RETRY_MS):delay);
     }
 
     private void openLink(){
         if(!wantsBoard()||link!=null)return;
+        if(transactions.busy()||transactions.timedOut()){
+            scheduleBind(RETRY_MS);
+            return;
+        }
         if(!available()){
             setState("error","Chessnut Evo service unavailable","");
             scheduleBind(RETRY_MS);
@@ -170,6 +179,41 @@ final class ChessnutEvoBridge {
         catch(SecurityException ignored){candidate.bound=false;}
         if(!candidate.bound){lost(candidate);return;}
         h.postDelayed(()->{if(link==candidate&&candidate.api==null)lost(candidate);},BIND_TIMEOUT_MS);
+    }
+
+    private void vendorCall(Link owner,Runnable call){
+        final long serial=transactions.begin();
+        h.postDelayed(()->{
+            if(!transactions.timeout(serial))return;
+            if(link==owner)detach();
+            else unbind(owner);
+            if(enabled&&!stopped)setState("error","Chessnut Evo service did not respond; waiting for recovery or app restart","");
+            scheduleBind(RETRY_MS);
+        },TRANSACTION_TIMEOUT_MS);
+        io.execute(()->{
+            try{call.run();}
+            finally{
+                if(owner.cancelled)cleanupVendor(owner);
+                h.post(()->{
+                boolean recovered=transactions.timedOut();
+                if(!transactions.finish(serial))return;
+                if(recovered){
+                    if(enabled&&!stopped)setState("connect","Chessnut Evo service recovered; reconnecting","");
+                }
+                if(link==null)scheduleBind(RETRY_MS);
+            });}
+        });
+    }
+
+    private void cleanupVendor(Link owner){
+        ChessnutServiceInterface api=owner.api;
+        if(api==null)return;
+        try{if(owner.registered)api.unregisterChessBoardCallback(owner.callback);}
+        catch(RemoteException|RuntimeException ignored){}
+        finally{owner.registered=false;}
+        try{if(owner.wroteLed)api.setLed(null,null,null,null);}
+        catch(RemoteException|RuntimeException ignored){}
+        finally{owner.wroteLed=false;}
     }
 
     private void lost(Link candidate){
@@ -198,9 +242,8 @@ final class ChessnutEvoBridge {
         if(old==null)return;
         old.cancelled=true;
         final ChessnutServiceInterface api=old.api;
-        if(api!=null)io.execute(()->{
-            try{if(old.registered)api.unregisterChessBoardCallback(old.callback);}catch(RemoteException|RuntimeException ignored){}
-            try{if(old.wroteLed)api.setLed(null,null,null,null);}catch(RemoteException|RuntimeException ignored){}
+        if(api!=null&&!transactions.busy()&&!transactions.timedOut())vendorCall(old,()->{
+            cleanupVendor(old);
             h.post(()->unbind(old));
         });
         else unbind(old);
@@ -233,7 +276,7 @@ final class ChessnutEvoBridge {
             final ChessnutServiceInterface remote=api;
             nextFenPoll=SystemClock.elapsedRealtime()+1000;
             readingFen=true;
-            io.execute(()->{
+            vendorCall(this,()->{
                 try{
                     if(cancelled)return;
                     remote.registerChessBoardCallback(callback);
@@ -266,11 +309,11 @@ final class ChessnutEvoBridge {
         @Override public void run(){
             final Link current=link;
             if(!wantsBoard()||current==null||current.api==null)return;
-            if(!"connected".equals(mode)&&!readingFen&&SystemClock.elapsedRealtime()>=nextFenPoll){
+            if(!transactions.busy()&&!readingFen&&SystemClock.elapsedRealtime()>=nextFenPoll){
                 readingFen=true;
                 nextFenPoll=SystemClock.elapsedRealtime()+1000;
                 final long seen=current.callbacks.get();
-                io.execute(()->{
+                vendorCall(current,()->{
                     try{
                         if(current.cancelled)return;
                         final String initial=current.api.getFen();
@@ -278,7 +321,7 @@ final class ChessnutEvoBridge {
                     }catch(RemoteException|RuntimeException e){h.post(()->lost(current));}
                 });
             }
-            if("connected".equals(mode)&&!writingLed)updateLed(current);
+            if("connected".equals(mode)&&!writingLed&&!transactions.busy())updateLed(current);
             h.postDelayed(this,140);
         }
     };
@@ -386,7 +429,7 @@ final class ChessnutEvoBridge {
         refreshLed=false;
         if(clear&&!current.wroteLed)return true;
         writingLed=true;
-        io.execute(()->{
+        vendorCall(current,()->{
             try{
                 if(current.cancelled)return;
                 current.api.setLed(clear?null:on,clear?null:red,clear?null:green,clear?null:blue);

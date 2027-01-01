@@ -35,6 +35,8 @@ class Retro:
         self.menu = None
         self.lock = None
         self.active_ids = set()
+        from android_launch import ReadOnlyDiscovery
+        self.discovery=ReadOnlyDiscovery(self.scan)
 
     def scan(self):
         raw = json.loads(str(self.launcher.scanRetro()))
@@ -106,7 +108,7 @@ class Retro:
                     retro.lock = asyncio.Lock()
                 try:
                     async with retro.lock:
-                        status = await asyncio.wait_for(asyncio.to_thread(retro.scan), 10)
+                        status = await retro.discovery.read_async(10)
                         if status != retro.status:
                             retro.publish(status)
                     self.write({"ok": True, **status, "count": len(retro.active_ids)})

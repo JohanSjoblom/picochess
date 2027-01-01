@@ -1220,8 +1220,7 @@ function execute_uci_command(cmd)
     -- This callback cannot run until MAME has left its startup dialogs.
     local ready = io.open(plugin_path .. "/../../ui-ready", "wb")
     if ready then ready:close() end
-    send_cmd("uciok")
-    board_reset()
+    if module == "smondialb" then board_reset();send_cmd("uciok") else send_cmd("uciok");board_reset() end
   elseif cmd == "isready" then
     send_cmd("readyok")
   elseif cmd == "ucinewgame" then
@@ -1391,6 +1390,12 @@ local function update()
         local success, err = pcall(execute_uci_command, command)
         if not success then
           emu.print_error("[LUA INTERFACE ERROR] " .. tostring(err))
+          if module == "smondialb" and tostring(err):find("[SMONDIALB FIRMWARE]",1,true) then
+            send_cmd("info string " .. tostring(err))
+            quitting = true
+            manager.machine:exit()
+            return
+          end
         end
         if command == "ucinewgame" then
           command = nil
@@ -1476,6 +1481,11 @@ local function load_interface(name)
       accelerate_move_input = accelerate_move_input,
       pairs = pairs, ipairs = ipairs, tostring = tostring, tonumber = tonumber, string = string, math = math, print = _G.print }
 
+  -- Only the actual Super Mondial B firmware acknowledgement uses these.
+  if manager.machine.system.name == "smondialb" and name == "smondial" then
+    env.pcall = pcall
+    env.error = error
+  end
   local func = loadfile(plugin_path .. "/interfaces/" .. name .. ".lua", "t", env)
   if func then
     return func()

@@ -11,9 +11,137 @@ import sys
 import tarfile
 import threading
 import traceback
+import logging
 
 _LOCK = threading.Lock()
 _LOOP = _TASK = _DAEMON = None
+
+
+class ReadOnlyDiscovery:
+    """One outstanding native read; no accumulating executor workers when a
+    SAF/PackageManager call stalls. Expired results are never published, and
+    different keyed callers share the lane without receiving each other's data."""
+    _STALE=object()
+
+    def __init__(self,call=None):
+        self.call=call
+        self.lock=threading.Lock()
+        self.pending=None
+
+    def _job(self,key,call):
+        with self.lock:
+            if self.pending is not None:
+                job=self.pending
+                if not job[0].is_set() or (not job[2] and job[3]==key):
+                    return job
+                self.pending=None
+            import contextvars
+            context=contextvars.copy_context()
+            event=threading.Event()
+            row=[]
+            job=[event,row,False,key]
+            self.pending=job
+            def worker():
+                try:row.extend((True,context.run(call)))
+                except Exception as exc:row.extend((False,exc))
+                finally:event.set()
+            threading.Thread(target=worker,daemon=True,name="android-discovery").start()
+            return job
+
+    def _expire(self,job,key):
+        with self.lock:
+            # Do not expire the request of another caller whose lane we awaited.
+            if job[3]==key:job[2]=True
+
+    def _result(self,job,key):
+        with self.lock:
+            if self.pending is job:self.pending=None
+            if job[2] or job[3]!=key:return self._STALE
+        ok,value=job[1]
+        if not ok:raise value
+        return value
+
+    def read(self,timeout=5.0,*,key=None,call=None):
+        import time
+        deadline=time.monotonic()+timeout
+        while True:
+            job=self._job(key,call or self.call)
+            if not job[0].wait(max(0,deadline-time.monotonic())):
+                self._expire(job,key)
+                raise TimeoutError("Optional Android discovery timed out")
+            result=self._result(job,key)
+            if result is not self._STALE:return result
+            if time.monotonic()>=deadline:raise TimeoutError("Optional Android discovery timed out")
+
+    async def read_async(self,timeout=5.0,*,key=None,call=None):
+        loop=asyncio.get_running_loop()
+        deadline=loop.time()+timeout
+        while True:
+            job=self._job(key,call or self.call)
+            try:
+                while not job[0].is_set():
+                    if loop.time()>=deadline:
+                        self._expire(job,key)
+                        raise TimeoutError("Optional Android discovery timed out")
+                    await asyncio.sleep(min(.05,deadline-loop.time()))
+            except asyncio.CancelledError:
+                self._expire(job,key)
+                raise
+            result=self._result(job,key)
+            if result is not self._STALE:return result
+            if loop.time()>=deadline:raise TimeoutError("Optional Android discovery timed out")
+
+def bounded_discovery(call, timeout=5.0):
+    return ReadOnlyDiscovery(call).read(timeout)
+
+
+# Only these package-owned files are safe to retire. Mutable configuration,
+# imported profiles, opening books and user game data are retained even if
+# they happen to match the currently bundled version byte for byte.
+_CACHE_TREES=frozenset(("web","gamesdb","talker","narrator-assets","dgt","uci","eboard","relay","manual"))
+
+def _cache_path(path):
+    return (len(path.parts)>1 and path.parts[0] in _CACHE_TREES
+            and path.suffix.casefold() not in (".ini",".uci",".cfg",".pgn",".db",".sqlite",".sqlite3")
+            or len(path.parts)==1 and path.suffix==".py")
+
+def _file_hash(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
+
+def _cache_manifest(core):
+    result={}
+    for path in core.rglob("*"):
+        rel=path.relative_to(core)
+        if _cache_path(rel) and not path.is_symlink() and path.is_file():
+            result[rel.as_posix()]=_file_hash(path)
+    return result
+
+def _retire_old_cores(base,current,active_manifest):
+    """Called after successful local startup and PGN migration. Reclaim only
+    files byte-identical to the independently verified active archive. A local
+    old stamp alone cannot prove that differing bytes are disposable."""
+    active=active_manifest
+    retired=base/"retired-cores"
+    for old in sorted(base.glob("core-*")):
+        if old==current or old.is_symlink() or not old.is_dir() or not __import__("re").fullmatch(r"core-[a-f0-9]{16}",old.name):continue
+        retired.mkdir(exist_ok=True)
+        target=retired/old.name
+        if target.exists():continue
+        old.rename(target)
+    if not retired.is_dir():return
+    for target in retired.iterdir():
+        if target.is_symlink() or not target.is_dir() or not __import__("re").fullmatch(r"core-[a-f0-9]{16}",target.name):continue
+        for path in target.rglob("*"):
+            rel=path.relative_to(target)
+            if path.is_symlink() or not path.is_file() or not _cache_path(rel):continue
+            expected=active.get(rel.as_posix())
+            if expected and _file_hash(path)==expected:path.unlink()
+        # Never traverse or unlink symlinks (e.g. original games/logs mounts).
+        for path in sorted(target.rglob("*"),key=lambda p:len(p.parts),reverse=True):
+            if path.is_dir() and not path.is_symlink():
+                try:path.rmdir()
+                except OSError:pass
 
 
 def _safe_unpack(archive, target):
@@ -35,37 +163,180 @@ def _safe_unpack(archive, target):
                     shutil.copyfileobj(src, dst)
 
 
-def _unpack(base, archive):
+def _archive_cache_manifest(archive):
+    """Derive the complete immutable asset list from the digest-named
+    original payload; the writable extracted-core stamp is never authority."""
+    result={}
+    total=0
+    with tarfile.open(archive,mode="r|gz") as payload:
+        for i,member in enumerate(payload):
+            path=Path(member.name)
+            if i>14000 or path.is_absolute() or ".." in path.parts or not (member.isfile() or member.isdir()):
+                raise ValueError("Invalid embedded PicoChess payload member")
+            if member.isfile():
+                total+=member.size
+                if total>350_000_000:raise ValueError("PicoChess payload too large")
+                if _cache_path(path):
+                    name=path.as_posix()
+                    if name in result:raise ValueError("Duplicate core asset")
+                    with payload.extractfile(member) as source:
+                        result[name]=hashlib.file_digest(source,"sha256").hexdigest()
+    return result
+
+
+def _write_cache_manifest(core,manifest):
+    path=core/".android-core-assets.json"
+    temp=path.with_suffix(".tmp")
+    with temp.open("w",encoding="utf-8") as file:
+        json.dump(manifest,file);file.flush();os.fsync(file.fileno())
+    os.replace(temp,path)
+
+
+def _cached_manifest(core):
+    import re
+    path=core/".android-core-assets.json"
+    try:
+        if path.is_symlink() or path.stat().st_size>8_000_000:return None
+        values=json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(values,dict) or not values:return None
+        if not all(isinstance(k,str) and not Path(k).is_absolute() and ".." not in Path(k).parts
+                   and _cache_path(Path(k)) and isinstance(v,str) and re.fullmatch(r"[a-f0-9]{64}",v)
+                   for k,v in values.items()):return None
+        return values
+    except (OSError,ValueError):return None
+
+
+def _check_cache_path(core,rel):
+    path=core/rel
+    # App-private cache data must not be written through an unexpected mount.
+    if any(p.is_symlink() for p in path.parents if p!=core and core in p.parents):
+        raise OSError("Unexpected linked directory in generated PicoChess core: "+str(rel))
+    return path
+
+
+def _bad_cache_files(core,manifest):
+    broken=[]
+    for rel,expected in manifest.items():
+        path=_check_cache_path(core,rel)
+        if path.is_symlink() or not path.is_file() or _file_hash(path)!=expected:
+            broken.append(rel)
+    return broken
+
+
+def _repair_cached_core(base,core,archive):
+    """Reuse a healthy unpacked core; reconstruct damaged immutable package
+    files from the exact digest-named archive without deleting old data."""
+    manifest=_archive_cache_manifest(archive)
+    broken=_bad_cache_files(core,manifest)
+    if not broken:
+        if _cached_manifest(core)!=manifest:_write_cache_manifest(core,manifest)
+        return manifest
+    import tempfile
+    stage=Path(tempfile.mkdtemp(prefix=".core-repair-",dir=base))
+    backup=None
+    try:
+        _safe_unpack(archive,stage)
+        verified=_cache_manifest(stage)
+        if verified!=manifest:raise OSError("Unpacked PicoChess assets do not match exact archive")
+        for rel in broken:
+            target=_check_cache_path(core,rel)
+            if target.exists() or target.is_symlink():
+                # Keep any differing prior file, including private modifications,
+                # rather than making repair destructively overwrite unknown data.
+                if backup is None:
+                    parent=base/"core-repair-backup";parent.mkdir(exist_ok=True)
+                    backup=Path(tempfile.mkdtemp(prefix=core.name+"-",dir=parent))
+                old=backup/rel;old.parent.mkdir(parents=True,exist_ok=True)
+                os.replace(target,old)
+            target.parent.mkdir(parents=True,exist_ok=True)
+            os.replace(stage/rel,target)
+        if _bad_cache_files(core,verified):raise OSError("Generated PicoChess core repair incomplete")
+        _write_cache_manifest(core,verified)
+        return verified
+    finally:
+        shutil.rmtree(stage,ignore_errors=True)
+
+
+def _quarantine_core_path(base,core,path):
+    import tempfile
+    backup=base/"core-repair-backup";backup.mkdir(exist_ok=True)
+    target=Path(tempfile.mkdtemp(prefix=core.name+"-mount-",dir=backup))/path.name
+    os.replace(path,target)
+    return target
+
+
+def _restore_mutable_mount(base,core,name):
+    """Legacy/unexpected real game/log directories are data, not disposable
+    generated cache. Move unique regular files into the persistent mount and
+    retain any conflicts or links separately."""
+    dest=base/name
+    if dest.is_symlink():raise OSError("Unexpected persistent PicoChess link: "+name)
+    dest.mkdir(exist_ok=True)
+    mount=core/name
+    if mount.is_symlink() and mount.resolve()==dest.resolve():return
+    if mount.exists() or mount.is_symlink():
+        old=_quarantine_core_path(base,core,mount)
+        if old.is_dir() and not old.is_symlink():
+            for source in old.rglob("*"):
+                if source.is_symlink() or not source.is_file():continue
+                relative=source.relative_to(old)
+                target=dest/relative
+                if any(parent.is_symlink() for parent in target.parents if dest in parent.parents):continue
+                if target.exists() or target.is_symlink():continue
+                try:
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    # Same app-private filesystem. Link first so interruption
+                    # cannot lose either the old or the persistent copy.
+                    os.link(source,target)
+                    source.unlink()
+                except OSError:
+                    logging.getLogger(__name__).warning("Retained old %s file separately: %s",name,relative)
+    mount.symlink_to(dest,target_is_directory=True)
+
+
+def _unpack(base, archive, *, return_manifest=False):
     digest = hashlib.sha256()
     with archive.open("rb") as f:
         for chunk in iter(lambda: f.read(262144), b""):
             digest.update(chunk)
     core = base / ("core-" + digest.hexdigest()[:16])
+    if core.is_symlink():raise OSError("Unexpected linked generated PicoChess core")
     if not core.exists():
         temp = core.with_suffix(".tmp")
         if temp.exists():
             shutil.rmtree(temp)
         temp.mkdir()
-        _safe_unpack(archive, temp)
-        temp.rename(core)
+        try:
+            _safe_unpack(archive, temp)
+            verified_manifest=_cache_manifest(temp)
+            _write_cache_manifest(temp,verified_manifest)
+            temp.rename(core)
+        except BaseException:
+            shutil.rmtree(temp,ignore_errors=True)
+            raise
+    else:
+        verified_manifest=_repair_cached_core(base,core,archive)
     # Private mutable data survives a change of embedded upstream commit.
-    for name in ("games", "logs"):
-        dest = base / name
-        dest.mkdir(exist_ok=True)
-        mount = core / name
-        if not mount.is_symlink():
-            if mount.is_dir():
-                shutil.rmtree(mount)
-            mount.symlink_to(dest, target_is_directory=True)
-    config = base / "picochess.ini"
+    for name in ("games","logs"):_restore_mutable_mount(base,core,name)
+    config=base/"picochess.ini"
+    core_config=core/"picochess.ini"
+    if config.is_symlink():raise OSError("Unexpected persistent PicoChess configuration link")
+    if core_config.is_file() and not core_config.is_symlink():
+        # A legacy nonlinked working config was the active user preference
+        # file. Preserve any previous canonical settings and migrate it whole.
+        if config.exists():_quarantine_core_path(base,core,config)
+        os.replace(core_config,config)
+    elif core_config.is_symlink() and core_config.resolve()!=config.resolve():
+        _quarantine_core_path(base,core,core_config)
     if not config.exists():
         book = "books/h-varied.bin" if (core / "books/h-varied.bin").is_file() else "books/a-nobook.bin"
         config.write_text("language = en\ntheme = light\nuser-voice = en:christina\ncomputer-voice = en:christina\n"
                           "web-speech-local = true\nweb-audio-backend-remote = true\n"
                           "time = 1\nbook = "+book+"\n", encoding="utf-8")
-    if not (core / "picochess.ini").exists():
-        (core / "picochess.ini").symlink_to(config)
-    return core
+    if not core_config.is_symlink():
+        if core_config.exists():_quarantine_core_path(base,core,core_config)
+        core_config.symlink_to(config)
+    return (core,verified_manifest) if return_manifest else core
 
 
 def secure_application(web_app, port, token):
@@ -160,7 +431,7 @@ def stop():
                 _LOOP.call_soon_threadsafe(_TASK.cancel)
 
 
-def run(private_dir, archive_path, port, token, stockfish_path, launcher):
+def run(private_dir, archive_path, port, token, stockfish_path, launcher, dos_available=None):
     base = Path(private_dir)
     try:
         base.mkdir(parents=True, exist_ok=True)
@@ -172,7 +443,7 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
         stockfish = Path(stockfish_path)
         if not stockfish.is_file() or not os.access(stockfish, os.X_OK):
             raise FileNotFoundError("Bundled Android Stockfish executable unavailable")
-        core = _unpack(base, Path(archive_path))
+        core,verified_core_assets = _unpack(base, Path(archive_path),return_manifest=True)
         try:
             from android_voices import merge
             linked, voices = merge(core, base.parent / "pico-extra-voices")
@@ -244,7 +515,7 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
         dos = None
         try:
             from android_dos import DosBridge, prepare_assets
-            dos_assets = prepare_assets(base)
+            dos_assets = None if dos_available is False else prepare_assets(base)
             if dos_assets is not None:
                 dos = DosBridge(base,dos_assets)
                 dos.engine_dir = engine_dir
@@ -254,6 +525,7 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
         active_engine = executable
         retro_at_start = None
         saved_retro = False
+        saved_oex_unavailable = False
         if hasattr(launcher, "scanOex"):
             from android_oex import Imports
             from configobj import ConfigObj
@@ -263,7 +535,9 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
                 imports.dos = dos
                 dos.imports = imports
             try:
-                imports.scan()
+                imports.apply_scan(imports.discovery.read())
+                try:imports.apply_viewer_configs(imports.viewer_discovery.read())
+                except TimeoutError:__import__("logging").getLogger(__name__).warning("Optional viewer metadata discovery deferred")
             except Exception:
                 # Missing or temporarily unavailable Android package discovery
                 # must never stop the built-in engine and ordinary PicoChess.
@@ -273,13 +547,15 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
                 from android_retro import Retro, saved_machine
                 imports.retro = Retro(launcher, engine_dir)
                 try:
-                    imports.retro.status = imports.retro.scan()
+                    imports.retro.status = imports.retro.discovery.read()
                 except Exception:
                     import logging
                     logging.getLogger(__name__).exception("Retro startup discovery unavailable")
             imports.install_provider()
             saved = ConfigObj(str(base / "picochess.ini"))
             active_engine = imports.preferred_engine(saved, executable)
+            saved_oex_unavailable=(active_engine==executable and
+                Path(str(saved.get("engine",""))).name.startswith("android-oex-"))
             if pgn is not None and pgn.launch_id_for(engine_dir / Path(str(saved.get("engine", ""))).name):
                 active_engine = engine_dir / "pgn_engine"
             if imports.retro is not None:
@@ -306,7 +582,15 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
         session = install_session_pause(mainloop.MainLoop, PicochessState, base,
                      retro_paused=getattr(launcher, 'retroSessionPaused', lambda: False),
                      request_retro_pause=getattr(launcher, 'requestRetroSessionPause', lambda _value: False))
-        picochess._listen_web_app = lambda app, requested: _listen(app, int(port), token, ready, imports, games, session)
+        def listen_and_retire(app,requested):
+            actual=_listen(app,int(port),token,ready,imports,games,session)
+            if pgn is not None:
+                def retire():
+                    try:_retire_old_cores(base,core,verified_core_assets)
+                    except Exception:__import__("logging").getLogger(__name__).exception("Old core cache retirement deferred")
+                threading.Thread(target=retire,daemon=True,name="android-core-retirement").start()
+            return actual
+        picochess._listen_web_app=listen_and_retire
         picochess.pairing_ipc.default_socket_path = lambda uid=None: str(base / "pairing.sock")
         picochess.drop_inherited_capabilities = lambda: None
         # Android Core runs in an app-owned worker, not a POSIX-managed systemd process.
@@ -338,7 +622,7 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
             finally:
                 signal.signal = old
         picochess.MainLoop.__init__ = service_main_loop_init
-        if retro_at_start is not None:
+        if saved_retro or saved_oex_unavailable:
             original_initialise = picochess.MainLoop.initialise
 
             async def restore_saved_retro(daemon):
@@ -374,9 +658,10 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
                     await original_initialise(self, *args, **kwargs)
                 finally:
                     self.android_provisional_engine = False
-                task = asyncio.create_task(restore_saved_retro(self))
-                self.non_main_tasks.add(task)
-                task.add_done_callback(self.non_main_tasks.discard)
+                if retro_at_start is not None:
+                    task = asyncio.create_task(restore_saved_retro(self))
+                    self.non_main_tasks.add(task)
+                    task.add_done_callback(self.non_main_tasks.discard)
 
             picochess.MainLoop.initialise = initialise_and_restore
         audio_volume.set_system_volume = _desktop_actions_disabled
@@ -444,8 +729,8 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher):
                     "--board-type", board_type, "--window-control-backend", "none",
                     "--engine", str(active_engine), "--tutor-engine", str(tutor),
                     "--log-file", "picochess-android.log", "--log-level", "info"]
-        if saved_retro:
-            # Do not apply a Boris level to the temporary boot engine. The
+        if saved_retro or saved_oex_unavailable:
+            # Do not apply a saved optional level to the temporary boot engine. The
             # original INI retains both fields even when the ROM is absent.
             sys.argv.extend(("--engine-level", "None"))
         try:

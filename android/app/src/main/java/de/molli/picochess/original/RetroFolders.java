@@ -60,7 +60,7 @@ final class RetroFolders {
         Entry(String m,String driver,List<String> args,String artName,Map<String,Uri> roms,Node art){
             machine=m; this.driver=driver; launchArgs=Collections.unmodifiableList(new ArrayList<>(args));
             artworkMachine=artName;
-            root=null; artwork=null; extraRomPaths=Collections.emptySortedSet();
+            root=null; artwork=null; extraRomPaths=Collections.unmodifiableSortedSet(new TreeSet<String>());
             embeddedRoms=Collections.unmodifiableMap(new LinkedHashMap<>(roms));
             embeddedArtwork=art;
         }

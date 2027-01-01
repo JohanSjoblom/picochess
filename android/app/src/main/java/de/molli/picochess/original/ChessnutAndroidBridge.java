@@ -298,7 +298,7 @@ final class ChessnutAndroidBridge implements ChessnutBle.Listener {
                 if(!square.matches("[a-h][1-8]"))return null;
                 legal.add(square);
             }
-            return new ChessnutGoLeds.Command(id,r,String.join(",",legal));
+            return new ChessnutGoLeds.Command(id,r,android.text.TextUtils.join(",",legal));
         }catch(Exception ignored){return null;/* no complete new instruction yet */}
     }
 

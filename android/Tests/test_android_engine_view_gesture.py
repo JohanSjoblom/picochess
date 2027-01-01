@@ -2,6 +2,7 @@
 import ast
 import asyncio
 import logging
+import os
 from pathlib import Path
 import sys
 import tarfile
@@ -70,7 +71,7 @@ class ViewGestureTest(unittest.TestCase):
         self.assertEqual(self.calls, ["retro"])
 
     def test_pinned_original_single_lift_return_not_actual_move_or_sensor_flicker(self):
-        payload = ROOT / "app/src/main/assets/picochess-core.payload"
+        payload = Path(os.environ.get("PICOCHESS_TEST_CORE_PAYLOAD", ROOT / "app/src/main/assets/picochess-core.payload"))
         with tarfile.open(payload, "r:*") as archive:
             source = archive.extractfile("dgt/display.py").read()
         tree = ast.parse(source)

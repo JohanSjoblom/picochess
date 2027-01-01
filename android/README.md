@@ -2,7 +2,7 @@
 
 Dirk Mollmann's Android developer snapshot, originally version 0.1.132
 (versionCode 133), imported for development on branch `666-android`. The
-current source is 0.1.207 (versionCode 211), see [0.1.207 update](#01207-update).
+pinned source baseline is 0.1.208 (versionCode 212). This isolated review candidate is not a released APK.
 The prepared Android runtime is based on the verified PicoChess 4.4.2 master
 commit `c4bb7f98ae2e25f5972d9c2c95aac7714c86e957`. The original 0.1.132
 import was based on `22952c90f9c893bbf44c055992be5ee399e2a23b`.
@@ -40,7 +40,7 @@ repository.
 ## Supported scope of the snapshot
 
 - ARM64 Android, minimum API 24, target API 35.
-- Stockfish 18 and Stockfish 16 Classical, with Android OEX engine discovery.
+- Stockfish 19 (with Stockfish 18 fallback for builds lacking the verified binary) and Stockfish 16 Classical, with Android OEX engine discovery.
 - Embedded MAME4droid Current 1.41.2 and the PicoChess Lua/UCI bridge.
 - Chessnut Go BLE, native Chessnut Evo AIDL, DGT Bluetooth Classic,
   Millennium ChessLink BLE, Certabo USB and software board mode.
@@ -297,3 +297,28 @@ previous payload; only `clock.html` and `settings.html` changed. Dirk’s
 and Chromium using temporary host-specific test paths. It exercised real
 pointer input, changing a setting, cancel, save and reload. The APK and
 physical Evo verification are reported by Dirk in the update guide.
+
+
+### Independent review candidate after 0.1.208
+
+This source candidate is based on the verified 0.1.208/code212 common host.
+It is not a new signed APK; device acceptance is required separately. Optional
+local package and ROM discovery is bounded and cannot delay built-in gameplay
+indefinitely. Failed background transitions keep the game and clock paused,
+offer an explicit retry and never restart an unverified search automatically.
+PGN imports use a rollback journal before replacing any local collection, and
+existing local replacements survive startup. Old generated core assets are
+reclaimed only after successful startup and migration; unknown or modified
+files, configurations and user data remain under app-private retired-cores.
+MAME's abandoned scratch sessions are removed only when no worker is active;
+the persistent Retro directories are untouched. Signed generic provider
+metadata may declare closed live UCI variants and generated-level replacement,
+while old package identities remain solely as explicitly bounded declarative
+legacy compatibility rules. Rejected preset names and reasons are exposed in
+the engine management list. No change to package signing or support claims.
+
+Run the new neutral review fixture repeatedly with the pinned core and Python
+3.11 dependencies, in addition to the complete existing suite:
+```sh
+PYTHONPATH=/path/to/pinned-core python3.11 -B Tests/test_android_independent_review_fixes.py
+```

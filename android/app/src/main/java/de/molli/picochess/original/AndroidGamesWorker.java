@@ -30,6 +30,17 @@ final class AndroidGamesWorker {
             Thread reader = new Thread(this::read, "pico-scid-stdout");
             reader.setDaemon(true);
             reader.start();
+            // Android 24/25 have no ProcessBuilder.redirectError(File).
+            // Drain the separate stderr pipe without contaminating the protocol.
+            if(android.os.Build.VERSION.SDK_INT<26){
+                Thread errors=new Thread(()->{
+                    try(InputStream input=process.getErrorStream()){
+                        byte[] discard=new byte[4096];
+                        while(input.read(discard)!=-1){}
+                    }catch(IOException ignored){}
+                },"pico-scid-stderr");
+                errors.setDaemon(true);errors.start();
+            }
         }
         void read() {
             try (InputStream input = new BufferedInputStream(process.getInputStream())) {
@@ -85,7 +96,7 @@ final class AndroidGamesWorker {
                     throw new IOException("Native Scid or its script is not installed");
                 ProcessBuilder pb = new ProcessBuilder(executable.getPath(), script.getPath()).directory(dir);
                 pb.environment().put("TCL_LIBRARY", new File(dir,"tcl8.6").getPath());
-                pb.redirectError( new File("/dev/null") );
+                if(android.os.Build.VERSION.SDK_INT>=26)pb.redirectError(new File("/dev/null"));
                 active = new Worker(pb.start(), dir);
                 start = true;
             }

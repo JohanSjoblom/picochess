@@ -137,26 +137,49 @@ def prepare_assets(base):
     bundle = base / "dos-browser.zip"
     if not bundle.is_file():
         return None
-    digest = hashlib.sha256(bundle.read_bytes()).hexdigest()[:16]
-    target = base / ("dos-browser-" + digest)
-    if not target.is_dir():
-        with tempfile.TemporaryDirectory(dir=base, prefix="dos-browser-") as temp:
-            stage = Path(temp)/"payload"
-            stage.mkdir()
-            with zipfile.ZipFile(bundle) as z:
-                seen=set(); total=0
-                for item in z.infolist():
-                    rel=Path(item.filename)
-                    total += item.file_size
-                    if (item.is_dir() or rel.is_absolute() or ".." in rel.parts
-                            or not FILENAME.fullmatch(item.filename) or item.filename in seen
-                            or stat.S_ISLNK((item.external_attr>>16)&0xFFFF)
-                            or len(seen)>=100 or total>35*1024*1024):
-                        raise ValueError("Invalid embedded DOS runtime file")
-                    seen.add(item.filename)
-                    p=stage/rel; p.parent.mkdir(parents=True,exist_ok=True)
-                    p.write_bytes(z.read(item))
-            stage.replace(target)
+    with bundle.open("rb") as stream:digest=hashlib.file_digest(stream,"sha256").hexdigest()[:16]
+    target=base/("dos-browser-"+digest)
+    # The optional runtime cache is generated entirely from the installed APK,
+    # never from original game ZIPs. Verify every expected member even on a
+    # warm boot; existence of a cache directory alone is not integrity.
+    with zipfile.ZipFile(bundle) as z:
+        expected={};total=0
+        for item in z.infolist():
+            rel=Path(item.filename);total+=item.file_size
+            if (item.is_dir() or rel.is_absolute() or ".." in rel.parts or rel.as_posix()!=item.filename
+                    or not FILENAME.fullmatch(item.filename) or item.filename in expected
+                    or stat.S_ISLNK((item.external_attr>>16)&0xFFFF)
+                    or len(expected)>=100 or total>35*1024*1024):
+                raise ValueError("Invalid embedded DOS runtime file")
+            with z.open(item) as source:expected[item.filename]=hashlib.file_digest(source,"sha256").hexdigest()
+        valid=target.is_dir() and not target.is_symlink()
+        if valid:
+            for name,digest_value in expected.items():
+                dest=target/name
+                if (dest.is_symlink() or not dest.is_file() or
+                        any(parent.is_symlink() for parent in dest.parents if target in parent.parents)):
+                    valid=False;break
+                try:
+                    with dest.open("rb") as source:actual=hashlib.file_digest(source,"sha256").hexdigest()
+                except OSError:valid=False;break
+                if actual!=digest_value:valid=False;break
+            if valid:
+                actual_names={p.relative_to(target).as_posix() for p in target.rglob("*")
+                              if p.is_file() or p.is_symlink()}
+                valid=actual_names==set(expected)
+        if not valid:
+            with tempfile.TemporaryDirectory(dir=base,prefix="dos-browser-") as temp:
+                stage=Path(temp)/"payload";stage.mkdir()
+                for name in expected:
+                    dest=stage/name;dest.parent.mkdir(parents=True,exist_ok=True)
+                    with z.open(name) as source,dest.open("wb") as out:shutil.copyfileobj(source,out)
+                if target.exists() or target.is_symlink():
+                    # Preserve damaged/mutated old runtime bytes without
+                    # touching any private titles or unknown user files.
+                    repair=base/"dos-runtime-repair-backup";repair.mkdir(exist_ok=True)
+                    previous=Path(tempfile.mkdtemp(prefix=target.name+"-",dir=repair))/target.name
+                    os.replace(target,previous)
+                stage.replace(target)
     return target
 
 

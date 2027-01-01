@@ -184,7 +184,8 @@ final class ChessnutBle {
             dialog.show();
             scanner.startScan(Collections.emptyList(),new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),cb);
             h.postDelayed(()->{if(scan==cb){stopScan();showDevices();}},5000);
-        }catch(RuntimeException e){stopScan();listener.state("error","Bluetooth-Suche konnte nicht starten");}
+        }catch(SecurityException revoked){stopScan();listener.state("error","Bluetooth-Berechtigung fehlt");}
+        catch(RuntimeException e){stopScan();listener.state("error","Bluetooth-Suche konnte nicht starten");}
     }
     private void add(ScanCallback owner,ScanResult result){
         if(scan!=owner||result==null||result.getDevice()==null)return;
@@ -207,7 +208,7 @@ final class ChessnutBle {
     }
     private void stopScan(){
         ScanCallback cb=scan;scan=null;
-        if(scanner!=null && cb!=null){try{scanner.stopScan(cb);}catch(RuntimeException ignored){}}
+        if(scanner!=null && cb!=null){try{scanner.stopScan(cb);}catch(SecurityException revoked){}catch(RuntimeException ignored){}}
         if(dialog!=null){dialog.dismiss();dialog=null;}
     }
     private void showDevices(){
@@ -247,7 +248,8 @@ final class ChessnutBle {
             gatt=connection;
             timeout=()->{if(gatt==connection&&!online)interrupted("Zeitlimit bei "+phase);};
             h.postDelayed(timeout,GATT_OPEN_MS);
-        }catch(RuntimeException ex){interrupted("Bluetooth konnte nicht verbinden");}
+        }catch(SecurityException revoked){interrupted("Bluetooth-Berechtigung fehlt");}
+        catch(RuntimeException ex){interrupted("Bluetooth konnte nicht verbinden");}
     }
     private boolean canConnect(){
         if(!allowed()){
@@ -293,6 +295,7 @@ final class ChessnutBle {
         if(gatt!=b||discovered)return;
         discovered=true;phase="Abfrage der Chessnut-Dienste";
         try{if(!b.discoverServices())fail("Chessnut-Dienste konnten nicht gelesen werden");}
+        catch(SecurityException revoked){fail("Bluetooth-Berechtigung fehlt");}
         catch(RuntimeException e){fail("Chessnut-Dienste konnten nicht gelesen werden");}
     }
     private final BluetoothGattCallback callback=new BluetoothGattCallback(){
@@ -306,7 +309,8 @@ final class ChessnutBle {
                     try{
                         if(!b.requestMtu(64))discover(b);
                         else h.postDelayed(()->discover(b),1700);
-                    }catch(RuntimeException e){discover(b);}
+                    }catch(SecurityException revoked){interrupted("Bluetooth-Berechtigung fehlt");}
+                    catch(RuntimeException e){discover(b);}
                 }
             });
         }
@@ -368,11 +372,13 @@ final class ChessnutBle {
         boolean notify=(channel.getProperties()&BluetoothGattCharacteristic.PROPERTY_NOTIFY)!=0;
         boolean indicate=(channel.getProperties()&BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0;
         BluetoothGattDescriptor desc=channel.getDescriptor(CCC);
-        if((!notify&&!indicate)||desc==null||!b.setCharacteristicNotification(channel,true))return false;
-        byte[] enable=notify?BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE:BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
-        if(Build.VERSION.SDK_INT>=33)return b.writeDescriptor(desc,enable)==BluetoothStatusCodes.SUCCESS;
-        desc.setValue(enable);
-        return b.writeDescriptor(desc);
+        try{
+            if((!notify&&!indicate)||desc==null||!b.setCharacteristicNotification(channel,true))return false;
+            byte[] enable=notify?BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE:BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
+            if(Build.VERSION.SDK_INT>=33)return b.writeDescriptor(desc,enable)==BluetoothStatusCodes.SUCCESS;
+            desc.setValue(enable);
+            return b.writeDescriptor(desc);
+        }catch(SecurityException revoked){return false;}
     }
 
     private void startRealtime(BluetoothGatt owner){
@@ -447,7 +453,7 @@ final class ChessnutBle {
                 h.postDelayed(writeDeadline,fast?100:GATT_WRITE_MS);
             }
             return ok;
-        }catch(RuntimeException e){return false;}
+        }catch(SecurityException revoked){return false;}catch(RuntimeException e){return false;}
     }
     private void writeComplete(BluetoothGatt owner){
         if(gatt!=owner)return;
@@ -511,8 +517,8 @@ final class ChessnutBle {
         final BluetoothGatt old=gatt;gatt=null;rx=null;tx=null;response=null;wire=null;responseWire=null;online=false;discovered=false;realtimeStarted=false;
         writeBusy=false;disconnecting=false;nextLed=null;lastLed=null;inFlight=null;latest="";sent="";lampSeq=0;
         if(old!=null){
-            try{old.disconnect();}catch(RuntimeException ignored){}
-            try{old.close();}catch(RuntimeException ignored){}
+            try{old.disconnect();}catch(SecurityException revoked){}catch(RuntimeException ignored){}
+            try{old.close();}catch(SecurityException revoked){}catch(RuntimeException ignored){}
         }
     }
     void destroy(){dead=true;forget();stopScan();closeGatt();h.removeCallbacksAndMessages(null);}

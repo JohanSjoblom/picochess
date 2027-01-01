@@ -23,6 +23,7 @@ from unittest.mock import ANY, AsyncMock, Mock, patch
 import chess
 import chess.engine
 from chess.engine import EngineTerminatedError, Limit, UciProtocol as RealUciProtocol
+from timecontrol import TimeControl, TimeMode
 from uci.engine import (
     AnalyserStopOutcome,
     ContinuousAnalysis,
@@ -210,6 +211,21 @@ class TestEngine(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(await eng.go({}, chess.Board(), asyncio.Queue(), None))
         eng.playing.play_move.assert_awaited_once()
+
+    async def test_node_time_control_limits_the_search(self):
+        eng = UciEngine("some_engine", UciShell(), "", self.loop)
+        for thousands in (1, 100, 250, 500):
+            with self.subTest(thousands=thousands):
+                limit = Limit()
+                eng.get_engine_uci_options(TimeControl(TimeMode.FIXED, fixed=900, node=thousands).uci(), limit)
+                self.assertEqual(thousands * 1000, limit.nodes)
+
+    async def test_engine_pico_node_option_keeps_priority_over_time_control(self):
+        eng = UciEngine("some_engine", UciShell(), "", self.loop)
+        eng.options = {"PicoNode": "42"}
+        limit = Limit()
+        eng.get_engine_uci_options({"nodes": "100"}, limit)
+        self.assertEqual(42, limit.nodes)
 
     async def test_engine_has_rating_as_information_when_not_adaptive(self):
         eng = UciEngine("some_engine", UciShell(), "", self.loop)

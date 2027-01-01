@@ -2214,7 +2214,11 @@ class UciEngine(object):
                 limit.depth = int(time_dict["depth"])
             # picochess will not send both, but prepare for future
             # not doing elif here like picochess - just if
-            if "node" in time_dict and int(time_dict["node"]) > 0:
+            # TimeControl.uci() sends the menu/INI setting as "nodes", in thousands.
+            # The singular key is still accepted as a raw node count.
+            if "nodes" in time_dict and int(time_dict["nodes"]) > 0:
+                limit.nodes = int(time_dict["nodes"]) * 1000
+            elif "node" in time_dict and int(time_dict["node"]) > 0:
                 limit.nodes = int(time_dict["node"])
 
     def drop_engine_uci_option(self, option: str):

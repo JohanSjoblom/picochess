@@ -126,8 +126,8 @@ class Configuration:
             "--node",
             type=int,
             default=0,
-            choices=range(0, 99),
-            help="search nodes per move for the engine",
+            choices=range(0, 501),
+            help="search nodes per move for the engine, in thousands",
         )
         self.parser.add_argument(
             "-norl", "--disable-revelation-leds", action="store_true", help="disable Revelation leds"

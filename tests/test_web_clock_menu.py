@@ -307,6 +307,74 @@ console.log(JSON.stringify({calls: calls, column: engineColumn(), views: views.l
             result,
         )
 
+    def test_level_page_stays_open_when_a_pending_favorite_save_completes(self):
+        for tapped in ("mame/polgar", "mame/mm4"):  # another engine, and the removed engine itself
+            with self.subTest(tapped=tapped):
+                result = self._save_favorites_while_opening(tapped, narrow=True)
+
+                self.assertEqual({"level": "", "levels": 1, "engines": ["mame/polgar"]}, result)
+
+    def test_removing_the_selected_favorite_closes_its_levels_on_a_wide_screen(self):
+        other = self._save_favorites_while_opening("mame/polgar", narrow=False)
+        removed = self._save_favorites_while_opening("mame/mm4", narrow=False)
+
+        self.assertEqual({"level": "", "levels": 1, "engines": ["mame/polgar"]}, other)
+        self.assertEqual({"level": "none", "levels": 0, "engines": ["mame/polgar"]}, removed)
+
+    def _save_favorites_while_opening(self, tapped, narrow):
+        """Remove the active engine from Favorites and open tapped before the save response arrives."""
+        return self.run_node(
+            self.LEVEL_PAGE_FUNCTIONS + ("_applyFavoriteIds", "_setFavoriteSaving", "_updateFavoriteRows"),
+            self.LEVEL_PAGE_SETUP.replace("NARROW", "true" if narrow else "false")
+            + _block(self.template, "async function _saveFavoriteStar(")
+            + "\nvar tapped = " + json.dumps(tapped) + ";"
+            + r"""
+var _engFavoriteIds = ['mame/mm4', 'mame/polgar'], _engFavoriteRevision = 0;
+_engAllData.forEach(function(eng) { eng.profile_id = eng.file; });
+_applyFavoriteIds(_engFavoriteIds);
+var levelCol = document.getElementById('ovl-level-col'), levelList = document.getElementById('ovl-level-list');
+populateLevels = function() {
+    levelCol.style.display = '';
+    levelList.innerHTML = '';
+    levelList.appendChild(makeElement('button'));
+};
+document.getElementById('ovl-engine-cat-grid').style.display = 'none';
+
+// The shared stubs have no classes or queries; give the engine rows the few used here.
+var makePlain = makeElement;
+document.createElement = function(tag) {
+    var el = makePlain(tag), classes = new Set(), attributes = {};
+    el.classList = {add: function(c) { classes.add(c); }, remove: function(c) { classes.delete(c); }};
+    el.setAttribute = function(key, value) { attributes[key] = value; };
+    el.getAttribute = function(key) { return attributes[key]; };
+    el.querySelector = function() {
+        return el.children.find(function(c) { return c.isSelected && c.isSelected(); }) || null;
+    };
+    el.isSelected = function() { return classes.has('selected'); };
+    el.closest = function() { return list.children.find(function(r) { return r.children.includes(el); }); };
+    el.remove = function() { list.children.splice(list.children.indexOf(el), 1); };
+    return el;
+};
+list.querySelector = function() { return null; };
+list.querySelectorAll = function(selector) {
+    return list.children.map(function(r) { return r.children[selector === '.pico-engine-favorite' ? 1 : 0]; });
+};
+function fileOf(r) { return r.children[1].dataset.profileId; }
+
+var answer;
+function post() { return new Promise(function(resolve) { answer = resolve; }); }
+(async function() {
+    _showEngineList('favorites', '', true);
+    var saving = _saveFavoriteStar(list.children[0].children[1]);
+    list.children.find(function(r) { return fileOf(r) === tapped; }).children[0].listeners.click();
+    answer({ok: true, json: function() { return {success: true, engine_favorites: ['mame/polgar']}; }});
+    await saving;
+    console.log(JSON.stringify({level: levelCol.style.display, levels: levelList.children.length,
+                                engines: list.children.map(fileOf)}));
+})();
+""",
+        )
+
     def test_favorite_save_updates_existing_star_only_on_success(self):
         result = self.run_node(
             ("_applyFavoriteIds", "_drawFavoriteStar", "_setFavoriteSaving", "_updateFavoriteRows"),

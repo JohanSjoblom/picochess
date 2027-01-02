@@ -12,7 +12,7 @@ setup (`kiosk`) are separate options and can be combined with either package.
 
 `lite` remains a deprecated alias for `large` and prints a notice.
 On x86_64 with older libraries, `large` prompts before the system update or
-backup. Press Enter for `small`, choose 2 to install v4.4.1 `large` despite
+backup. Press Enter for `small`, choose 2 to install v4.4.2 `large` despite
 the library requirements, or 3 to cancel.
 Use `small` for unattended installs on x86_64 Bookworm. See
 [Linux runtime compatibility](install-engines.md#linux-runtime-compatibility).

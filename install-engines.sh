@@ -179,7 +179,7 @@ select_engine_package() {
 
 WARNING: Limited engine compatibility on x86_64 (glibc ${glibc:-unknown})
 
-The v4.4.1 large package needs glibc 2.38 and GLIBCXX_3.4.32 for full support.
+The v4.4.2 large package needs glibc 2.38 and GLIBCXX_3.4.32 for full support.
 MAME and some chess engines may fail to start with the detected libraries.
 EOF_WARNING
     if [ ! -t 0 ]; then
@@ -195,7 +195,7 @@ EOF_WARNING
     cat >&2 <<EOF_OPTIONS
 
   1. Use the small package (recommended)
-  2. Install the latest large package (v4.4.1) despite library requirements
+  2. Install the latest large package (v4.4.2) despite library requirements
   3. Cancel installation
 
 EOF_OPTIONS
@@ -220,7 +220,7 @@ fi
 # The boot updater distinguishes incompatible runtimes from transient errors.
 select_engine_package "${2:-}" standalone || exit 3
 if [ "$COMPAT" = true ] && [ "$ARCH:$ENGINE_VARIANT" = x86_64:large ]; then
-    echo "Using v4.4.1 x86_64 large resources despite library requirements."
+    echo "Using v4.4.2 x86_64 large resources despite library requirements."
 elif [ "$COMPAT" = true ]; then
     echo "Using historical $ARCH $ENGINE_VARIANT resources for older Linux (glibc ${glibc:-unknown})."
     echo "The historical packs require at least glibc 2.34 and GLIBCXX_3.4.30."
@@ -243,8 +243,8 @@ if [ "$ARCH" = "aarch64" ]; then
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/engines-aarch64-small.tar.gz"
             ENGINE_SHA256="67b507c1301227d51ccbada952aa1df1adaa38dcff34ac8afb591da8cc82acf0"
         elif [ "$ENGINE_VARIANT" = large ]; then
-            ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-aarch64-large.tar.gz"
-            ENGINE_SHA256="f5f3c5a9ee45ac5f09940f0521ab3945eba6a8487b9fc0a7f23ebbb703c2b73a"
+            ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.2/engines-aarch64-large.tar.gz"
+            ENGINE_SHA256="1880d33758fdb5d37494d8dcc32499481fce1920519a3324ced5f3cfbd89f49f"
         else
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-aarch64-small.tar.gz"
             ENGINE_SHA256="c7dfbd25358b7935e6317f8c34d2ab97bd06cf7f568d1ad77009f1292dc8a9f3"
@@ -285,8 +285,8 @@ if [ "$ARCH" = "aarch64" ]; then
                 MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/aarch64_mame_lite.tar.gz"
                 MAME_SHA256="7cb5ddaa01892d2831aad31bab39ff51b1553204dc35655c5e9a059ad9162f9d"
             else
-                MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-mame-large.tar.gz"
-                MAME_SHA256="9728dce5fa845615af0f7ac1c66e355e99f41db79eb673f7b0bdb32f294e890b"
+                MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.2/engines-mame-large.tar.gz"
+                MAME_SHA256="a8a3a848d0d89c35ebd6760616e9451e61b0c1783ccabc17e57840b8e3e03640"
             fi
             MAME_TMP="$TMP_DIR/${MAME_URL##*/}"
 
@@ -389,8 +389,8 @@ if [ "$ARCH" = "x86_64" ]; then
         echo "No engines found for x86_64. Installing requested engine package..."
 
         if [ "$ENGINE_VARIANT" = large ]; then
-            ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_engines_large.tar.gz"
-            ENGINE_SHA256="0daf5174329ae98d2cd0b1f02bd9f13a17fe02b1d8dc242149b2343e67171f36"
+            ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.2/x86_64_engines_large.tar.gz"
+            ENGINE_SHA256="f9917ad8db9a2b81386c5aee6202af9544f37be3a735affed88c48c935cef311"
         elif [ "$COMPAT" = true ]; then
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/engines-x86_64-small.tar.gz"
             ENGINE_SHA256="2560234060a4807801b49fc8b312e9d8a374248ee63baa091826b99f9dc33816"
@@ -430,8 +430,8 @@ if [ "$ARCH" = "x86_64" ]; then
         if [ ! -d "$ENGINES_DIR/mame_emulation" ]; then
             echo "No MAME emulation files found. Installing package..."
 
-            MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_mame_large.tar.gz"
-            MAME_SHA256="09b6082ef60126ec0c44eaa5236ed732741f378b89f85d831b173532e3a44de4"
+            MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.2/x86_64_mame_large.tar.gz"
+            MAME_SHA256="5dd58e0c0932ecb5a365da197727986f9feadc41b4d45225d9908e5ed657a3f8"
             MAME_TMP="$TMP_DIR/${MAME_URL##*/}"
 
             echo "Downloading MAME emulation package..."

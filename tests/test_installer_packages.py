@@ -275,8 +275,9 @@ class TestInstallerPackages(unittest.TestCase):
                 self.assertEqual(7, len(large))
                 for component in ("large.tar.gz", "mame", "rodent3", "rodent4", "pgn_audio"):
                     self.assertTrue(any(component in url for url in large), component)
-                for url in large:
-                    self.assertIn("/v4.4.1/", url)
+                for index, url in enumerate(large):
+                    release = "v4.4.2" if index < 2 else "v4.4.1"
+                    self.assertIn(f"/{release}/", url)
                     self.assertNotIn("lite", url)
                 for url in large[:4]:
                     self.assertIn("large.tar.gz", url)
@@ -311,7 +312,7 @@ class TestInstallerPackages(unittest.TestCase):
                     current, _ = self.install_engines(arch, variant)
                     if limited:
                         self.assertEqual(current, urls)
-                        self.assertIn("latest large package (v4.4.1)", result.stderr)
+                        self.assertIn("latest large package (v4.4.2)", result.stderr)
                         self.assertNotIn("historical", result.stdout)
                         continue
                     files = [url.split("/download/")[1] for url in urls]
@@ -398,7 +399,7 @@ class TestInstallerPackages(unittest.TestCase):
             ("aarch64", "small", "2.38", 30, "v4.4.1"),
             ("aarch64", "large", "2.38", 31, "v4.2.0"),
             ("x86_64", "small", "2.38", 31, "v4.2.0"),
-            ("x86_64", "large", "2.38", 32, "v4.4.1"),
+            ("x86_64", "large", "2.38", 32, "v4.4.2"),
             ("x86_64", "small", "2.37", 32, "v4.2.0"),
             ("aarch64", "small", "2.34", 30, "v4.2.0"),
             ("x86_64", "small", "2.100", 32, "v4.4.1"),

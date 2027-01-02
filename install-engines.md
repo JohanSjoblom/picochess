@@ -81,7 +81,8 @@ engine installer assumes the target directories do not already exist.
 ## Linux runtime compatibility
 
 The Linux installer and `update-engines.py` both use `install-engines.sh` to
-choose downloads. Trixie uses the current v4.4.1 archives. The installer checks
+choose downloads. Trixie uses v4.4.2 for large engine and MAME packs
+and v4.4.1 for small packs. The installer checks
 glibc with `getconf GNU_LIBC_VERSION` and looks for the required GLIBCXX symbol
 version in libstdc++. Current packages require glibc 2.38 and GLIBCXX_3.4.32,
 except that aarch64 `small` only needs GLIBCXX_3.4.30 with glibc 2.38.
@@ -96,7 +97,7 @@ require newer libraries. Rodent, weights, scripts and audio stay on v4.4.1.
 | Architecture | Small | Large | MAME for large |
 | --- | --- | --- | --- |
 | aarch64 | `engines-aarch64-small.tar.gz` | `aarch64_engines_lite.tar.gz` | `aarch64_mame_lite.tar.gz` |
-| x86_64 | `engines-x86_64-small.tar.gz` | v4.4.1 after confirmation | v4.4.1 after confirmation |
+| x86_64 | `engines-x86_64-small.tar.gz` | v4.4.2 after confirmation | v4.4.2 after confirmation |
 
 If the installer detects glibc below 2.34 or libstdc++ without GLIBCXX_3.4.30,
 it stops before backing up or downloading engines. Use `noengines` to skip
@@ -108,7 +109,7 @@ old, requesting `large` (including `lite`) prompts before any backup or download
 
 1. Press Enter or choose **1** for `small`. The main installer keeps existing
    engines. For an engine-only update, the updater stages the small package.
-2. Choose **2** to install the same v4.4.1 large package and MAME resources
+2. Choose **2** to install the same v4.4.2 large package and MAME resources
    as on Trixie. Some engines may need newer libraries to run.
    The preservation updater still checks MAME at startup and
    stops before replacing live resources if that check fails.
@@ -262,6 +263,12 @@ are unchanged and are republished under `large` filenames. The small engine pack
 are unchanged.
 
 ## MAME 0.289 resources for both architectures
+
+The [v4.4.2 large packs](https://github.com/JohanSjoblom/picochess/releases/tag/v4.4.2)
+group retro engines by manufacturer in `all_retro.ini`. The MAME packs also
+include picture board fixes and corrected Fidelity Elite Avant Garde V4–V11
+version names. The shared `x86_64_aarch64_mame_files.zip` includes the updated
+catalog for both architectures.
 
 Release 4.4.0 also supplies Randy's updated MAME executable, artwork and
 `chessengine` plugin, together with updated launch scripts and retro catalogs:

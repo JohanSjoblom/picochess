@@ -346,7 +346,7 @@ select_engine_package() {
 
 WARNING: Limited engine compatibility on x86_64 (glibc ${glibc:-unknown})
 
-The v4.4.1 large package needs glibc 2.38 and GLIBCXX_3.4.32 for full support.
+The v4.4.2 large package needs glibc 2.38 and GLIBCXX_3.4.32 for full support.
 MAME and some chess engines may fail to start with the detected libraries.
 EOF_WARNING
     if [ ! -t 0 ]; then
@@ -362,7 +362,7 @@ EOF_WARNING
     cat >&2 <<EOF_OPTIONS
 
   1. Use the small package (recommended)
-  2. Install the latest large package (v4.4.1) despite library requirements
+  2. Install the latest large package (v4.4.2) despite library requirements
   3. Cancel installation
 
 EOF_OPTIONS

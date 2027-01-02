@@ -1,4 +1,7 @@
 # MAME4droid in PicoChess Android: Retro
+
+> **Historische Dokumentation:** Diese Anleitung beschreibt den früheren externen MAME4droid-Ansatz. Für die aktuelle APK ist keine separate MAME4droid-Installation nötig. Aktuelle Einrichtung und Auslieferungsbegründung: [START HIER – Retro mit dem eingebauten MAME](START%20HIER.md#retro-mit-dem-eingebauten-mame-ab-android-0137).
+
 ## Einrichtung
 1. Im Original-Webmenü **Engine → Retro → MAME4droid einrichten** den Datenordner der installierten MAME4droid-Current-App auswählen, nicht die APK.
 2. PicoChess liest nur von Android freigegebene Ordner. Lesbare Pfad-Einstellungen in `mame.ini` und die üblichen Unterordner `roms` und `artwork` werden berücksichtigt. Wenn die ROMs außerhalb des freigegebenen Ordners liegen, über **Separaten ROM-Ordner auswählen** einmal freigeben. Ein in einer INI gespeicherter Pfad überträgt keine Android-Leserechte.

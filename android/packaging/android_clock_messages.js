@@ -167,7 +167,9 @@
                     const count=[...n.nodeValue.trim()].length;
                     const move=!!n.parentElement.closest('.pico-clock-move');
                     if(move) line.classList.add('pico-lcd-move');
-                    const singleLineTarget = move ? 15 : 25;
+                    // Fit full algebraic moves and medium messages on one line;
+                    // longer explanations retain readable word wrapping.
+                    const singleLineTarget = move ? 20 : 40;
                     if(count>singleLineTarget) line.classList.add('pico-lcd-long-message');
                     line.dataset.picoFit=String(count<=singleLineTarget);
                     const track=document.createElement('span');

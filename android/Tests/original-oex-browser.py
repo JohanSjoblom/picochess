@@ -126,8 +126,7 @@ class RetroLauncher(Launcher):
 
 if len(sys.argv)>1 and sys.argv[1]=="--worker":
     import android_launch
-    eligible={"yes":True,"no":False}.get(os.getenv("PICO_TEST_DOS_ELIGIBILITY"))
-    android_launch.run(sys.argv[2], str(PAYLOAD), 0, sys.argv[3], str(STOCK), (RetroLauncher if any(os.getenv(k)=="1" for k in ("PICO_VERIFY_RETRO","PICO_VERIFY_RETRO_LIFT","PICO_VERIFY_RETRO_START","PICO_VERIFY_RETRO_BOOT_AUDIO","PICO_VERIFY_RETRO_BOOT_FAILURE")) else Launcher)(sys.argv[2]),eligible)
+    android_launch.run(sys.argv[2], str(PAYLOAD), 0, sys.argv[3], str(STOCK), (RetroLauncher if any(os.getenv(k)=="1" for k in ("PICO_VERIFY_RETRO","PICO_VERIFY_RETRO_LIFT","PICO_VERIFY_RETRO_START","PICO_VERIFY_RETRO_BOOT_AUDIO","PICO_VERIFY_RETRO_BOOT_FAILURE")) else Launcher)(sys.argv[2]))
     sys.exit()
 
 def get(base, path, cookie=None, data=None, headers=None):
@@ -653,6 +652,10 @@ async def browser(base, token, state_dir, tmp):
             return
 
         if os.getenv("PICO_VERIFY_ANDROID_VIEWPORT") == "1":
+            # Startup intentionally displays the engine name. Use the actual
+            # New Game action to test clock geometry after that announcement.
+            await ev('(async()=>{await fetch("/channel",{method:"POST",body:new URLSearchParams({action:"new_game",pos960:"518"})});return true})()')
+            await wait("document.querySelectorAll('#DGTClockText .ctime-l,#DGTClockText .ctime-r').length===2")
             await cdp("Emulation.setDeviceMetricsOverride", width=384, height=952,
                       deviceScaleFactor=1, mobile=True)
             fixed = """(()=>{const b=document.querySelector('#xboardsection').getBoundingClientRect();
@@ -850,7 +853,10 @@ async def browser(base, token, state_dir, tmp):
                     !document.documentElement.classList.contains('pico-clock-stacked-layout') &&
                     r.bottom<=clock.getBoundingClientRect().top + 1 &&
                     keys.length>=5 && keys.every(k=>k.getBoundingClientRect().height>=48) &&
-                    Math.abs((left+right-r.left-r.right)/2)<5 && left-r.left>10 && r.right-right>10;
+                    Math.abs((left+right-r.left-r.right)/2)<5 &&
+                    // The current Android toolbar follows the LCD digit edges.
+                    Math.abs(left-document.querySelector('.pico-clock-measure .ctime-l .lcd-digits').getBoundingClientRect().left)<2 &&
+                    Math.abs(right-document.querySelector('.pico-clock-measure .ctime-r .lcd-digits').getBoundingClientRect().right)<2;
             })()""")
             print("PASS Android: 320/384 portrait clock controls beneath clock with clearance; landscape keeps original order; fixed board/footer and internal scrolling.",flush=True)
             ws.close()
@@ -1186,7 +1192,7 @@ async def browser(base, token, state_dir, tmp):
                 const clock=document.getElementById('DGTClockText'), status=document.getElementById('DGTClockStatus');
                 const old=clock.innerHTML, oldStatus=status.innerHTML, values=[];
                 try{
-                    for(const [move,count] of [[true,15],[true,16],[false,25],[false,26]]){
+                    for(const [move,count] of [[true,20],[true,21],[false,40],[false,41]]){
                         const target=move?clock:status, body='W'.repeat(count);
                         if(move)target.innerHTML='<span class="pico-clock-move">'+body+'</span>';
                         else target.textContent=body;
@@ -1197,9 +1203,9 @@ async def browser(base, token, state_dir, tmp):
                     return values;
                 }finally{clock.innerHTML=old;status.innerHTML=oldStatus;}
             })()""")
-            assert limits==[["true",15,True],["false",16,True],
-                            ["true",25,True],["false",26,True]],limits
-            print("PASS clock: 15/25 glyph fitting boundaries preserve full text.",flush=True)
+            assert limits==[["true",20,True],["false",21,True],
+                            ["true",40,True],["false",41,True]],limits
+            print("PASS clock: 20/40 glyph fitting boundaries preserve full text.",flush=True)
             for w,h, minw,maxw,button_h,icon_px,stacked in (
                 (384,952,41,43,38,16,True), (1322,992,65,67,54,26,False),
                 (992,1289,43,67,54,26,False),
@@ -1246,7 +1252,7 @@ async def browser(base, token, state_dir, tmp):
                 })""")
                 assert len(switches)==3,switches
                 if stacked:
-                    assert switches==[["38px","29px","-4px","-2px"]]*3,switches
+                    assert switches==[["38px","32px","-4px","-2px"]]*3,switches
                     assert await ev("""[...document.querySelectorAll('.clock-control-main button')]
                        .filter(b=>b.offsetWidth).every(b=>{
                            const r=b.getBoundingClientRect(), left=(r.left+r.right)/2;

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stage an explicit upstream runtime snapshot, not the Mac user's checkout state."""
 import argparse
+import json
 import io
 import gzip
 from pathlib import Path
@@ -11,57 +12,16 @@ import re
 import tempfile
 from urllib.request import urlopen
 
-PIN = "c4bb7f98ae2e25f5972d9c2c95aac7714c86e957"
+PIN = "c97c6c195d02dcfc4f1124078c7de9155002a113"
 TOP_DATA = {"LICENSE", "AUTHORS", "chess-eco_pos.txt", "opening_name_fen.txt", "online_game.txt", "voices-example.ini"}
 DIRS = {"dgt", "eboard", "uci", "web", "talker", "manual", "relay"}
 VOICE_DIRS = {"de/gust", "de/christina", "en/christina", "en/beeper"}
 OUT = Path(__file__).resolve().parents[1] / "app/src/main/assets/picochess-core.payload"
 
 def android_display_patch(name, data):
-    """Temporary shared-core fixes for #700 and #701."""
-    if name == "mainloop.py":
-        changes = [(
-            b"            self.state.engine_text = self.state.dgtmenu.get_current_engine_name()",
-            b"            # ENGINE_READY may still be queued on the DGT consumer.\n"
-            b"            if not engine_fallback:\n"
-            b'                self.state.engine_text = event.eng.get("text") or event.eng_text',
-        ), (
-            # Interim fix for issue #700, until the shared core has its own.
-            b"                        game_copy = self.state.game.copy()\n"
-            b"                        game_copy.push(event.move)\n"
-            b"                        self._prepare_engine_move(\n"
-            b"                            game_copy,\n"
-            b"                            event.move,\n",
-            b"                        announced_game = self.state.game\n"
-            b"                        announced_key = (self.state.game_generation, announced_game.fen(), event.move)\n"
-            b"                        game_copy = self.state.game.copy()\n"
-            b"                        game_copy.push(event.move)\n"
-            b"                        self._prepare_engine_move(\n"
-            b"                            game_copy,\n"
-            b"                            event.move,\n",
-        ), (
-            b"                            await asyncio.sleep(0.5)\n"
-            b"                            # Push the move and sync variant boards (e.g. 3check counter)\n",
-            b"                            await asyncio.sleep(0.5)\n"
-            b"                            # New Game, take-back, set position or an engine change may have\n"
-            b"                            # run while the move was only announced. Never push it onto\n"
-            b"                            # another position; the interrupting event owns the state now.\n"
-            b"                            if self.state.game is not announced_game or announced_key != (\n"
-            b"                                self.state.game_generation,\n"
-            b"                                self.state.game.fen(),\n"
-            b"                                self.state.done_move,\n"
-            b"                            ):\n"
-            b"                                logger.info(\"engine move [%s] became stale before execution\", event.move)\n"
-            b"                                return\n"
-            b"                            # Push the move and sync variant boards (e.g. 3check counter)\n",
-        )]
-    else:
-        raise ValueError(name)
-    for old, new in changes:
-        if data.count(old) != 1:
-            raise ValueError(f"Review Android core fixes for changed {name}: {old!r}")
-        data = data.replace(old, new)
-    return data
+    # Compatibility entry point; the register is the sole source of fix data.
+    from upstream_fixes import apply_fixes
+    return apply_fixes(name, data)[0]
 
 
 def git(repo, *a):
@@ -215,6 +175,10 @@ def main():
     select_popup = importlib.util.module_from_spec(select_spec)
     select_spec.loader.exec_module(select_popup)
     a.output.parent.mkdir(exist_ok=True, parents=True)
+    from upstream_fixes import apply_fixes, REGISTRY
+    upstream_fix_report = []
+    from upstream_fixes import registry
+    registered_paths = {fix["file"] for fix in registry()["fixes"]}
     candidate = a.output.with_suffix(".tmp")
     with candidate.open("wb") as physical, gzip.GzipFile(fileobj=physical, mode="wb", mtime=0) as compressed, \
          tarfile.open(fileobj=compressed, mode="w") as out:
@@ -364,8 +328,10 @@ def main():
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
                 elif info.name == "mainloop.py":
-                    original = narrator.patch(info.name, inner.extractfile(info).read())
-                    original = android_display_patch(info.name, original)
+                    pristine = inner.extractfile(info).read()
+                    corrected, fix_report = apply_fixes(info.name, pristine)
+                    upstream_fix_report.extend(fix_report)
+                    original = narrator.patch(info.name, corrected)
                     needle = b"level_name=self.state.old_engine_level,"
                     if original.count(needle) != 1:
                         raise ValueError("Upstream engine-level fallback changed; review Android fallback")
@@ -504,6 +470,11 @@ def main():
                         contents = narrator.dialogue(info.name, contents)
                     info.size = len(contents)
                     out.addfile(info, io.BytesIO(contents))
+                elif info.isfile() and info.name in registered_paths:
+                    corrected, fix_report = apply_fixes(info.name, inner.extractfile(info).read())
+                    upstream_fix_report.extend(fix_report)
+                    info.size = len(corrected)
+                    out.addfile(info, io.BytesIO(corrected))
                 else:
                     out.addfile(info, inner.extractfile(info) if info.isfile() else None)
         if process.wait():
@@ -533,6 +504,14 @@ def main():
         for name, body in extra.items():
             add_bytes(name, body)
         add_bytes("UPSTREAM-COMMIT.txt", (sha+"\n").encode())
+        from upstream_fixes import registry
+        expected_fixes = {fix['id'] for fix in registry()['fixes']}
+        if {fix['id'] for fix in upstream_fix_report} != expected_fixes:
+            raise ValueError('Not every registered upstream correction was checked; core staging stopped')
+        fix_receipt = {"version":1,"upstream_commit":sha,
+                       "registry_sha256":hashlib.sha256(REGISTRY.read_bytes()).hexdigest(),
+                       "fixes":upstream_fix_report}
+        add_bytes("UPSTREAM-FIXES.json", (json.dumps(fix_receipt,indent=2)+"\n").encode())
         original = git(a.repo, "show", f"{sha}:voices-example.ini").decode("utf-8")
         filtered = []; lang = voice = ""
         for line in original.splitlines(keepends=True):

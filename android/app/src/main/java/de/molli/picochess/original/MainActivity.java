@@ -30,6 +30,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.ValueCallback;
 import android.widget.Button;
@@ -66,9 +67,9 @@ public final class MainActivity extends Activity {
     private boolean launchOnStart=true;
     private String failure;
     private ServiceConnection coreConnection;
-    private static final int PICK_ROMS=7102,PICK_ARTWORK=7104,PICK_DOS_FILE=7106;
-    private ValueCallback<Uri[]> dosFileCallback;
-    private boolean pickingDos, pickingPgn;
+    private static final int PICK_ROMS=7102,PICK_ARTWORK=7104,PICK_PGN_FILE=7106;
+    private ValueCallback<Uri[]> pgnFileCallback;
+    private boolean pickingDocument;
     private final java.util.concurrent.atomic.AtomicBoolean pgnImporting=new java.util.concurrent.atomic.AtomicBoolean();
     private final Handler externalTimer=new Handler(Looper.getMainLooper());
     private boolean front, pickingRetro;
@@ -93,6 +94,7 @@ public final class MainActivity extends Activity {
         return null;
     }
     private AlertDialog boardModeConfirmation;
+    private AlertDialog webQuestion;
     private boolean resumed, boardRestartPending, endProcessForBoardRestart;
     private static final String BOARD_HANDOFF = "pending-board-restart";
     private BoardMode coldBoardSelection, requestedBoardAfterExit;
@@ -275,7 +277,11 @@ public final class MainActivity extends Activity {
         ServiceConnection c=new ServiceConnection(){
             @Override public void onServiceConnected(ComponentName name,IBinder binder){}
             @Override public void onServiceDisconnected(ComponentName name){
-                fail(g,getString(R.string.service_ended));
+                if(generation!=g||isFinishing())return;
+                if(AppExitNotice.matches(new File(getFilesDir(),"pico-core"),secret)){
+                    stopCore();
+                    finishAndRemoveTask();
+                }else fail(g,getString(R.string.service_ended));
             }
             @Override public void onBindingDied(ComponentName name){onServiceDisconnected(name);}
             @Override public void onNullBinding(ComponentName name){
@@ -333,6 +339,10 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void dismissWebQuestion(){
+        if(webQuestion!=null){AlertDialog old=webQuestion;webQuestion=null;old.cancel();}
+    }
+
     private void openWeb(int bound,String secret){
         port=bound;
         String origin="http://"+HOST+":"+bound;
@@ -361,22 +371,36 @@ public final class MainActivity extends Activity {
             // the user. No arbitrary remote page shares this WebView.
             web.getSettings().setMediaPlaybackRequiresUserGesture(false);
             web.setWebChromeClient(new WebChromeClient(){
+                // The core's own confirm() questions, without the server address as title.
+                @Override public boolean onJsConfirm(WebView view,String url,String message,JsResult result){
+                    if(view!=web||url==null||!local(Uri.parse(url),bound)||!front||isFinishing()||isDestroyed()){
+                        result.cancel();return true;
+                    }
+                    dismissWebQuestion();
+                    AlertDialog question=new AlertDialog.Builder(MainActivity.this).setMessage(message)
+                        .setNegativeButton(android.R.string.cancel,(d,choice)->d.cancel())
+                        .setPositiveButton(android.R.string.ok,(d,choice)->result.confirm()).create();
+                    // Every other way out answers "no", so the page never waits forever.
+                    question.setOnCancelListener(d->result.cancel());
+                    question.setOnDismissListener(d->{if(webQuestion==question)webQuestion=null;});
+                    webQuestion=question;question.show();
+                    return true;
+                }
                 @Override public boolean onShowFileChooser(WebView view,ValueCallback<Uri[]> callback,FileChooserParams params){
-                    if(view!=web||!front||view.getUrl()==null||!local(Uri.parse(view.getUrl()),bound)||dosFileCallback!=null)return false;
-                    boolean zip=false,pgn=false;
+                    if(view!=web||!front||view.getUrl()==null||!local(Uri.parse(view.getUrl()),bound)||pgnFileCallback!=null)return false;
+                    boolean pgn=false;
                     for(String type:params.getAcceptTypes()){
-                        if(".zip".equalsIgnoreCase(type)||"application/zip".equalsIgnoreCase(type))zip=true;
                         if("application/x-picochess-pgn".equalsIgnoreCase(type))pgn=true;
                     }
-                    if((!zip&&!pgn)||params.isCaptureEnabled()||params.getMode()!=FileChooserParams.MODE_OPEN)return false;
+                    if(!pgn||params.isCaptureEnabled()||params.getMode()!=FileChooserParams.MODE_OPEN)return false;
                     // Read one document selected by the user into the authenticated private
                     // backend, not content:// access for general WebView JavaScript.
-                    dosFileCallback=callback;pickingDos=true;pickingPgn=pgn;
+                    pgnFileCallback=callback;pickingDocument=true;
                     Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     picker.addCategory(Intent.CATEGORY_OPENABLE);picker.setType("*/*");
                     picker.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/zip","application/x-zip-compressed","application/octet-stream"});
-                    try{startActivityForResult(picker,PICK_DOS_FILE);return true;}
-                    catch(RuntimeException bad){dosFileCallback=null;pickingDos=false;pickingPgn=false;callback.onReceiveValue(null);return true;}
+                    try{startActivityForResult(picker,PICK_PGN_FILE);return true;}
+                    catch(RuntimeException bad){pgnFileCallback=null;pickingDocument=false;callback.onReceiveValue(null);return true;}
                 }
             });
             web.setWebViewClient(new WebViewClient(){
@@ -410,7 +434,6 @@ public final class MainActivity extends Activity {
                 }
                 @Override public void onPageFinished(WebView view,String url){
                     if(view==web&&local(Uri.parse(url),bound)){
-                        view.evaluateJavascript("if(!window.picoAndroidDOS&&!document.getElementById('picoDosLauncherSource')){let s=document.createElement('script');s.id='picoDosLauncherSource';s.src='/android/dos/ui/launcher.js';document.head.append(s)}",null);
                         updateArtworkButton();
                         if(sessionUiPaused)view.evaluateJavascript("window.picoAndroidSetSessionPaused?.(true)",null);
                     }
@@ -703,13 +726,11 @@ public final class MainActivity extends Activity {
     private void showEngineArtwork(){
         if(retroArtworkAvailable&&embeddedMame!=null)embeddedMame.show(true);
         else if(retroTicket==null&&engineViewFeed!=null&&engineViewFeed.available())engineViewFeed.show();
-        else if(web!=null)web.evaluateJavascript("if(window.picoAndroidDOS?.available()) window.picoAndroidDOS.show()",null);
     }
 
     private void updateArtworkButton(){
         boolean available=retroTicket!=null?retroArtworkAvailable:(engineViewFeed!=null&&engineViewFeed.available());
-        if(web!=null)web.evaluateJavascript("window.picoAndroidArtworkAvailable=("+available+"||!!window.picoAndroidDOS?.available());"+
-            "if(window.picoSetArtworkAvailable)window.picoSetArtworkAvailable(window.picoAndroidArtworkAvailable);",null);
+        if(web!=null)web.evaluateJavascript("window.picoAndroidArtworkAvailable="+available+";if(window.picoSetArtworkAvailable)window.picoSetArtworkAvailable(window.picoAndroidArtworkAvailable);",null);
     }
 
     private void closeEmbeddedMame(){
@@ -722,19 +743,17 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode==PICK_DOS_FILE){
-            ValueCallback<Uri[]> callback=dosFileCallback;dosFileCallback=null;pickingDos=false;
-            boolean pgn=pickingPgn;pickingPgn=false;
-            if(callback!=null)callback.onReceiveValue(null); // no URI is exposed to page JavaScript
+        if(ArtworkFilePicker.result(requestCode,resultCode,data))return;
+        if(requestCode==PICK_PGN_FILE){
+            ValueCallback<Uri[]> callback=pgnFileCallback;pgnFileCallback=null;pickingDocument=false;
+            if(callback!=null)callback.onReceiveValue(null);
             Uri uri=data==null?null:data.getData();
             if(resultCode==RESULT_OK&&uri!=null&&"content".equals(uri.getScheme())&&started&&port>0&&cookieToken!=null){
                 final int currentPort=port;final String currentToken=cookieToken;
-                if(pgn){
-                    if(!pgnImporting.compareAndSet(false,true))return;
-                    Toast.makeText(this,german()?"PGN-Sammlung wird importiert …":"Importing PGN collection …",Toast.LENGTH_LONG).show();
-                    final long currentGeneration=generation;
-                    new Thread(()->importPgnDocument(uri,currentPort,currentToken,currentGeneration),"pico-pgn-import").start();
-                }else new Thread(()->importDosDocument(uri,currentPort,currentToken),"pico-private-dos-import").start();
+                if(!pgnImporting.compareAndSet(false,true))return;
+                Toast.makeText(this,german()?"PGN-Sammlung wird importiert …":"Importing PGN collection …",Toast.LENGTH_LONG).show();
+                final long currentGeneration=generation;
+                new Thread(()->importPgnDocument(uri,currentPort,currentToken,currentGeneration),"pico-pgn-import").start();
             }
             return;
         }
@@ -748,35 +767,6 @@ public final class MainActivity extends Activity {
             }
             if(web!=null)web.evaluateJavascript("window.dispatchEvent(new Event('picoRetroFoldersChanged'))",null);
         }
-    }
-
-    private void importDosDocument(Uri uri,int targetPort,String token){
-        HttpURLConnection conn=null; String error=null;
-        try (InputStream input=getContentResolver().openInputStream(uri)) {
-            if(input==null)throw new IOException("Private DOS ZIP could not be opened");
-            if(!token.equals(cookieToken)||targetPort!=port)throw new IOException("PicoChess session changed");
-            String origin="http://"+HOST+":"+targetPort;
-            conn=(HttpURLConnection)new URL(origin+"/android/dos/import").openConnection(Proxy.NO_PROXY);
-            conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(5000);conn.setReadTimeout(20000);
-            conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setChunkedStreamingMode(65536);
-            conn.setRequestProperty("Cookie","pico_session="+token);conn.setRequestProperty("Origin",origin);
-            conn.setRequestProperty("Content-Type","application/zip");
-            try(java.io.OutputStream out=conn.getOutputStream()){
-                byte[] buffer=new byte[65536];int n;long size=0;
-                while((n=input.read(buffer))!=-1){
-                    size+=n;if(size>48L*1024*1024)throw new IOException("Private DOS ZIP is too large");
-                    out.write(buffer,0,n);
-                }
-            }
-            if(conn.getResponseCode()!=200)throw new IOException("Private DOS ZIP rejected; check the supported original edition");
-        }catch(Exception e){error=e.getMessage()==null?"Private DOS ZIP import failed":e.getMessage();}
-        finally{if(conn!=null)conn.disconnect();}
-        final String result=error;
-        runOnUiThread(()->{
-            if(web==null||!started||!token.equals(cookieToken)||targetPort!=port)return;
-            if(result==null)web.evaluateJavascript("window.picoAndroidDOS?.refreshImport()",null);
-            else Toast.makeText(this,result,Toast.LENGTH_LONG).show();
-        });
     }
 
     private static boolean german(){return "de".equals(java.util.Locale.getDefault().getLanguage());}
@@ -861,10 +851,11 @@ public final class MainActivity extends Activity {
     }
 
     private void stopCore(){
+        dismissWebQuestion();
         ++generation;
         ++sessionSequence;
-        if(dosFileCallback!=null){dosFileCallback.onReceiveValue(null);dosFileCallback=null;}
-        pickingDos=false;pickingPgn=false;
+        if(pgnFileCallback!=null){pgnFileCallback.onReceiveValue(null);pgnFileCallback=null;}
+        pickingDocument=false;
         sessionBackground=false;sessionUiPaused=false;
         stopService(new Intent(this,PicoSessionService.class));
         if(engineViewFeed!=null){engineViewFeed.close();engineViewFeed=null;}
@@ -885,14 +876,7 @@ public final class MainActivity extends Activity {
         port=0;cookieToken=null;
     }
 
-    @Override public void onBackPressed(){
-        if(web!=null){
-            WebView current=web;
-            current.evaluateJavascript("(()=>{if(window.picoAndroidDOS?.report().shown){window.picoAndroidDOS.hide();return true}return false})()",handled->{
-                if(current==web&&!"true".equals(handled))normalBack();
-            });
-        }else normalBack();
-    }
+    @Override public void onBackPressed(){normalBack();}
     private void normalBack(){
         if(engineViewFeed!=null&&engineViewFeed.showing()){engineViewFeed.hide();return;}
         if(embeddedMame!=null&&embeddedMame.isShowing()){embeddedMame.show(false);return;}
@@ -996,7 +980,6 @@ public final class MainActivity extends Activity {
 
     @Override protected void onPause(){
         resumed=false;
-        if(web!=null)web.evaluateJavascript("window.picoAndroidDOS?.setPaused(true)",null);
         externalTimer.removeCallbacks(boardRestartPoll);
         super.onPause();
     }
@@ -1004,7 +987,6 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         resumed=true;
-        if(web!=null)web.evaluateJavascript("window.picoAndroidDOS?.setPaused(false)",null);
         hideEmptyBooxStatusBar();
         if(boardBridge!=null)boardBridge.foreground();
         if(dgtBridge!=null)dgtBridge.foreground();
@@ -1036,6 +1018,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onStop(){
         front=false;
+        dismissWebQuestion();
         boolean boardPermission=boardPermissionPending();
         boolean preserve=started&&!isFinishing()&&!boardRestartPending&&!isChangingConfigurations();
         if(boardBridge!=null&&!boardPermission)boardBridge.background(preserve);
@@ -1043,12 +1026,12 @@ public final class MainActivity extends Activity {
         if(millenniumBridge!=null&&!boardPermission)millenniumBridge.background(preserve);
         if(certaboBridge!=null&&!boardPermission)certaboBridge.background(preserve);
         if(evoBridge!=null)evoBridge.background(preserve||boardPermission);
-        if(preserve&&!pickingRetro&&!pickingDos&&!boardPermission){
+        if(preserve&&!pickingRetro&&!pickingDocument&&!ArtworkFilePicker.isPending()&&!boardPermission){
             sessionBackground=true;
             backgroundAt=System.currentTimeMillis();
             suspendWebSession();
             requestSessionState(true,0);
-        }else if(!preserve&&started&&!isChangingConfigurations()&&!pickingRetro&&!pickingDos&&!boardPermission){
+        }else if(!preserve&&started&&!isChangingConfigurations()&&!pickingRetro&&!pickingDocument&&!ArtworkFilePicker.isPending()&&!boardPermission){
             stopCore();
             if(!isFinishing())launchOnStart=true;
         }
@@ -1059,6 +1042,7 @@ public final class MainActivity extends Activity {
         externalTimer.removeCallbacksAndMessages(null);
         unregisterReceiver(retroReceiver);
         closeEmbeddedMame();
+        dismissWebQuestion();
         if(boardModeConfirmation!=null){boardModeConfirmation.dismiss();boardModeConfirmation=null;}
         if(boardBridge!=null){boardBridge.destroy();boardBridge=null;}
         if(dgtBridge!=null){dgtBridge.destroy();dgtBridge=null;}

@@ -237,24 +237,8 @@ public final class EmbeddedMameView implements AutoCloseable {
         artworkHost.addView(view, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         surface = view;
         root.addView(artworkHost, 0, new FrameLayout.LayoutParams(-1, -1));
-        toggle = new ImageButton(activity);
-        toggle.setImageResource(android.R.drawable.ic_menu_revert);
-        toggle.setContentDescription(activity.getString(R.string.retro_return_picochess));
-        if (android.os.Build.VERSION.SDK_INT >= 26)
-            toggle.setTooltipText(activity.getString(R.string.retro_return_picochess));
-        toggle.setColorFilter(Color.WHITE);
-        toggle.setPadding(dp(11),dp(11),dp(11),dp(11));
-        toggle.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        GradientDrawable toggleBg = new GradientDrawable();
-        toggleBg.setColor(0xe0303030);
-        toggleBg.setCornerRadius(dp(10));
-        toggle.setBackground(toggleBg);
+        toggle = ArtworkBackButton.attach(activity,root,activity.getString(R.string.retro_return_picochess),()->show(false));
         toggle.setVisibility(View.GONE);
-        toggle.setOnClickListener(v -> show(false));
-        FrameLayout.LayoutParams toggleParams = new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.TOP | Gravity.END);
-        toggleParams.setMargins(dp(4),dp(4),dp(4),dp(4));
-        toggleParams.setMarginEnd(dp(4));
-        root.addView(toggle,toggleParams);
         nextArtwork = new ImageButton(activity);
         nextArtwork.setImageResource(android.R.drawable.ic_popup_sync);
         nextArtwork.setContentDescription(activity.getString(R.string.retro_next_artwork));

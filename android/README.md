@@ -2,9 +2,12 @@
 
 Dirk Mollmann's Android developer snapshot, originally version 0.1.132
 (versionCode 133), imported for development on branch `666-android`. The
-pinned source baseline is 0.1.208 (versionCode 212). This isolated review candidate is not a released APK.
-The prepared Android runtime is based on the verified PicoChess 4.4.2 master
-commit `c4bb7f98ae2e25f5972d9c2c95aac7714c86e957`. The original 0.1.132
+current source version is 0.1.219 (versionCode 223). The repository contains
+the source only, not a released APK.
+The prepared Android runtime is based on the PicoChess 4.4.2 master
+commit `c97c6c195d02dcfc4f1124078c7de9155002a113`. Registered temporary core
+corrections are applied while the app is built, see
+[backend/UPSTREAM-FIXES.md](backend/UPSTREAM-FIXES.md). The original 0.1.132
 import was based on `22952c90f9c893bbf44c055992be5ee399e2a23b`.
 
 ## Architecture
@@ -25,12 +28,13 @@ physical board is connected.
 | `Tests/` | Python fixtures, Java probes, browser and device tests |
 | `handoff/` | Original developer guide, upstream diff, source references and optional OEX experiments |
 
-The packaged core was checked against the pinned Git commit. Of the 694
-packaged files tracked in PicoChess, 686 are byte-identical and eight have
-Android adaptations. The eight are `dgt/display.py`, `mainloop.py`,
-`picotalker.py`, `picotutor.py`, `server.py`, `web/picoweb/static/js/app.js`,
+The packaged core was checked against the pinned Git commit. Of the 695
+packaged files tracked in PicoChess, 685 are byte-identical and ten have
+Android adaptations or registered corrections. The ten are `configuration.py`,
+`dgt/display.py`, `mainloop.py`, `picotalker.py`, `picotutor.py`, `server.py`,
+`uci/engine.py`, `web/picoweb/static/js/app.js`,
 `web/picoweb/templates/clock.html` and `web/picoweb/templates/settings.html`.
-The payload also includes resources and three new Narrator modules.
+The payload also includes resources and eight additional Narrator modules.
 See [Dirk's original upstream diff](handoff/UPSTREAM-CHANGES.diff) for the
 0.1.132 changes and the [0.1.134 update guide](handoff/START%20HERE%20-%20update%20from%200.1.132.md)
 for the subsequent WebView select popup fix. `backend/stage_core.py`
@@ -113,10 +117,18 @@ The script accepts only the APK whose SHA-256 is pinned in
 `app/src/main/jniLibs/arm64-v8a/` and the support files to
 `app/src/main/assets/retro/mame-support.zip`. It takes no ROMs and no artwork.
 
-MAME is built in because the separate MAME4droid app pauses as soon as it is in
-the background, and because Android does not let PicoChess read that app's own
-folders. Another MAME version has to be tested with the bridge first; then
-change the version and checksum in the pin file.
+**Android packaging and installation rationale.** The primary reason for
+bundling the MAME libraries and Lua plugins in the Android APK is that the
+separately installed MAME4droid app pauses in the background. The original
+external-app approach could therefore not reliably preserve calculation and
+seamless artwork switching. Android also restricts access to another app's
+private data folders. This is a distribution and lifecycle decision, not a
+merger of the software architectures: MAME remains an independent emulator
+component behind the Retro/UCI adapter, separate from the generic PicoChess
+core. End users do not need to install MAME4droid separately; their own ROMs
+and optional artworks remain external and are selected in the Retro menu.
+Another MAME version has to be tested with the bridge first; then change the
+version and checksum in the pin file.
 
 MAME4droid-Current is licensed under GPL-2.0-or-later. Its source code is in the
 [MAME4droid-Current repository](https://github.com/seleuco/MAME4droid-Current/tree/v1.41.2).
@@ -174,6 +186,21 @@ Before an official Android release:
 The source was imported from `PicoChess Android - Randy Developer Package.zip`
 (SHA-256 `7a76ac531cd937541479064f6a10ec9ed5f5baffca2a915fbc82a3dc5b526ff6`).
 The complete original ZIP remains the baseline for reproducing the import.
+
+### 0.1.219 update
+
+- The shared core is now `c97c6c1`. The corrections for #700, #701, #706 and
+  #707 are kept in `backend/upstream-fixes.json`. The build stops if one of
+  them no longer fits the selected core.
+- Questions from the web interface appear in a native Android dialog.
+- Artwork views of engine packages run on their own local address with their
+  own session. Packages without this protocol keep working as before.
+- The DOS browser runtime and the special cases for single engine packages were
+  removed from the app. This replaces the DOS notes in the older sections below.
+- Artworks can take board moves, use the common back button and open a file
+  chosen by the user.
+- Clock messages and moves scale to fit.
+- Leaving PicoChess through its menu closes the app cleanly.
 
 ### 0.1.207 update
 

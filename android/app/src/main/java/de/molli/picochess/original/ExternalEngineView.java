@@ -35,12 +35,20 @@ final class ExternalEngineView {
     private final FrameLayout parent;
     private final FrameLayout panel;
     private final WebView view;
-    private boolean closed;
+    private volatile boolean closed;
     private boolean loaded;
     private JSONObject last;
+    private final boolean engineOwned;
+    private volatile String engineOrigin="",enginePath="";
+    private long verificationEpoch;
+    private final ArtworkSessionStore auth;
+    private ArtworkFilePicker filePicker;
 
-    ExternalEngineView(Activity activity, FrameLayout parent, OexCatalog.ViewerAssets provider, Runnable back, Runnable broken, Consumer<Boolean> ownBook, Consumer<String> game, Consumer<JSONObject> heritageMove, Consumer<Integer> historicRelease, Consumer<JSONObject> turkCommand) {
+    ExternalEngineView(Activity activity, FrameLayout parent, OexCatalog.ViewerAssets provider, ArtworkSessionStore auth, Runnable back, Runnable broken, Consumer<Boolean> ownBook, Consumer<String> game, Consumer<JSONObject> heritageMove) {
         this.parent = parent;
+        this.auth=auth;
+        if(provider.authVersion==2&&auth==null)throw new IllegalArgumentException("Missing authenticated artwork lease");
+        this.engineOwned = provider.root.engineOwned;
         final AssetManager assets = provider.context.getAssets();
         final boolean readOnly = provider.root.readOnly;
         panel = new FrameLayout(activity);
@@ -48,21 +56,20 @@ final class ExternalEngineView {
         view = new WebView(activity);
         view.setBackgroundColor(Color.BLACK);
         view.getSettings().setJavaScriptEnabled(true);
-        if(provider.root.historical)view.addJavascriptInterface(new HistoricRelease(historicRelease),"PicoHistoricNative");
-        if (provider.isTurk()) {
-            view.addJavascriptInterface(new TurkOrderNative(turkCommand), "PicoTurkOrderNative");
-            view.addJavascriptInterface(new TurkQuality(activity), "PicoTurkNative");
-        }
-        view.getSettings().setDomStorageEnabled(!readOnly||provider.root.historical);
+        view.getSettings().setDomStorageEnabled(!readOnly);
         view.getSettings().setAllowFileAccess(false);
         view.getSettings().setAllowContentAccess(false);
         view.getSettings().setSupportMultipleWindows(false);
         view.getSettings().setJavaScriptCanOpenWindowsAutomatically(false);
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false);
+        if(engineOwned){
+            initializeEngineOwned(activity, parent, provider, back, broken, ownBook, game, heritageMove);
+            return;
+        }
         view.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest request) {
                 String target=request.getUrl().toString();
-                if((readOnly||provider.root.pioneer)&&request.isForMainFrame()&&request.hasGesture()&&loaded&&showing()&&
+                if((readOnly||provider.root.interactive)&&request.isForMainFrame()&&request.hasGesture()&&loaded&&showing()&&
                         ENTRY.equals(w.getUrl())&&"GET".equals(request.getMethod())){
                     JSONObject move=heritageMoveRequest(request.getUrl());
                     if(move!=null){heritageMove.accept(move);return true;}
@@ -85,7 +92,7 @@ final class ExternalEngineView {
                         }
                     }
                 }
-                if(provider.root.historical&&!request.isForMainFrame()&&assetPath(request.getUrl())!=null)return false;
+                if(provider.root.readOnly&&!request.isForMainFrame()&&assetPath(request.getUrl())!=null)return false;
                 return !ENTRY.equals(target);
             }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest request) {
@@ -97,7 +104,7 @@ final class ExternalEngineView {
                     InputStream in = assets.open(provider.root.prefix + path, AssetManager.ACCESS_STREAMING);
                     Map<String,String> headers = new HashMap<>();
                     headers.put("X-Content-Type-Options","nosniff");
-                    headers.put("Content-Security-Policy", provider.root.historical
+                    headers.put("Content-Security-Policy", provider.root.readOnly
                         ? "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'self'; frame-src 'self'; form-action 'none'; base-uri 'none'"
                         : readOnly
                         ? "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-ancestors 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"
@@ -108,7 +115,7 @@ final class ExternalEngineView {
             @Override public void onPageFinished(WebView w,String url) {
                 if (closed || !ENTRY.equals(url)) return;
                 loaded = true;
-                if(readOnly||provider.root.pioneer)installHeritageMoveCallback();
+                if(readOnly||provider.root.interactive)installHeritageMoveCallback();
                 visibleSignal();
                 if (last != null) snapshot(last);
             }
@@ -123,33 +130,126 @@ final class ExternalEngineView {
             }
         });
         panel.addView(view,new FrameLayout.LayoutParams(-1,-1));
-        Button button = new Button(activity);
-        button.setText("↩");
-        button.setTextSize(21);
-        button.setContentDescription(activity.getString(R.string.engine_view_back));
-        float density = activity.getResources().getDisplayMetrics().density;
-        int size = Math.round(54*density);
-        int edge = Math.round(4*density);
-        button.setTextColor(0xffeeeeee);
-        StateListDrawable background = new StateListDrawable();
-        for (boolean focused : new boolean[]{true, false}) {
-            GradientDrawable fill = new GradientDrawable();
-            fill.setColor(0xe0303030);
-            fill.setCornerRadius(10*density);
-            if (focused) fill.setStroke(Math.max(1,Math.round(2*density)),0xff999999);
-            background.addState(focused ? new int[]{android.R.attr.state_focused} : new int[0],fill);
-        }
-        button.setBackgroundTintList(null);
-        button.setBackground(background);
-        FrameLayout.LayoutParams box = new FrameLayout.LayoutParams(size,size,Gravity.TOP|Gravity.END);
-        box.topMargin=edge; box.rightMargin=edge;
-        panel.addView(button,box);
-        button.setOnClickListener(v -> back.run());
+        ArtworkBackButton.attach(activity,panel,activity.getString(R.string.engine_view_back),back);
         parent.addView(panel,new FrameLayout.LayoutParams(-1,-1));
         try { view.loadUrl(ENTRY); }
         catch(RuntimeException failure){
             parent.removeView(panel);panel.removeView(view);view.destroy();throw failure;
         }
+    }
+
+    /** Display transport only: private engine state is never parsed by the host. */
+    private void initializeEngineOwned(Activity activity,FrameLayout parent,OexCatalog.ViewerAssets provider,
+            Runnable back,Runnable broken,Consumer<Boolean> ownBook,Consumer<String> game,Consumer<JSONObject> move) {
+        if(auth==null)engineOrigin="http://127.0.0.1:"+provider.enginePort;
+        else view.setVisibility(View.INVISIBLE);
+        view.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        filePicker=new ArtworkFilePicker(activity,()->ready()&&engineUrl(view.getUrl()));
+        view.setWebChromeClient(filePicker);
+        view.getSettings().setDomStorageEnabled(true);
+        view.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest request){
+                String target=request.getUrl().toString();
+                if(request.isForMainFrame()&&request.hasGesture()&&ready()&&
+                        engineUrl(w.getUrl())){
+                    JSONObject input=heritageMoveRequest(request.getUrl());
+                    if(input!=null){move.accept(input);return true;}
+                    if(target.startsWith("https://"+HOST+"/pico-game/")){
+                        String action=request.getUrl().getLastPathSegment();
+                        if("new".equals(action))new AlertDialog.Builder(activity)
+                            .setMessage(R.string.engine_view_confirm_new)
+                            .setNegativeButton(android.R.string.cancel,null)
+                            .setPositiveButton(android.R.string.ok,(d,i)->{if(ready())game.accept("new");}).show();
+                        else if(java.util.Arrays.asList("black","white","take-back","move").contains(action))game.accept(action);
+                        return true;
+                    }
+                    if(target.equals("https://"+HOST+"/pico-own-book/on")){ownBook.accept(true);return true;}
+                    if(target.equals("https://"+HOST+"/pico-own-book/off")){ownBook.accept(false);return true;}
+                }
+                return !engineUrl(target);
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest request){
+                return engineUrl(request.getUrl().toString())?null:reject(403,"Blocked");
+            }
+            @Override public void onPageFinished(WebView w,String url){
+                if(closed||!engineUrl(url))return;
+                if(auth==null){activateEngineView();return;}
+                // A server can die/rebind after the first native proof. Do not
+                // enable picker/game bridge or show page until another proof.
+                loaded=false;view.setVisibility(View.INVISIBLE);long ticket=++verificationEpoch;
+                new Thread(()->{
+                    String checked=null;try{checked=auth.authenticate();}catch(Exception ignored){}
+                    final boolean ok=(engineOrigin+enginePath).equals(checked);
+                    activity.runOnUiThread(()->{
+                        if(closed||ticket!=verificationEpoch)return;
+                        if(!ok||!engineUrl(view.getUrl())){broken.run();return;}
+                        activateEngineView();view.setVisibility(View.VISIBLE);
+                    });
+                },"artwork-page-proof").start();
+            }
+            @Override public void onReceivedError(WebView w,WebResourceRequest r,WebResourceError e){
+                if(!closed&&r.isForMainFrame())broken.run();
+            }
+            @Override public void onReceivedHttpError(WebView w,WebResourceRequest r,WebResourceResponse e){if(!closed&&r.isForMainFrame())broken.run();}
+            @Override public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail d){
+                if(!closed)broken.run();return true;
+            }
+        });
+        panel.addView(view,new FrameLayout.LayoutParams(-1,-1));
+        ArtworkBackButton.attach(activity,panel,activity.getString(R.string.engine_view_back),back);
+        parent.addView(panel,new FrameLayout.LayoutParams(-1,-1));
+        java.util.concurrent.ExecutorService worker=java.util.concurrent.Executors.newSingleThreadExecutor();
+        worker.execute(()->{
+            if(auth!=null){
+                String address=null;try{address=auth.authenticate();}catch(Exception ignored){}
+                final String verified=address;
+                activity.runOnUiThread(()->{
+                    if(closed)return;
+                    if(verified==null||!auth.live()){broken.run();return;}
+                    enginePath="/"+auth.id+"/";engineOrigin=verified.substring(0,verified.length()-enginePath.length());
+                    CookieManager.getInstance().setCookie(verified,ArtworkAuthWire.cookie(auth.secret,auth.id),ok->{
+                        if(closed||!auth.live()) {CookieManager.getInstance().setCookie(verified,ArtworkAuthWire.expiredCookie(auth.id));return;}
+                        if(!ok){broken.run();return;}
+                        view.loadUrl(verified);
+                    });
+                });
+                worker.shutdown();return;
+            }
+            // Explicit existing legacy v1 compatibility. Not authenticated.
+            java.net.HttpURLConnection connection=null;
+            String result=null;
+            try{
+                connection=(java.net.HttpURLConnection)new java.net.URL(engineOrigin+"/engine-display").openConnection(java.net.Proxy.NO_PROXY);
+                connection.setConnectTimeout(1500);connection.setReadTimeout(1500);connection.setInstanceFollowRedirects(false);
+                if(connection.getResponseCode()!=200)throw new IOException("Engine display unavailable");
+                java.io.ByteArrayOutputStream data=new java.io.ByteArrayOutputStream();
+                try(InputStream input=connection.getInputStream()){
+                    byte[] buffer=new byte[512];int count;
+                    while((count=input.read(buffer))!=-1){if(data.size()+count>4096)throw new IOException("Display descriptor too large");data.write(buffer,0,count);}
+                }
+                String candidate=new JSONObject(data.toString("UTF-8")).getString("url");
+                if(!candidate.startsWith(engineOrigin+"/")||!candidate.substring(engineOrigin.length()).matches("/[A-Za-z0-9_-]{20,}/"))throw new IOException("Invalid engine display URL");
+                result=candidate;
+            }catch(Exception unavailable){}finally{if(connection!=null)connection.disconnect();}
+            final String address=result;
+            activity.runOnUiThread(()->{if(closed)return;if(address==null)broken.run();else view.loadUrl(address);});
+            worker.shutdown();
+        });
+    }
+
+    private void activateEngineView(){loaded=true;installHeritageMoveCallback();visibleSignal();if(last!=null)snapshot(last);}
+
+    /** Exact numeric origin; v2 additionally requires exact session path and a live lease. */
+    private boolean engineUrl(String text){
+        if(closed||text==null||engineOrigin.isEmpty())return false;
+        if(auth!=null&&(!auth.live()||enginePath.isEmpty()))return false;
+        try{Uri u=Uri.parse(text),o=Uri.parse(engineOrigin);
+            if(!"http".equals(u.getScheme())||!o.getHost().equals(u.getHost())||o.getPort()!=u.getPort()||u.getUserInfo()!=null)return false;
+            String path=u.getEncodedPath();
+            if(path==null||!path.startsWith(auth==null?"/":enginePath))return false;
+            if(auth!=null&&(path.contains("%")||path.contains("\\")||java.util.Arrays.asList(path.split("/",-1)).contains("..")))return false;
+            return true;
+        }catch(RuntimeException invalid){return false;}
     }
 
     /** Own-origin explicit user gesture, never a JS interface or a network call. */
@@ -205,54 +305,7 @@ final class ExternalEngineView {
         return new WebResourceResponse("text/plain","utf-8",code,why,Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
     }
 
-    private final class HistoricRelease {
-        final Consumer<Integer> callback;
-        HistoricRelease(Consumer<Integer> cb){callback=cb;}
-        @android.webkit.JavascriptInterface public void release(int key){view.post(()->{if(!closed&&loaded&&showing()&&!sessionPaused&&key>=0)callback.accept(key);});}
-    }
-    /** Synchronously persist the risky-session marker before WebGL can start. */
-    private static final class TurkQuality {
-        final android.content.SharedPreferences prefs;
-        final boolean knownBad;
-        boolean intentionalReload, recovered;
-        TurkQuality(Context context){
-            prefs=context.getSharedPreferences("turk-graphics-quality-v1",Context.MODE_PRIVATE);
-            String model=android.os.Build.MODEL==null?"":android.os.Build.MODEL;
-            knownBad=model.toLowerCase(java.util.Locale.ROOT).contains("noteair4c") || model.toLowerCase(java.util.Locale.ROOT).contains("boox");
-        }
-        private boolean valid(String tier){return "low".equals(tier)||"medium".equals(tier)||"high".equals(tier);}
-        @android.webkit.JavascriptInterface public synchronized String getQuality(){
-            String tier=prefs.getString("quality",knownBad?"low":"high");
-            if(!valid(tier))tier=knownBad?"low":"high";
-            if(knownBad&&prefs.getBoolean("risky_pending",false)&&!intentionalReload){
-                // A new viewer/process following an unacknowledged GPU attempt
-                // always starts Low, even on abnormal native process death.
-                tier="low";recovered=true;prefs.edit().putString("quality","low").putBoolean("risky_pending",false).commit();
-            }
-            intentionalReload=false;return tier;
-        }
-        @android.webkit.JavascriptInterface public synchronized boolean setQuality(String tier){
-            if(!valid(tier))return false;
-            boolean ok=prefs.edit().putString("quality",tier).putBoolean("risky_pending",knownBad&&!"low".equals(tier)).commit();
-            intentionalReload=ok;return ok;
-        }
-        @android.webkit.JavascriptInterface public synchronized boolean beginRisk(String tier){
-            if(!valid(tier)||"low".equals(tier))return false;
-            return !knownBad||prefs.edit().putBoolean("risky_pending",true).commit();
-        }
-        @android.webkit.JavascriptInterface public synchronized boolean wasRecovered(){return recovered;}
-        @android.webkit.JavascriptInterface public boolean knownBadGpu(){return knownBad;}
-    }
-
-    private final class TurkOrderNative {
-        final Consumer<JSONObject> callback;
-        TurkOrderNative(Consumer<JSONObject> cb){callback=cb;}
-        private void command(String key,Object value){view.post(()->{if(!closed&&loaded&&(ready()||"turkVisibility".equals(key)&&Boolean.FALSE.equals(value)))try{callback.accept(new JSONObject().put(key,value));}catch(Exception ignored){}});}
-        @android.webkit.JavascriptInterface public void setOrder(boolean on){command("turkOrder",on);}
-        @android.webkit.JavascriptInterface public void setVisible(boolean on){command("turkVisibility",on);}
-        @android.webkit.JavascriptInterface public void release(int id){if(id>=0)command("turkRelease",id);}
-    }
-    boolean ready(){return loaded&&showing()&&!sessionPaused;}
+    boolean ready(){return loaded&&showing()&&!sessionPaused&&(auth==null||auth.live());}
     private boolean sessionPaused;
     void setSessionPaused(boolean paused){
         if(closed)return;
@@ -279,12 +332,14 @@ final class ExternalEngineView {
         last=state;
         if(!closed&&loaded&&showing()&&!sessionPaused) {
             String body=JSONObject.quote(state.toString());
-            view.evaluateJavascript("window.PicoEngineView?.update(JSON.parse("+body+"))",null);
+            view.evaluateJavascript((engineOwned?"window.PicoEngineHostAuthority?.update(":"window.PicoEngineView?.update(")+"JSON.parse("+body+"))",null);
         }
     }
     void close(){
         if(closed)return;
-        closed=true;
+        if(filePicker!=null)filePicker.cancel();
+        closed=true;verificationEpoch++;
+        if(auth!=null&&!engineOrigin.isEmpty())CookieManager.getInstance().setCookie(engineOrigin+enginePath,ArtworkAuthWire.expiredCookie(auth.id));
         parent.removeView(panel);
         panel.removeView(view);
         try{view.destroy();}catch(RuntimeException ignored){}

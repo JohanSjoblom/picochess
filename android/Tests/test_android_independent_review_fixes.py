@@ -4,26 +4,25 @@ from pathlib import Path
 from unittest.mock import patch, Mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"app/src/main/python"))
 import chess
-from android_historic_art import HistoricCapture
 from android_launch import bounded_discovery,ReadOnlyDiscovery,_retire_old_cores,_cache_manifest,_unpack
 from android_pgn import PgnBridge, GAMES
 from android_oex import Imports
 import provider_presets as presets
 
 class ReviewFixes(unittest.TestCase):
-    def test_partial_artwork_trace_preserves_bestmove(self):
-        loop=asyncio.new_event_loop()
-        self.addCleanup(loop.close)
-        sent=[]
-        c=HistoricCapture("turochamp",loop,sent.append)
-        c.input(b"position startpos\ngo depth 1\n")
-        trace=dict(schema="pico.turo.trace",fen=chess.Board().fen(),board_restored=True)
-        for malformed in (trace,{**trace,"result":[]},{**trace,"result":{"bestmove":"junk"}}):
-            line=("info string pico-turo-trace "+json.dumps(malformed)+"\n").encode()
-            c.output(line[:17]);c.output(line[17:])
-            c.output(b"best");c.output(b"move e2e4\n")
-        self.assertEqual(sent.count(b"bestmove e2e4\n"),3)
-        self.assertIsNone(c.pending_trace)
+    def test_private_artwork_implementations_are_not_host_modules(self):
+        # Private trace and DOS browser code migrated to independent packages.
+        from importlib.util import find_spec
+        for name in ("android_historic_art","android_dos","android_console_control"):
+            self.assertIsNone(find_spec(name),name)
+        # The remaining generic UCI projection is allowed, but must never expose
+        # engine-private telemetry to host artwork or parse it.
+        from android_uci_artwork import UciArtwork
+        view=UciArtwork();view.feed("in",b"position startpos\ngo depth 1\n")
+        view.feed("out",b"info string pico-turo-trace private-data\ninfo string pico-console-state private-data\ninfo depth 1 nodes 20 score cp 15 pv e2e4\nbestmove e2e4\n")
+        lines=view.snapshot()["lines"]
+        self.assertIn(("out","bestmove e2e4"),lines)
+        self.assertFalse(any("private-data" in line for _,line in lines))
 
     def test_bounded_discovery(self):
         start=time.monotonic()
@@ -179,26 +178,8 @@ class ReviewFixes(unittest.TestCase):
             self.assertEqual((base/"picochess.ini").read_bytes(),b"language = de")
             self.assertEqual(next((base/"core-repair-backup").glob("*/picochess.ini")).read_bytes(),old_config)
 
-    def test_private_dos_runtime_cache_missing_and_corrupt_assets_repaired(self):
-        from android_dos import prepare_assets
-        with tempfile.TemporaryDirectory() as temp:
-            base=Path(temp);bundle=base/"dos-browser.zip"
-            with zipfile.ZipFile(bundle,"w") as archive:
-                archive.writestr("worker.js","script")
-                archive.writestr("runtime.wasm","fixture")
-            target=prepare_assets(base)
-            self.assertEqual(prepare_assets(base),target)
-            (target/"worker.js").unlink()
-            (target/"runtime.wasm").write_bytes(b"damaged")
-            (target/"extra.txt").write_bytes(b"private note fixture")
-            user_title=base/"user-title.zip";user_title.write_bytes(b"private title fixture")
-            self.assertEqual(prepare_assets(base),target)
-            self.assertEqual((target/"worker.js").read_bytes(),b"script")
-            self.assertEqual((target/"runtime.wasm").read_bytes(),b"fixture")
-            self.assertEqual(user_title.read_bytes(),b"private title fixture")
-            prior,=list((base/"dos-runtime-repair-backup").glob("*/"+target.name))
-            self.assertEqual((prior/"runtime.wasm").read_bytes(),b"damaged")
-            self.assertEqual((prior/"extra.txt").read_bytes(),b"private note fixture")
+    # Retired embedded DOS-browser cache has no host runtime entry point.
+    # Its replacement import/lifecycle checks live in DOS provider test_dos_lifecycle.py.
 
     def test_signed_manifest_mixed_rejected_presets(self):
         from chess.engine import Option

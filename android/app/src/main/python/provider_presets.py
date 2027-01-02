@@ -37,7 +37,7 @@ def special_group_sort(entry):
     return GROUP_ORDER.index(value) if value in GROUP_ORDER else GROUP_ORDER.index("Other")
 # Exact old signed content correction, not a name-based engine override. This
 # only affects group presentation; future signed manifests define their group.
-_OLD_AJEDRECISTA = tuple(_POLICY['old_group_correction'])
+_OLD_GROUP_CORRECTION = tuple(_POLICY['old_group_correction'])
 _GIRAFFE_RECLASS = tuple(_POLICY['old_category_correction'])
 # Temporary correction for precisely the already-built, signed Randy33 assets.
 # Classic and Elite are human-trained, not style/fun; future provider pack
@@ -56,7 +56,7 @@ def canonical_group(value, ident=None, manifest_hash=None):
     if value=="Style & Fun Engines" and (ident,manifest_hash) in _RANDY_LC0_HUMAN_RECLASS:
         return "Human-like Engines"
     if value=="Paper & Concept":return "Paper & Concept Engines"
-    if (ident,manifest_hash)==_OLD_AJEDRECISTA and value=="Computational Chess Milestones":return "Paper & Concept Engines"
+    if (ident,manifest_hash)==_OLD_GROUP_CORRECTION and value=="Computational Chess Milestones":return "Paper & Concept Engines"
     return value if value in GROUPS else ""
 
 STANDARD_ENGINES = _POLICY['standard_slots']

@@ -58,6 +58,10 @@
                 const width = clock.getBoundingClientRect().width;
                 if (!width) return;
                 ruler.style.width = width + 'px';
+                // Match the visible clock's content origin as well as its width.
+                // The header can have padding in the landscape layout.
+                ruler.style.left = (clock.getBoundingClientRect().left -
+                    header.getBoundingClientRect().left - header.clientLeft) + 'px';
                 // Upstream sets clock font size on its ID, with several viewport-specific rules.
                 // Match the live computed size, compensating for Android text zoom on the copy.
                 const size = parseFloat(getComputedStyle(clock).fontSize);

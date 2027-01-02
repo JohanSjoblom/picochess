@@ -48,7 +48,8 @@ def test():
         shown = art.snapshot()["lines"]
         assert shown[-1][1] == "bestmove e7e5" and nodes(art) == 2950
         assert shown[0][1] == "position startpos" and shown[1][1] == "go movetime 5000"
-        assert any(x.startswith("info string ") for _, x in shown)
+        assert not any(x.startswith("info string ") for _, x in shown)
+        # Private algorithm traces are parsed only by the engine package.
     # Only figures, no trace: the newest one always wins.
     art = start()
     for i in range(1500):

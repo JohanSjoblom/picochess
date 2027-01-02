@@ -129,8 +129,19 @@ class EngineOptionsBridge:
                         raise ValueError("not OEX")
                     revision = getattr(engine, "_android_executable_revision", None)
                     caps = self.imports.caps.get(id,{})
-                    if not revision or caps.get("provider_revision") != revision:
-                        raise ValueError("provider revised")
+                    if not revision:
+                        raise ValueError("provider revision unavailable")
+                    if caps.get("provider_revision") != revision:
+                        # A selected engine may start before background catalogue
+                        # migration reaches its updated package. Validate its
+                        # signed presets against this already-open UCI process;
+                        # never apply the stale record or start another engine.
+                        from provider_presets import read_signed_presets
+                        fresh = await asyncio.wait_for(asyncio.to_thread(read_signed_presets,
+                            self.launcher, id, revision, engine.engine), 5)
+                        if not fresh or fresh.get("provider_revision") != revision:
+                            raise ValueError("provider revised")
+                        caps = {**caps, **fresh}
                     selected = await asyncio.wait_for(asyncio.to_thread(resolve_provider_preset,
                         self.launcher,id,revision,engine.engine,opts[PROVIDER_MARKER],caps), 5)
                     overlay = self.imports.overlay_for(id, opts[PROVIDER_MARKER])
@@ -139,7 +150,7 @@ class EngineOptionsBridge:
                     if overlay is not None:
                         opts["Overlay"] = overlay
                 except Exception:
-                    log.info("Provider preset not applied")
+                    log.info("Provider preset not applied", exc_info=True)
                     return False
             if MARKER in opts:
                 try:
@@ -178,7 +189,6 @@ class EngineOptionsBridge:
                     pass
             from android_viewer_capabilities import engine_has
             verified_heritage = getattr(engine, '_android_heritage_view', False) is True
-            order_capability = verified_heritage and engine_has(engine,'presentation-order-v1')
             graphics_follows_overlay = engine_has(engine,'native-graphics-follows-overlay-v1')
             # Canonical native graphics option is generic. Only a signed viewer
             # from the real installed OEX route can supply artwork metadata.
@@ -216,23 +226,8 @@ class EngineOptionsBridge:
                     and thread.min <= 1 <= thread.max
                     and not any(k.casefold() == "threads" for k in opts)):
                 opts[thread.name] = "1"
-            historic=getattr(getattr(engine,"transport",None),"_historic",None)
-            if historic:
-                historic.opted=show_artwork
-                if historic.kind=="turochamp" and "PaperTrace" in native_options:opts["PaperTrace"]="true" if show_artwork else "false"
-                if historic.kind=="ajedrecista" and "ShowReason" in native_options:opts["ShowReason"]="true" if show_artwork else "false"
-                if historic.kind in {"machack_dec_enhanced","machack_its","chess46"} and "Show Artwork" in native_options:
-                    opts["Show Artwork"]="true" if show_artwork else "false"
-                if historic.kind in {"machack_dec_enhanced","machack_its"}:opts["Analysis"]="false"
-            # Turk's presentation ordering belongs to the Android host, not
-            # the provider's UCI wire (Overlay is deliberately filtered there).
-            turk = historic if (historic and historic.kind == "turk" and order_capability) else None
-            if turk:
-                turk.set_host_artwork(False)
             result = await startup(engine, opts, rating)
             if result is not False:
                 engine._android_show_artwork = show_artwork
-                if turk:
-                    turk.set_host_artwork(show_artwork)
             return result
         engine_type.startup = validated_startup

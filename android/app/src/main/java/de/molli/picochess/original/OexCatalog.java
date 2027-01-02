@@ -118,8 +118,8 @@ final class OexCatalog {
         final Context context;
         final ViewerAssetRoot root;
         final Set<String> capabilities;
-        ViewerAssets(Context context,ViewerAssetRoot root,Set<String> capabilities){this.context=context;this.root=root;this.capabilities=capabilities;}
-        boolean isTurk(){return root.readOnly && capabilities.contains("presentation-order-v1");}
+        final int enginePort,authVersion;
+        ViewerAssets(Context context,ViewerAssetRoot root,Set<String> capabilities,int enginePort,int authVersion){this.context=context;this.root=root;this.capabilities=capabilities;this.enginePort=enginePort;this.authVersion=authVersion;}
     }
     ViewerAssets viewerAssets(String id) {
         Entry entry=find(id);
@@ -148,8 +148,17 @@ final class OexCatalog {
                         String executable=entry.executable.getName(),layout=xml.getAttributeValue(null,"viewer");
                         ViewerAssetRoot root=ViewerAssetRoot.resolve(executable,layout,Collections.emptySet());
                         if(root==null)return null;
-                        // Authenticate exact viewer entry point BEFORE reading optional feature data.
-                        try(java.io.InputStream in=owner.getAssets().open(root.prefix+"index.html")){
+                        int enginePort=0,authVersion=0;
+                        if(root.engineOwned){
+                            byte[] config=ViewerCapabilities.optional(owner.getAssets()::open,root.prefix+"viewer.json",4096);
+                            if(config==null)return null;
+                            org.json.JSONObject descriptor=new org.json.JSONObject(new String(config,StandardCharsets.UTF_8));
+                            enginePort=descriptor.getInt("port");
+                            if(descriptor.getInt("version")!=1||enginePort<1024||enginePort>65535)return null;
+                            String auth=descriptor.optString("auth","");
+                            if(!auth.isEmpty()&&!"hmac-cookie-v2".equals(auth))return null;
+                            authVersion=auth.isEmpty()?1:2;
+                        }else try(java.io.InputStream in=owner.getAssets().open(root.prefix+"index.html")){
                             if(in.read()<0)return null;
                         }
                         Set<String> capabilities=ViewerCapabilities.resolve(owner.getAssets()::open,context.getAssets()::open,id,version,root.prefix,executable,
@@ -162,7 +171,7 @@ final class OexCatalog {
                             entry.executable.length()!=size||entry.executable.lastModified()!=modified||
                             manager.checkSignatures(context.getPackageName(),entry.pkg)!=PackageManager.SIGNATURE_MATCH)return null;
                         root=ViewerAssetRoot.resolve(executable,layout,capabilities);
-                        return root==null?null:new ViewerAssets(owner,root,capabilities);
+                        return root==null?null:new ViewerAssets(owner,root,capabilities,enginePort,authVersion);
                     }
                 }
             }
@@ -189,11 +198,11 @@ final class OexCatalog {
     }
     boolean viewerIsHeritage(String id) {
         ViewerAssets owner=viewerAssets(id);
-        return owner!=null&&(owner.root.readOnly||owner.root.pioneer);
+        return owner!=null&&(owner.root.readOnly||owner.root.interactive||owner.root.engineOwned);
     }
     boolean viewerNeedsTelemetry(String id) {
         ViewerAssets owner=viewerAssets(id);
-        return owner!=null&&!owner.root.readOnly;
+        return owner!=null&&!owner.root.readOnly&&!owner.root.engineOwned;
     }
     // Signed provider metadata; unlike viewer assets, no artwork opt-in needed.
     String providerPresetConfig(String id) {

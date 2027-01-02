@@ -75,4 +75,6 @@
     <string name="session_recovery">PicoChess konnte nicht sicher fortsetzen. Partie und Uhr bleiben pausiert. Bitte erneut versuchen, sobald Engine und Brett bereit sind, oder die Partie verlassen.</string>
     <string name="board_evo_title">Chessnut Evo</string>
     <string name="board_evo_warning">Schalte Chessnut Vision aus, bevor du fortfährst, damit nur PicoChess die Züge verarbeitet. Für den Brettwechsel startet PicoChess neu. Die aktuelle Sitzung wird beendet.</string>
+    <string name="engine_view_legacy_connection">Älteres lokales Artwork: Verbindung nicht authentifiziert</string>
+    <string name="engine_view_auth_unavailable">Authentifiziertes Artwork nicht verfügbar; nach Engine-Neustart erneut versuchen</string>
 </resources>

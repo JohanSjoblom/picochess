@@ -10,10 +10,7 @@ import java.util.*;
 final class ViewerCapabilities {
     static final String HEADER="picochess-viewer-capabilities-v1";
     static final String LEGACY_HEADER="picochess-viewer-legacy-v2";
-    static final Set<String> KNOWN=Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-        "presentation-order-v1","native-graphics-follows-overlay-v1","structured-position-telemetry-v1",
-        "heritage-renderer-v1","explicit-artwork-opt-in-v1","historical-trace-v1",
-        "paper-trace-v1","reason-trace-v1","board-trace-v1","console-dec-v1","console-its-v1","console-chess-v1")));
+    static final Set<String> KNOWN=Collections.unmodifiableSet(new HashSet<>(Arrays.asList("native-graphics-follows-overlay-v1","heritage-renderer-v1","explicit-artwork-opt-in-v1")));
     interface AssetReader { InputStream open(String path) throws IOException; }
     interface BinaryRevision { String contentRevision() throws IOException; }
     private static byte[] read(InputStream raw,int limit) throws IOException {

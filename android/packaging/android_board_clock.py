@@ -128,7 +128,7 @@ def patch_toolbar(source):
         :is(#engineToggleBtn, #sf18ToggleBtn, #webExploreToggleBtn) {
             position: relative;
             min-width: 38px;
-            min-height: 29px;
+            min-height: 32px;
             padding: 2px 5px;
             font-size: .75rem;
             line-height: 1.15;

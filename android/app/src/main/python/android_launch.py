@@ -368,8 +368,6 @@ def _listen(web_app, port, token, ready, imports=None, games=None, session=None)
         imports.start_migration()
         if imports.retro is not None:
             imports.retro.routes(web_app)
-        if getattr(imports,"dos",None) is not None:
-            imports.dos.routes(web_app, lambda: _DAEMON)
         if getattr(imports,"pgn",None) is not None:
             imports.pgn.routes(web_app, imports)
         if imports.engine_options is not None:
@@ -431,7 +429,7 @@ def stop():
                 _LOOP.call_soon_threadsafe(_TASK.cancel)
 
 
-def run(private_dir, archive_path, port, token, stockfish_path, launcher, dos_available=None):
+def run(private_dir, archive_path, port, token, stockfish_path, launcher):
     base = Path(private_dir)
     try:
         base.mkdir(parents=True, exist_ok=True)
@@ -512,16 +510,6 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher, dos_av
         except Exception:
             import logging
             logging.getLogger(__name__).exception('Optional PGN Replay setup unavailable')
-        dos = None
-        try:
-            from android_dos import DosBridge, prepare_assets
-            dos_assets = None if dos_available is False else prepare_assets(base)
-            if dos_assets is not None:
-                dos = DosBridge(base,dos_assets)
-                dos.engine_dir = engine_dir
-        except Exception:
-            import logging
-            logging.getLogger(__name__).exception("Optional private DOS runtime unavailable")
         active_engine = executable
         retro_at_start = None
         saved_retro = False
@@ -531,9 +519,6 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher, dos_av
             from configobj import ConfigObj
             imports = Imports(base, engine_dir, launcher)
             imports.pgn = pgn
-            if dos is not None:
-                imports.dos = dos
-                dos.imports = imports
             try:
                 imports.apply_scan(imports.discovery.read())
                 try:imports.apply_viewer_configs(imports.viewer_discovery.read())
@@ -569,7 +554,7 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher, dos_av
             if classic is not None and Path(str(saved.get("engine", ""))).name == tutor.name:
                 active_engine = tutor
         install_uci(launcher, [p for p in (stockfish, classic) if p is not None], imports,
-                    syzygy_directory=base.parent / "pico-extra-syzygy", dos=dos, pgn=pgn)
+                    syzygy_directory=base.parent / "pico-extra-syzygy", pgn=pgn)
         if imports is not None and hasattr(launcher, "engineRevision"):
             from android_options_bridge import EngineOptionsBridge
             from uci.engine import UciEngine
@@ -673,7 +658,10 @@ def run(private_dir, archive_path, port, token, stockfish_path, launcher, dos_av
             server._supports_linux_host_integration = _desktop_actions_disabled
         from android_retro import install_artwork_lifecycle
         install_artwork_lifecycle(mainloop.MainLoop, imports.retro if imports is not None else None)
-        mainloop.shutdown = mainloop.reboot = mainloop.exit_pico = mainloop.stop_legacy_kiosk = _desktop_actions_disabled
+        mainloop.shutdown = mainloop.reboot = mainloop.stop_legacy_kiosk = _desktop_actions_disabled
+        # Original Event.EXIT saves the game and performs all cleanup before the
+        # service ends. Let the Activity distinguish that exit from a crash.
+        mainloop.exit_pico = lambda *_args, **_kwargs: launcher.markAppExit()
         from android_engine_view import install_gesture
         install_gesture(mainloop.MainLoop, imports, launcher)
 

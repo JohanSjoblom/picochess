@@ -38,6 +38,9 @@ def patch_clock(source):
             letter-spacing: normal;
             white-space: nowrap;
         }
+        .pico-android-viewport :is(#DGTClockText,#DGTClockStatus) .pico-lcd-long-message {
+            font-size: clamp(12px, 5vw, 19px);
+        }
         .pico-android-viewport #DGTClockText .pico-clock-move { display: contents; }
         .pico-android-viewport #DGTClockText .pico-lcd-move {
             font-size: clamp(23px, 7.5vw, 34px);

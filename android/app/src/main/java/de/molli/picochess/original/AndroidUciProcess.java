@@ -39,6 +39,7 @@ public final class AndroidUciProcess {
         public Launcher(Context context, File executable, File working, String secret) throws IOException {
             this.context = context.getApplicationContext();
             this.secret=secret;
+            if(secret!=null)ArtworkSessionStore.retireAbandoned(this.context);
             this.retroFolders=new RetroFolders(this.context);
             this.executable = executable.getCanonicalFile();
             File candidate = new File(this.context.getApplicationInfo().nativeLibraryDir,
@@ -50,6 +51,8 @@ public final class AndroidUciProcess {
                                                         "libpico_scid.so"), working);
             this.catalog = new OexCatalog(context.getApplicationContext());
         }
+        public void markAppExit() throws IOException { AppExitNotice.mark(working,secret); }
+
         public String queryHistoricalGames(String directory, String fen) throws IOException {
             return games.query(directory, fen);
         }
@@ -118,7 +121,7 @@ public final class AndroidUciProcess {
             String revision = revisionFor(key, context.getPackageName(), requested, true);
             synchronized (this) {
                 if (stopped || open.size() >= 4) throw new IOException(text(R.string.uci_limit));
-                return start(requested, working, revision);
+                return start(requested, working, revision,null);
             }
         }
         public String scanOex() throws JSONException {
@@ -227,6 +230,10 @@ public final class AndroidUciProcess {
             // a slow provider must not block stopAll or child-exit accounting.
             OexCatalog.Entry current = requireOex(id);
             String revision = revisionFor(current.id, current.pkg, current.executable, false);
+            // Artwork negotiation is optional and generic, but never silently downgrade an advertised v2.
+            OexCatalog.ViewerAssets viewer=catalog.viewerAssets(id);
+            boolean authenticated=viewer!=null&&viewer.authVersion==2;
+            if(authenticated&&!revision.equals(revisionFor(current.id,current.pkg,current.executable,false)))throw new IOException("Artwork provider changed during launch");
             // Resolve the installed, ABI-checked native file; no request path or shell.
             synchronized (this) {
                 if (stopped || open.size() >= 4) throw new IOException(text(R.string.uci_limit));
@@ -234,14 +241,19 @@ public final class AndroidUciProcess {
                 if (!isolatedWorking.isDirectory() && !isolatedWorking.mkdirs()) {
                     throw new IOException(text(R.string.uci_no_work_dir));
                 }
-                return start(current.executable, isolatedWorking, revision);
+                ArtworkSessionStore artwork=null;
+                if(authenticated&&secret!=null)try{artwork=ArtworkSessionStore.create(context,current.id,revision,secret);}catch(IOException unavailable){/* UCI-only remains available; v2 provider refuses artwork without lease. */}
+                return start(current.executable, isolatedWorking, revision,artwork);
             }
         }
-        private AndroidUciProcess start(File program, File directory, String revision) throws IOException {
-            Process child = new ProcessBuilder(program.getPath()).directory(directory).start();
-            AndroidUciProcess handle = new AndroidUciProcess(child, this, revision);
-            open.add(handle);
-            return handle;
+        private AndroidUciProcess start(File program, File directory, String revision,ArtworkSessionStore artwork) throws IOException {
+            try{ProcessBuilder builder=new ProcessBuilder(program.getPath()).directory(directory);
+                builder.environment().put("PICO_ARTWORK_HOST_V2","1");
+                if(artwork!=null)artwork.attach(builder);
+                Process child=builder.start();
+                AndroidUciProcess handle=new AndroidUciProcess(child,this,revision,artwork);
+                open.add(handle);return handle;
+            }catch(IOException|RuntimeException failure){if(artwork!=null)artwork.revoke();throw failure;}
         }
         synchronized void forget(AndroidUciProcess process) { open.remove(process); }
         public void stopAll() {
@@ -257,11 +269,14 @@ public final class AndroidUciProcess {
     private final Process child;
     private final Launcher owner;
     private final String revision;
-    private AndroidUciProcess(Process child, Launcher owner, String revision) {
+    private final ArtworkSessionStore artwork;
+    private AndroidUciProcess(Process child, Launcher owner, String revision,ArtworkSessionStore artwork) {
         this.child = child;
         this.owner = owner;
         this.revision = revision;
+        this.artwork=artwork;
     }
+    public String artworkSessionId(){return artwork!=null&&artwork.live()?artwork.id:null;}
     public String engineRevision() { return revision; }
     public byte[] read(int fd) throws IOException {
         if (fd != 1 && fd != 2) throw new IOException(owner.text(R.string.uci_bad_channel));
@@ -278,9 +293,10 @@ public final class AndroidUciProcess {
         output.flush();
     }
     public int waitForExit() throws InterruptedException {
-        try { return child.waitFor(); } finally { owner.forget(this); }
+        try { return child.waitFor(); } finally { if(artwork!=null)artwork.revoke();owner.forget(this); }
     }
     public void stop(boolean force) {
+        if(artwork!=null)artwork.revoke();
         try {
             if (force && android.os.Build.VERSION.SDK_INT >= 26) child.destroyForcibly();
             else child.destroy();

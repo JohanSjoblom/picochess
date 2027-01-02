@@ -84,16 +84,6 @@
       "file": "pin-02.ogg",
       "text": "That piece can admire the rest of the board from where it is. Moving would be rather less convenient.",
       "source": "Nicole solo, local Kokoro"
-    },
-    {
-      "file": "pin-03.ogg",
-      "text": "That piece looks almost nailed down.",
-      "source": "Wrapper Nicole solo track: dialogues/en/pin_01_announcer.wav"
-    },
-    {
-      "file": "pin-04.ogg",
-      "text": "I take it that piece can't just leave.",
-      "source": "Wrapper Nicole solo track: dialogues/en/pin_02_announcer.wav"
     }
   ],
   "double_check": [
@@ -118,21 +108,6 @@
       "file": "discovered_check-02.ogg",
       "text": "That check came from behind the curtain. I do enjoy a bit of stagecraft.",
       "source": "Nicole solo, local Kokoro"
-    },
-    {
-      "file": "discovered_check-03.ogg",
-      "text": "Oh! The piece that moved isn't the one calling the shots.",
-      "source": "Wrapper Nicole solo track: dialogues/en/discovered_01_announcer.wav"
-    },
-    {
-      "file": "discovered_check-04.ogg",
-      "text": "The piece steps aside, and out comes the check.",
-      "source": "Wrapper Nicole solo track: dialogues/en/discovered_02_announcer.wav"
-    },
-    {
-      "file": "discovered_check-05.ogg",
-      "text": "There was somebody behind the curtain after all.",
-      "source": "Wrapper Nicole solo track: dialogues/en/discovered_03_announcer.wav"
     }
   ],
   "recovery": [
@@ -189,21 +164,6 @@
       "file": "blunder-03.ogg",
       "text": "I'd love to call it an experiment. I'm not sure the results are going to help our funding.",
       "source": "Nicole solo, local Kokoro"
-    },
-    {
-      "file": "blunder-04.ogg",
-      "text": "Oh! That surely wasn't the plan.",
-      "source": "Wrapper Nicole solo track: dialogues/en/blunder_01_announcer.wav"
-    },
-    {
-      "file": "blunder-05.ogg",
-      "text": "The board just quietly objected.",
-      "source": "Wrapper Nicole solo track: dialogues/en/blunder_02_announcer.wav"
-    },
-    {
-      "file": "blunder-06.ogg",
-      "text": "Ouch. Let's leave that move alone for a moment.",
-      "source": "Wrapper Nicole solo track: dialogues/en/blunder_03_announcer.wav"
     }
   ],
   "development": [
@@ -301,16 +261,6 @@
       "source": "Nicole solo, local Kokoro"
     },
     {
-      "file": "rook_open-03.ogg",
-      "text": "The rook has a clear view.",
-      "source": "Wrapper Nicole solo track: dialogues/en/open_rook_01_announcer.wav"
-    },
-    {
-      "file": "rook_open-04.ogg",
-      "text": "The rook has a long corridor now.",
-      "source": "Wrapper Nicole solo track: dialogues/en/open_rook_03_announcer.wav"
-    },
-    {
       "file": "rook_open-v01.ogg",
       "text": "The rook has a file without pawns in it. The estate agent would call that excellent transport links.",
       "source": "Nicole solo, local Kokoro; added alternative"
@@ -331,16 +281,6 @@
       "file": "rook_seventh-02.ogg",
       "text": "That rook has gone a long way into the other camp. I wouldn't assume it rang the doorbell.",
       "source": "Nicole solo, local Kokoro"
-    },
-    {
-      "file": "rook_seventh-03.ogg",
-      "text": "That rook got rather far in.",
-      "source": "Wrapper Nicole solo track: dialogues/en/rook_seventh_01_announcer.wav"
-    },
-    {
-      "file": "rook_seventh-04.ogg",
-      "text": "The rook is practically in the opponent's living room now.",
-      "source": "Wrapper Nicole solo track: dialogues/en/rook_seventh_02_announcer.wav"
     }
   ],
   "doubled_rooks": [
@@ -1482,6 +1422,170 @@
       "file": "fork_material-v02.ogg",
       "text": "Mmm. In that line the fork doesn't just make trouble. It comes away with a little souvenir.",
       "source": "Nicole solo, local Kokoro; added alternative"
+    }
+  ],
+  "material_white_behind": [
+    {
+      "file": "material_white_behind-01.ogg",
+      "text": "White has less material on the board. I do hope there's something rather charming in return.",
+      "source": "Nicole solo, local Kokoro; original authored material balance remark",
+      "source_sha256": "7016a5f0dba7fd7cf9516e3a206e1a7aefd2a6a48cb7d40fbd5706fab8a8ff35",
+      "model": "Kokoro v1.0 local ONNX",
+      "voice": "af_nicole",
+      "speed": 1.03,
+      "lang": "en-us",
+      "sample_rate": 24000,
+      "duration_s": 8.181,
+      "peak": 0.8112,
+      "rms": 0.0759,
+      "specific_move": null,
+      "requires": {
+        "material_behind": "white",
+        "actual_confirmed_move": true,
+        "offline_only": true
+      }
+    },
+    {
+      "file": "material_white_behind-02.ogg",
+      "text": "White's material account is looking a little overdrawn. Compensation would be lovely.",
+      "source": "Nicole solo, local Kokoro; original authored material balance remark",
+      "source_sha256": "240fd38f558181ac4979611aa0ef71fe61e854d8da0b5ffe8b392fe111d86ddd",
+      "model": "Kokoro v1.0 local ONNX",
+      "voice": "af_nicole",
+      "speed": 1.08,
+      "lang": "en-us",
+      "sample_rate": 24000,
+      "duration_s": 7.275,
+      "peak": 0.7825,
+      "rms": 0.0819,
+      "specific_move": null,
+      "requires": {
+        "material_behind": "white",
+        "actual_confirmed_move": true,
+        "offline_only": true
+      }
+    },
+    {
+      "file": "material_white_behind-03.ogg",
+      "text": "The material balance favours Black. White may have a plan that doesn't fit on my balance sheet.",
+      "source": "Nicole solo, local Kokoro; original authored material balance remark",
+      "source_sha256": "94734c748a68d2d23ba3d0a4ae8918df60ef1dbfcec282e0cc92b765193e3181",
+      "model": "Kokoro v1.0 local ONNX",
+      "voice": "af_nicole",
+      "speed": 1.01,
+      "lang": "en-us",
+      "sample_rate": 24000,
+      "duration_s": 8.533,
+      "peak": 0.7869,
+      "rms": 0.0782,
+      "specific_move": null,
+      "requires": {
+        "material_behind": "white",
+        "actual_confirmed_move": true,
+        "offline_only": true
+      }
+    },
+    {
+      "file": "material_white_behind-04.ogg",
+      "text": "White is down material. An interesting way to make room for the remaining pieces.",
+      "source": "Nicole solo, local Kokoro; original authored material balance remark",
+      "source_sha256": "0ae1c931c6de3f2dcfb2ea1468a64764b7f5bab54e5e6381dcf91d137222584a",
+      "model": "Kokoro v1.0 local ONNX",
+      "voice": "af_nicole",
+      "speed": 1.03,
+      "lang": "en-us",
+      "sample_rate": 24000,
+      "duration_s": 7.071,
+      "peak": 0.7803,
+      "rms": 0.0736,
+      "specific_move": null,
+      "requires": {
+        "material_behind": "white",
+        "actual_confirmed_move": true,
+        "offline_only": true
+      }
+    }
+  ],
+  "material_black_behind": [
+    {
+      "file": "material_black_behind-01.ogg",
+      "text": "Black has less material. Perhaps something more imaginative is being offered in exchange.",
+      "source": "Nicole solo, local Kokoro; original authored material balance remark",
+      "source_sha256": "a9f1c50b22847629fd93ae120cd1c3846180eade3c90ce56f67d9f6b744ca2c0",
+      "model": "Kokoro v1.0 local ONNX",
+      "voice": "af_nicole",
+      "speed": 1.03,
+      "lang": "en-us",
+      "sample_rate": 24000,
+      "duration_s": 8.254,
+      "peak": 0.7724,
+      "rms": 0.0865,
+      "specific_move": null,
+      "requires": {
+        "material_behind": "black",
+        "actual_confirmed_move": true,
+        "offline_only": true
+      }
+    },
+    {
+      "file": "material_black_behind-02.ogg",
+      "text": "Black's material ledger is looking rather thin. Let's not confuse quantity with quality, shall we?",
+      "source": "Nicole solo, local Kokoro; original authored material balance remark",
+      "source_sha256": "6e669b8272f77eff117441c88870ed54f5eab19c304a899b8def186e7e968c88",
+      "model": "Kokoro v1.0 local ONNX",
+      "voice": "af_nicole",
+      "speed": 1.08,
+      "lang": "en-us",
+      "sample_rate": 24000,
+      "duration_s": 8.395,
+      "peak": 0.7945,
+      "rms": 0.0822,
+      "specific_move": null,
+      "requires": {
+        "material_behind": "black",
+        "actual_confirmed_move": true,
+        "offline_only": true
+      }
+    },
+    {
+      "file": "material_black_behind-03.ogg",
+      "text": "The material count favours White. Black may have something rather persuasive up their sleeve.",
+      "source": "Nicole solo, local Kokoro; original authored material balance remark",
+      "source_sha256": "78726cfbd8e81767f594fb4aecc87f174fe6c5abc62b7e3201497704633123b7",
+      "model": "Kokoro v1.0 local ONNX",
+      "voice": "af_nicole",
+      "speed": 1.01,
+      "lang": "en-us",
+      "sample_rate": 24000,
+      "duration_s": 8.106,
+      "peak": 0.7904,
+      "rms": 0.0839,
+      "specific_move": null,
+      "requires": {
+        "material_behind": "black",
+        "actual_confirmed_move": true,
+        "offline_only": true
+      }
+    },
+    {
+      "file": "material_black_behind-04.ogg",
+      "text": "Black is down material. I'm quite curious to see what the pieces that remain can do.",
+      "source": "Nicole solo, local Kokoro; original authored material balance remark",
+      "source_sha256": "b366601c47f8f3d304f807c2eb29f7921718a0a499a36f4695cb8dde12abbe1b",
+      "model": "Kokoro v1.0 local ONNX",
+      "voice": "af_nicole",
+      "speed": 1.03,
+      "lang": "en-us",
+      "sample_rate": 24000,
+      "duration_s": 6.901,
+      "peak": 0.7761,
+      "rms": 0.0796,
+      "specific_move": null,
+      "requires": {
+        "material_behind": "black",
+        "actual_confirmed_move": true,
+        "offline_only": true
+      }
     }
   ]
 }

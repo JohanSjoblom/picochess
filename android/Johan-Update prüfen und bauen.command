@@ -1,6 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
+# Use the existing source-first guard when building inside its workspace.
+if [ -z "${PICOCHESS_SOURCE_GUARD:-}" ]; then
+    search="$PWD"
+    while [ "$search" != "/" ]; do
+        if [ -f "$search/source_guard.py" ] && [ -d "$search/Quellcode/android/android" ]; then
+            export PICOCHESS_SOURCE_GUARD="$search/source_guard.py"
+            break
+        fi
+        search="$(dirname "$search")"
+    done
+fi
 project=$PWD
 upstream="${PICOCHESS_UPSTREAM_REPO:-$HOME/PicoChess Mac Test}"
 export PICOCHESS_UPSTREAM_REPO="$upstream"
@@ -8,10 +19,20 @@ export PICOCHESS_RESOURCE_DIR="${PICOCHESS_RESOURCE_DIR:-$upstream}"
 python="$HOME/PicoChess Mac Test/venv/bin/python"
 [ -x "$python" ] || python="$(command -v python3.11)"
 mode="${1:-}"
-case "$mode" in ""|--check-only|--check-latest) ;; *) echo "Aufruf: $0 [--check-only|--check-latest]" >&2; exit 2;; esac
+case "$mode" in ""|--check-only|--check-latest|--build-latest) ;; *) echo "Aufruf: $0 [--check-only|--check-latest|--build-latest]" >&2; exit 2;; esac
 scratch="$(mktemp -d /tmp/picochess-upstream.XXXXXX)"
 trap 'rm -rf "$scratch"' EXIT
-log="$project/Johan-Update.log"
+# Source-first neutral tree: keep generated files in a retained, separate
+# build source. Do not rely on .gitignore to protect the public export.
+neutral_output=""
+if [ "$(basename "$(dirname "$(dirname "$project")")")" = "Quellcode" ]; then
+    workspace="$(dirname "$(dirname "$(dirname "$project")")")"
+    mkdir -p "$workspace/Build-Quellen/android"
+    neutral_output="$(mktemp -d "$workspace/Build-Quellen/android/latest.XXXXXXXX")"
+    log="$neutral_output/Johan-Update.log"
+else
+    log="$project/Johan-Update.log"
+fi
 
 run_update() {
     local old new
@@ -24,7 +45,7 @@ run_update() {
         echo "Lade Johans offiziellen master-Stand, ohne die Mac-Arbeitskopie umzuschalten…"
         git -C "$upstream" fetch --no-tags https://github.com/JohanSjoblom/picochess.git refs/heads/master
         new="$(git -C "$upstream" rev-parse 'FETCH_HEAD^{commit}')"
-        if [ "$old" = "$new" ] && [ "$mode" != "--check-latest" ]; then
+        if [ "$old" = "$new" ] && [ "$mode" != "--check-latest" ] && [ "$mode" != "--build-latest" ]; then
             echo "Keine neuere Änderung: Der Android-Port verwendet bereits $old."
             return
         fi
@@ -73,7 +94,7 @@ PY
     else
         echo "Hinweis: Scid-Mac-Referenz fehlt; Games benötigt noch einen Gerätetest."
     fi
-    ./'Original-APK bauen.command'
+    PICOCHESS_UPSTREAM_UPDATE_IN_PROGRESS=1 ./'Original-APK bauen.command'
     local -a candidates=(Testbuilds/*.apk)
     [ "${#candidates[@]}" -eq 1 ] && [ -f "${candidates[0]}" ]
     "$python" Tests/android_regression.py --host --apk "${candidates[0]}"
@@ -81,21 +102,39 @@ PY
     unzip -p "${candidates[0]}" assets/chaquopy/app.imy > "$scratch/verified-app.imy"
     PICO_ANDROID_TEST_PAYLOAD="$scratch/verified-core.payload" PICO_ANDROID_TEST_MODULES="$scratch/verified-app.imy" \
         PICO_VERIFY_ANDROID_NARRATOR=1 "$python" Tests/original-oex-browser.py
-    [ -z "$mode" ] || { echo "Alle Prüfungen bestanden; Projekt und Evo wurden nicht geändert."; return; }
+    [ -z "$mode" ] || [ "$mode" = "--build-latest" ] || { echo "Alle Prüfungen bestanden; Projekt und Evo wurden nicht geändert."; return; }
     cmp -s "$scratch/stage.before" "$project/backend/stage_core.py"
     cmp -s "$scratch/gradle.before" "$project/app/build.gradle"
-    "$python" - "$project" <<'PY'
+    if [ -n "$neutral_output" ]; then
+        # Retain exactly the tested source and its generated files for auditing.
+        cd "$scratch"
+        mv project "$neutral_output/android"
+        cd "$neutral_output/android"
+    fi
+    "$python" - "$project" "$neutral_output" <<'PY'
 from pathlib import Path
 import os, re, shutil, sys, tempfile
 project=Path(sys.argv[1])
 apk,=Path("Testbuilds").glob("*.apk")
-published=project/"Testbuilds"/apk.name
-if published.exists():
-    raise SystemExit("Diese APK-Version existiert bereits; nichts wurde überschrieben.")
+neutral_output = sys.argv[2]
+published = apk.resolve() if neutral_output else project/"Testbuilds"/apk.name
 plan=[(Path("backend/stage_core.py"),project/"backend/stage_core.py"),
-      (Path("app/build.gradle"),project/"app/build.gradle"),
-      (Path("app/src/main/assets/picochess-core.payload"),project/"app/src/main/assets/picochess-core.payload"),
-      (apk,published)]
+      (Path("app/build.gradle"),project/"app/build.gradle")]
+if not neutral_output:
+    if published.exists():
+        raise SystemExit("Diese APK-Version existiert bereits; nichts wurde überschrieben.")
+    published.parent.mkdir(parents=True, exist_ok=True)
+    # Preserve the actual Gradle output as the build-evidence input for
+    # source_guard. The scratch checkout must not be its only copy.
+    raw = Path("app/build/outputs/apk/debug/app-debug.apk")
+    raw_dest = project/raw
+    raw_dest.parent.mkdir(parents=True, exist_ok=True)
+    plan += [(Path("app/src/main/assets/picochess-core.payload"),project/"app/src/main/assets/picochess-core.payload"),
+             (raw,raw_dest),(apk,published)]
+    proof = raw.with_suffix(".source-proof.json")
+    if os.environ.get("PICOCHESS_SOURCE_GUARD"):
+        if not proof.is_file(): raise SystemExit("Bauzeit-Nachweis fehlt; keine Promotion.")
+        plan += [(proof,raw_dest.with_suffix(".source-proof.json"))]
 previous={}
 staging=[]
 restored=[]
@@ -138,6 +177,6 @@ set -e
 if [ "$rc" -eq 0 ]; then
     echo "Fertig. Nichts wurde auf dem Evo installiert."
 else
-    echo "Update abgebrochen. Details stehen in Johan-Update.log." >&2
+    echo "Update abgebrochen. Details stehen in $log." >&2
     exit 1
 fi

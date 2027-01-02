@@ -96,7 +96,6 @@ class Imports:
         self.active_engine_file = lambda: ""
         self.engine_options = None
         self.retro = None
-        self.dos = None
         self.pgn = None
 
     def _load(self):
@@ -591,8 +590,6 @@ class Imports:
                 self.publish(id)
             if self.retro is not None:
                 self.retro.publish(self.retro.status)
-            if self.dos is not None:
-                self.dos.publish(self)
             if self.pgn is not None:
                 self.pgn.publish(self)
             cls.set_starred_ids(engine_favorites)

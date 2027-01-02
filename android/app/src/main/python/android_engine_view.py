@@ -187,6 +187,20 @@ def artwork_telemetry(engine):
     return {}
 
 
+def artwork_session(engine):
+    # Only the exact current UCI transport can name its private lease; no
+    # credential is put in the Web/UI snapshot or selected from a catalogue ID.
+    transport=getattr(engine,"transport",None)
+    if transport is None or getattr(transport,"is_closing",lambda:True)():return {}
+    process=getattr(transport,"_process",None)
+    getter=getattr(process,"artworkSessionId",None)
+    try:
+        session=getter() if getter else None
+        revision=getattr(engine,"_android_executable_revision",None)
+        if session and revision:return {"artworkSession":str(session),"artworkRevision":str(revision)}
+    except Exception:pass
+    return {}
+
 def snapshot(daemon, imports, heritage_gate=None):
     engine_id = provider_for(daemon, imports)
     if not engine_id:
@@ -220,23 +234,11 @@ def snapshot(daemon, imports, heritage_gate=None):
         try:
             board=heritage_gate.snapshot(daemon,engine_id,clocks)
             if board is not None:
-                capture=getattr(getattr(daemon.engine,'transport',None),'_historic',None)
-                if capture and capture.kind=='turk':
-                    board['turkPresentation']=capture.snapshot()
-                    if untimed:
-                        # The mechanical clock has no blank state and would
-                        # otherwise keep the time of an earlier level.
-                        board.update(whiteSeconds=0,blackSeconds=0)
-                elif capture and board.get('graphics') and board.get('overlay'):
-                    from android_historic_art import historical_artwork_detail
-                    board['historical']={'detail':historical_artwork_detail(state,moves),'capture':capture.snapshot()}
-                    if capture.kind in {"machack_dec_enhanced","machack_its","chess46"}:
-                        board["activeClock"]= ("w" if tc.active_color else "b") if tc is not None and tc.active_color is not None and tc.start_time is not None else None
                 heritage["heritageBoard"]=board
         except Exception:
             pass  # the optional card never interferes with normal view or game
     return {"available": True, "provider": engine_id, "showArtwork": bool(getattr(daemon.engine,"_android_show_artwork",False)), "fen": game.fen(),
-            "gameOver": game.is_game_over(), **artwork_telemetry(daemon.engine), **heritage,
+            "gameOver": game.is_game_over(), **artwork_session(daemon.engine), **artwork_telemetry(daemon.engine), **heritage,
             "initialFen": game.root().fen(), "moves": moves,
             "lastMove": moves[-1] if moves else "",
             "generation": getattr(state, "game_generation", 0), **clocks, **book_state, **controls, **_lamp_state(state, daemon.engine)}
@@ -245,62 +247,22 @@ def routes(app, daemon_getter, imports):
     from tornado.web import RequestHandler
     from android_heritage_move import HeritageMoveGate
     heritage_gate=HeritageMoveGate()
-    def turk_probe(capture):
-        from android_turk_order import physical_context
-        daemon=daemon_getter()
-        if getattr(getattr(daemon.engine,'transport',None),'_historic',None) is not capture:return None
-        return physical_context(daemon,provider_for(daemon,imports))
-    def bind_turk_owner(capture):
-        from android_turk_order import invalidate_obsolete_owner
-        capture.probe=lambda: turk_probe(capture)
-        capture.invalidate_owner=lambda generation,revision: invalidate_obsolete_owner(daemon_getter(),capture,generation,revision)
     class ViewerState(RequestHandler):
         def set_default_headers(self):
             self.set_header("Cache-Control", "no-store")
         def get(self):
-            daemon=daemon_getter();provider=provider_for(daemon,imports)
-            capture=getattr(getattr(daemon.engine,'transport',None),'_historic',None)
-            if capture:
-                if capture.kind=='turk':
-                    from android_turk_order import physical_context
-                    # Fresh authority at bestmove, not stale browser state.
-                    bind_turk_owner(capture)
-                capture.visible(self.get_query_argument('visible','')==provider)
-            self.write(snapshot(daemon, imports, heritage_gate))
+            self.write(snapshot(daemon_getter(), imports, heritage_gate))
         async def post(self):
             if len(self.request.body) > 1024:
                 self.set_status(400)
                 return
             try:
                 payload = json.loads(self.request.body)
-                if isinstance(payload,dict) and any(k in payload for k in ('turkOrder','turkVisibility','turkRelease')):
-                    from android_turk_order import physical_context
-                    from android_viewer_capabilities import engine_has
-                    daemon=daemon_getter();provider=provider_for(daemon,imports)
-                    capture=getattr(getattr(daemon.engine,'transport',None),'_historic',None)
-                    keys=set(payload)-{'provider'}
-                    if (len(keys)!=1 or payload.get('provider')!=provider or
-                            not engine_has(daemon.engine,'presentation-order-v1') or
-                            not capture or capture.kind!='turk'):
+                if isinstance(payload,dict):
+                    current=artwork_session(getattr(daemon_getter(),"engine",None)).get("artworkSession")
+                    supplied=payload.pop("artworkSession",None)
+                    if (current or supplied) and current!=supplied:
                         self.set_status(409);return
-                    key=next(iter(keys));value=payload[key]
-                    bind_turk_owner(capture)
-                    accepted=(key=='turkOrder' and type(value) is bool and capture.set_order(value) or
-                              key=='turkVisibility' and type(value) is bool and capture.set_visible(value) or
-                              key=='turkRelease' and type(value) is int and capture.acknowledge(value))
-                    if not accepted:self.set_status(409);return
-                    self.write({'accepted':True});return
-                if isinstance(payload,dict) and set(payload)=={"provider","historicRelease"}:
-                    daemon=daemon_getter();provider=provider_for(daemon,imports)
-                    capture=getattr(getattr(daemon.engine,'transport',None),'_historic',None)
-                    if capture and capture.kind in {'machack_dec_enhanced','machack_its','chess46'} and payload['provider']==provider:
-                        from android_console_control import dispatch
-                        if not await dispatch(daemon,imports,provider,capture,payload['historicRelease']):
-                            self.set_status(409);return
-                        self.write({'accepted':True});return
-                    if not capture or capture.kind!='turochamp' or payload['provider']!=provider or type(payload['historicRelease']) is not int or not capture.release(payload['historicRelease']):
-                        self.set_status(409);return
-                    self.write({'accepted':True});return
                 if isinstance(payload,dict) and set(payload)=={"provider","heritageMove"}:
                     daemon=daemon_getter()
                     provider=provider_for(daemon,imports)

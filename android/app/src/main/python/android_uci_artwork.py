@@ -6,10 +6,7 @@ import json
 # arbitrary engine string options, account credentials, file names or stderr.
 SAFE_OPTIONS = {
     key.casefold(): key for key in (
-        "Skill Level", "SearchWidth", "Historical Model", "Promotion Review",
-        "Tactical Extension", "Linked Tactical Goals", "Adaptive Candidates",
-        "Positional Goals", "Safety Net", "Safety Depth", "Safety Reserve",
-        "Trace", "Trace Depth", "Threads", "Hash", "MultiPV", "UCI_Elo",
+        "Skill Level", "Threads", "Hash", "MultiPV", "UCI_Elo",
         "UCI_LimitStrength", "OwnBook", "Ponder",
     )
 }
@@ -26,17 +23,6 @@ BESTMOVE = re.compile(rf"bestmove {MOVE}(?: ponder {MOVE})?")
 INFO_DEPTH = re.compile(
     rf"info depth \d+(?: (?:seldepth|multipv|nodes|nps|time|hashfull|tbhits|cpuload) \d+| score (?:cp|mate) -?\d+(?: (?:upperbound|lowerbound))?| pv{MOVES})*"
 )
-# Only documented, structured trajectory records. Generic arbitrary info
-# string, debugging text, and numeric-only options outside the safe list are
-# intentionally omitted. A Pionier viewer receives real plans, not guesses.
-TRACE = re.compile(
-    r"info string (?:zone (?:white|black) |  chain \d+ (?:white|black) |"
-    r"initial plan [a-h][1-8][a-h][1-8]|evaluation dM=|linked-fork [a-h][1-8]|"
-    r"review ply=\d+ |review [a-h][1-8]|tree ply=\d+ |tree summary reviews=|"
-    r"zones ply=\d+ |endgame |blocked plan |cleared plan |promotion review |"
-    r"SafetyNet (?:keeps |replaces |final PV score |no safe replacement |incomplete;)|"
-    r"plan [a-h][1-8])"
-)
 
 
 class UciArtwork:
@@ -44,10 +30,7 @@ class UciArtwork:
     LINE_LIMIT = 4096
     MAX_LINES = 700
 
-    def __init__(self, *, pioneer_fun=False):
-        # Caller must verify the installed same-signer viewer capability.
-        self.pioneer_fun_enabled = pioneer_fun is True
-        self.pioneer_fun = None
+    def __init__(self):
         self.options = {}
         self.position = "startpos"
         self.search = []
@@ -119,7 +102,6 @@ class UciArtwork:
                     self.last = []
                     self.size = 0
                     self.position = "startpos"
-                    self.pioneer_fun = None
                 elif line.startswith("position "):
                     pos = line[9:]
                     self.position = pos if POSITION.fullmatch(pos) else None
@@ -131,33 +113,12 @@ class UciArtwork:
                         self._add("in", "position " + self.position)
                     self._add("in", line)
             elif direction == "out":
-                prefix = "info string pico-pioneer-fun "
-                if self.pioneer_fun_enabled and line.startswith(prefix):
-                    try:
-                        obj = json.loads(line[len(prefix):])
-                        fen = obj.get("fen")
-                        cfg = obj.get("cfg")
-                        entity = obj.get("entity")
-                        if (obj.get("schema") == "pico.pioneer.fun.state"
-                                and type(obj.get("rev")) is int
-                                and type(obj.get("gameId")) is int
-                                and isinstance(fen,str) and POSITION.fullmatch("fen "+fen)
-                                and isinstance(cfg,dict)
-                                and cfg.get("character") in ("off","fate","joker","provocateur","bragger","bluffer","adventurous","cautious","veteran","engineer","teacher","monk","strategist","fighter","artist","defender")
-                                and cfg.get("strength") in (800,1000,1200,1600,2000,2200,2400)
-                                and (entity is None or isinstance(entity,dict))
-                                and type(obj.get("thinking")) is bool):
-                            self.pioneer_fun = {k:obj.get(k) for k in ("rev","gameId","fen","cfg","entity","thinking","lastMove","evalCp","event")}
-                    except (ValueError,TypeError,AttributeError):
-                        pass
-                    continue
                 m = re.match(r"^option name (.+?) type (?:check|spin) default (\S+)(?: |$)", line, re.I)
                 if m:
                     self._option(*m.groups(), default=True)
                 elif self.search and (
                     INFO_DEPTH.fullmatch(line)
                     or BESTMOVE.fullmatch(line)
-                    or (TRACE.match(line) and line.isascii() and all(32 <= ord(ch) < 127 for ch in line))
                 ):
                     self._add("out", line)
                     if BESTMOVE.fullmatch(line) and not self.analysis:
@@ -169,5 +130,4 @@ class UciArtwork:
         return {
             "options": dict(self.options),
             "lines": (self.last if self.last != current else []) + current,
-            **({"pioneerFun": self.pioneer_fun} if self.pioneer_fun_enabled and self.pioneer_fun else {}),
         }

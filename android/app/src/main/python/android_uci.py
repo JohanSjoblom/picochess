@@ -40,7 +40,7 @@ def create_artwork_capture(launcher, provider, capabilities=frozenset()):
             if (getattr(launcher, "viewerNeedsTelemetry", lambda _: True)(provider)
                     and getattr(launcher, "viewerLevelConfig", lambda _: None)(provider)):
                 from android_uci_artwork import UciArtwork
-                return UciArtwork(pioneer_fun='structured-position-telemetry-v1' in capabilities)
+                return UciArtwork()
         except Exception:
             log.warning("Optional UCI artwork capture unavailable")
     return None
@@ -89,13 +89,6 @@ class AndroidTransport:
         self._process = process
         self._protocol = protocol
         self._artwork = artwork
-        from android_historic_art import HistoricCapture
-        from android_viewer_capabilities import historic_protocol
-        role=historic_protocol(capabilities) if verified_heritage else None
-        self._historic = HistoricCapture(role,self._loop,lambda b:protocol.pipe_data_received(1,b)) if role else None
-        from android_turk_order import TurkCapture
-        if verified_heritage and 'presentation-order-v1' in capabilities:
-            self._historic=TurkCapture(self._loop,lambda b:protocol.pipe_data_received(1,b))
         self._returncode = None
         self._closed = False
         self._writes = asyncio.Queue(maxsize=64)
@@ -127,7 +120,6 @@ class AndroidTransport:
         try:
             self._writes.put_nowait(bytes(data))
             self._capture("in", bytes(data))
-            if self._historic:self._historic.input(bytes(data))
         except asyncio.QueueFull:
             self._failure = RuntimeError("UCI input queue overflow")
             self.kill()
@@ -155,7 +147,6 @@ class AndroidTransport:
         if self._returncode is not None or (self._closed and not force):
             return
         self._closed = True
-        if self._historic:self._historic.discard()
         self._loop.create_task(asyncio.to_thread(self._process.stop, force))
 
     async def _reader(self, fd):
@@ -163,14 +154,12 @@ class AndroidTransport:
             while True:
                 data = await self._loop.run_in_executor(self._io, self._process.read, fd)
                 if data is None or len(data) == 0:
-                    if fd==1 and self._historic:self._historic.eof()
                     return
                 # JNI's 'byte' is signed; normalize payload bytes before python-chess framing.
                 payload = bytes((n & 255 for n in data))
                 if fd == 1:
                     self._capture("out", payload)
-                if fd==1 and self._historic:self._historic.output(payload)
-                else:self._protocol.pipe_data_received(fd, payload)
+                self._protocol.pipe_data_received(fd, payload)
         except Exception as exc:
             self._failure = exc
             self.kill()
@@ -337,7 +326,7 @@ async def configure_bundled_syzygy(protocol, directory):
         await protocol.ping()
 
 
-def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None, dos=None, pgn=None):
+def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None, pgn=None):
     from uci.engine import UciEngine, CooperativeUciProtocol, PlayingContinuousAnalysis
 
     allowed = {str(Path(x).resolve()) for x in allowed_files}
@@ -351,7 +340,7 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None,
     viewer_metadata_discovery=ReadOnlyDiscovery()
 
     async def force_kill(self):
-        if getattr(self, "_android_retro_transport", False) or getattr(self, "_android_dos_transport", False) or getattr(self, "_android_pgn_transport", False):
+        if getattr(self, "_android_retro_transport", False) or getattr(self, "_android_pgn_transport", False):
             if self.transport:
                 self.transport.kill()
                 await self._wait_for_transport_exit(3.0)
@@ -361,17 +350,13 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None,
     async def open_local(self):
         file = str(Path(self.file).resolve())
         rid = retro.launch_id_for(file) if retro else None
-        did = dos.launch_id_for(file) if dos else None
         pid = pgn.launch_id_for(file) if pgn else None
         self._android_pgn_transport = bool(pid)
-        self._android_dos_transport = bool(did)
         id = oex_imports.launch_id_for(file) if oex_imports else None
         self._android_retro_transport = bool(rid)
         self._android_retro_artwork_available = False
         if pid:
             process = pgn.open()
-        elif did:
-            process = dos.open(did)
         elif rid:
             menu = retro.menu
             artwork = bool(menu.get_engine_rdisplay()) if menu is not None else False
@@ -388,7 +373,7 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None,
             raise PermissionError("Engine not in Android's installed catalog")
         revision = getattr(process, "engineRevision", None)
         self._android_executable_revision = str(revision()) if revision else None
-        if rid or did or pid:
+        if rid or pid:
             from chess.engine import UciProtocol
             self.engine = UciProtocol()
         else:
@@ -406,13 +391,13 @@ def install(launcher, allowed_files, oex_imports=None, *, syzygy_directory=None,
         self.transport = AndroidTransport(process, self.engine, artwork, id,
                                           verified_heritage=self._android_heritage_view, capabilities=self._android_viewer_capabilities)
         try:
-            await asyncio.wait_for(self.engine.initialize(), 82 if rid else (100 if did == "gambit-dos-original" else (45 if did else 10)))
+            await asyncio.wait_for(self.engine.initialize(), 82 if rid else 10)
             if rid:
                 self._android_retro_artwork_available = bool(process.hasArtworkView())
             if id is not None:
                 from android_engine_view import install_own_book
                 install_own_book(self, oex_imports, id)
-            if not rid and not did and id is None and file in allowed:
+            if not rid and id is None and file in allowed:
                 await asyncio.wait_for(configure_bundled_syzygy(self.engine, syzygy_path), 5)
         except BaseException:
             self.transport.close()

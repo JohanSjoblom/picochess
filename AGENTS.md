@@ -424,12 +424,17 @@ Keep this boundary intact when changing analysis behavior:
   selected engine analyser. It uses `need_engine_analyser()` and
   `state.get_move_check_board()` to start engine `ContinuousAnalysis` with
   `FLOAT_ENGINE_MAX_ANALYSIS_DEPTH`, or to stop it when tutor, PGN mode,
-  engine-thinking, startup-idle, or stale-position rules say it is not needed.
+  engine-turn, startup-idle, or stale-position rules say it is not needed.
 - Tutor analysis is managed by `picotutor`; `_start_or_stop_analysis_as_needed()`
   only starts or stops the selected main engine analyser.
-- Do not start engine `ContinuousAnalysis` while the playing engine is thinking
-  about its move. Use `get_thinking_analysis()` / `PlayingContinuousAnalysis`
-  for that path.
+- In playing modes (`eng_plays()`), selected-engine `ContinuousAnalysis` may
+  run only on the user's turn. Use `state.is_user_turn()` for this decision.
+  `engine.is_thinking()` can already be false while `Event.BEST_MOVE` is
+  still queued and the game still holds the old position (#707). During the
+  search, read `PlayingContinuousAnalysis` through `get_thinking_analysis()`.
+- Keep the `done_computer_fen` guard while an announced move awaits physical
+  confirmation. PicoTutor may already analyse the resulting position on its
+  own board while the selected engine's `ContinuousAnalysis` stays stopped.
 - In the normal user-turn path with Tutor active, `analyse()` reads Tutor output
   for the web Tutor line and leaves selected-engine `ContinuousAnalysis`
   stopped. The web Engine line retains the final snapshot published directly by

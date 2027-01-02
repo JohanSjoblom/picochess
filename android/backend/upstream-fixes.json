@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "policy": "Preserve approved shared-core fixes until the selected upstream source demonstrably contains them. Exact anchors only; unexpected or partial upstream rewrites stop staging for review. Issue/PR closure is not proof of inclusion.",
+  "fixes": [
+    {
+      "id": "picochess-701",
+      "issue": "https://github.com/JohanSjoblom/picochess/issues/701",
+      "file": "mainloop.py",
+      "scope": "temporary shared-core correction already shipped in Android",
+      "baseline_commit": "c4bb7f98ae2e25f5972d9c2c95aac7714c86e957",
+      "description": "Keep selected engine label while ENGINE_READY is queued",
+      "operations": [
+        {
+          "before": "            self.state.engine_text = self.state.dgtmenu.get_current_engine_name()",
+          "after": "            # ENGINE_READY may still be queued on the DGT consumer.\n            if not engine_fallback:\n                self.state.engine_text = event.eng.get(\"text\") or event.eng_text"
+        }
+      ],
+      "tests": [
+        "Tests/test_upstream_fixes.py"
+      ],
+      "upstream_status": "Determine from the exact selected source; remote issue state is not assumed."
+    },
+    {
+      "id": "picochess-700",
+      "issue": "https://github.com/JohanSjoblom/picochess/issues/700",
+      "file": "mainloop.py",
+      "scope": "temporary shared-core correction already shipped in Android",
+      "baseline_commit": "c4bb7f98ae2e25f5972d9c2c95aac7714c86e957",
+      "description": "Reject an announced engine move superseded during asynchronous execution",
+      "operations": [
+        {
+          "before": "                        game_copy = self.state.game.copy()\n                        game_copy.push(event.move)\n                        self._prepare_engine_move(\n                            game_copy,\n                            event.move,\n",
+          "after": "                        announced_game = self.state.game\n                        announced_key = (self.state.game_generation, announced_game.fen(), event.move)\n                        game_copy = self.state.game.copy()\n                        game_copy.push(event.move)\n                        self._prepare_engine_move(\n                            game_copy,\n                            event.move,\n"
+        },
+        {
+          "before": "                            await asyncio.sleep(0.5)\n                            # Push the move and sync variant boards (e.g. 3check counter)\n",
+          "after": "                            await asyncio.sleep(0.5)\n                            # New Game, take-back, set position or an engine change may have\n                            # run while the move was only announced. Never push it onto\n                            # another position; the interrupting event owns the state now.\n                            if self.state.game is not announced_game or announced_key != (\n                                self.state.game_generation,\n                                self.state.game.fen(),\n                                self.state.done_move,\n                            ):\n                                logger.info(\"engine move [%s] became stale before execution\", event.move)\n                                return\n                            # Push the move and sync variant boards (e.g. 3check counter)\n"
+        }
+      ],
+      "tests": [
+        "Tests/test_upstream_fixes.py"
+      ],
+      "upstream_status": "Determine from the exact selected source; remote issue state is not assumed."
+    },
+    {
+      "id": "picochess-706-node-menu",
+      "issue": "https://github.com/JohanSjoblom/picochess/pull/706",
+      "file": "configuration.py",
+      "scope": "temporary shared-core correction already shipped in Android .213; restored after Code220 regression",
+      "baseline_commit": "c97c6c195d02dcfc4f1124078c7de9155002a113",
+      "description": "Node configuration supports 0 through 500 thousand nodes",
+      "operations": [
+        {
+          "before": "            choices=range(0, 99),\n            help=\"search nodes per move for the engine",
+          "after": "            choices=range(0, 501),\n            help=\"search nodes per move for the engine"
+        }
+      ],
+      "tests": [
+        "Tests/test_upstream_fixes.py"
+      ],
+      "upstream_status": "Determine from exact selected source; remote PR state is not assumed."
+    },
+    {
+      "id": "picochess-706-node-limit",
+      "issue": "https://github.com/JohanSjoblom/picochess/pull/706",
+      "file": "uci/engine.py",
+      "scope": "temporary shared-core correction already shipped in Android .213; restored after Code220 regression",
+      "baseline_commit": "c97c6c195d02dcfc4f1124078c7de9155002a113",
+      "description": "Translate plural menu node count from thousands, preserve legacy singular node and explicit UCI options",
+      "operations": [
+        {
+          "before": "            if \"node\" in time_dict and int(time_dict[\"node\"]) > 0:\n                limit.nodes = int(time_dict[\"node\"])\n",
+          "after": "            if \"nodes\" in time_dict and int(time_dict[\"nodes\"]) > 0:\n                limit.nodes = int(time_dict[\"nodes\"]) * 1000\n            elif \"node\" in time_dict and int(time_dict[\"node\"]) > 0:\n                limit.nodes = int(time_dict[\"node\"])\n"
+        }
+      ],
+      "tests": [
+        "Tests/test_upstream_fixes.py"
+      ],
+      "upstream_status": "Determine from exact selected source; remote PR state is not assumed."
+    },
+    {
+      "id": "picochess-707",
+      "issue": "https://github.com/JohanSjoblom/picochess/pull/707",
+      "file": "mainloop.py",
+      "scope": "temporary shared-core correction already shipped in Android .213; restored after Code220 regression",
+      "baseline_commit": "c97c6c195d02dcfc4f1124078c7de9155002a113",
+      "description": "Suppress separate engine watcher throughout the engine turn even before BEST_MOVE publication",
+      "operations": [
+        {
+          "before": "        engine_thinking = bool(self.engine and self.engine.is_thinking())\n        # reverse the first if in analyse(), meaning: it does not use tutor analysis\n        result = not (\n            self.is_coach_analyser()\n            and self._require_picotutor().can_use_coach_analyser()\n        )\n        # skip engine analyser when engine is thinking about its move\n        # (engine play will get info from PlayingContinuousAnalyser instead)\n        result = result and not (self.eng_plays() and not self.state.is_user_turn() and engine_thinking)\n",
+          "after": "        # reverse the first if in analyse(), meaning: it does not use tutor analysis\n        result = not (\n            self.is_coach_analyser()\n            and self._require_picotutor().can_use_coach_analyser()\n        )\n        # Skip engine analyser on the engine turn: PlayingContinuousAnalysis owns it.\n        # Do not ask is_thinking() here. It is already False when the search is done\n        # but BEST_MOVE has not updated the board yet, so the position is still stale.\n        result = result and not (self.eng_plays() and not self.state.is_user_turn())\n",
+          "equivalent_after": [
+            "        # reverse the first if in analyse(), meaning: it does not use tutor analysis\n        result = not (\n            self.is_coach_analyser()\n            and self._require_picotutor().can_use_coach_analyser()\n        )\n        # PlayingContinuousAnalysis owns the engine turn. A just-finished\n        # playing task may already report idle before its BEST_MOVE event has\n        # updated the board. Never start a watching analyser on that stale\n        # engine-turn position (or overlap the following user-turn Tutor).\n        result = result and not (self.eng_plays() and not self.state.is_user_turn())\n"
+          ]
+        }
+      ],
+      "tests": [
+        "Tests/test_upstream_fixes.py"
+      ],
+      "upstream_status": "Determine from exact selected source; remote PR state is not assumed."
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+# PicoChess Original für Android: Abgleich mit Mac und Pi
+Stand: 20. Dezember 2026 · Android-Testbuild 0.1.1 · Johan-Commit 7bb1adae2838d05e81299635d9f867534ba61a17
+
+## Bestätigt
+- Auf dem Chessnut Evo: Dirk hat den originalen PicoChess-Webclient gesehen. Die ausprobierten Grundfunktionen und die Sprachausgabe scheinen laut seinem ersten Test zu funktionieren. Das ist noch keine Abnahme aller Menüs oder der Hardware.
+- Separat auf dem Mac erneut geprüft: originaler Webclient in 400 × 1200, Zahnrad → System → PicoChess.ini, sichtbare Uhr und Brett, e2–e4 mit echtem Stockfish-Gegenzug sowie originale OGG-Nachricht des Servers. Der Browser war absichtlich stumm; das hörbare Audio ist Dirks Gerätebeobachtung. Der Android-Python-Adapter bestand separat seinen Mac-Test mit derselben Original-Oberfläche und echter UCI-Anbindung.
+- Die laufende App und die 0.1.1-APK blieben unverändert.
+
+## Priorität 1: Partien und Bedienung
+1. Auf dem Evo Uhr, New Game, Rücknahme, Analyse und die tatsächliche Antippbarkeit im Hochformat testen. Deutsch/Englisch, Zeit und Thema ändern, bewusst beenden und nach erneutem Start vergleichen. Getrennt testen, ob Beenden und Wegwischen Dienst und Engine stoppen. Bestehende Anforderung: kein automatischer Neustart, keine Engine im Hintergrund.
+2. PGN-Ein-/Ausgabe prüfen. Der Original-Webclient erzeugt beim Download einen data:-Link zur Datei game.pgn; die Android-Hülle hat keinen eigenen Download-Handler. Aufnahme ins Abnahmeprotokoll, nicht als Gerätefehler bestätigt. Falls nötig, nur den Dateiübergang über Androids Dateiauswahl ergänzen; ursprüngliche PGN-Erzeugung und Bedienung behalten. Vor dem Auslösen eines Dokumentdialogs auch mit dem Beenden-beim-App-Wechsel-Verhalten abgleichen.
+3. Books: ObookSrv-Daten und Varied sind bereits im Paket, aber die Auswahl ist kleiner als am Mac. Konkrete Abweichung im Code: die Buchauswahl im Webclient liegt in localStorage. Der interne Server erhält pro Start einen neuen Port, damit ändert sich der Speicherbereich der WebView. Für dauerhafte Wahl einen kleinen app-privaten Speicherweg ergänzen; die sichere Loopback-Bindung nicht dafür aufweichen. Test: abweichendes Browser-Buch wählen, beenden, neu starten, Auswahl bleibt erhalten. Die Engine-Buchwahl in der INI ist davon getrennt.
+
+## Priorität 2: näher an den Lieferumfang am Mac
+- Originalstimmen im Paket: Deutsch Christina und Gust, Englisch Christina und Beeper. Katalog und tatsächliche Clips bestätigt. Weitere Original-Sprachpakete können modular ergänzt werden, ohne neue TTS-Engine oder Systemdialoge. Größe vor dem Einpacken prüfen.
+- Books ist nicht Games. Der Games-Reiter fragt im Original einen separaten Dienst auf Port 7778 ab. Im Android-Paket fehlt dieser Dienst samt Datenbank; die WebView lässt außerdem nur den internen App-Port zu. Für dieselbe Oberfläche den bestehenden JSON-Vertrag an einen positionsbasierten, app-privaten Endpunkt unter demselben Port anbinden. Datenquelle und Umfang vorab prüfen; niemals eine leere Datenbank als funktionierende Funktion ausgeben.
+- Engine und E-Board: Dieser Original-Build liefert Stockfish und startet ohne E-Board. OEX, Chestnut Go und DGT sind hier noch nicht eingebunden; die Vorarbeiten stammen aus dem separaten Technikprototyp. Die direkte integrierte Brettanbindung des Evo ist ein eigener Weg, nicht Chestnut-Go-Bluetooth. Brettadapter einzeln testen; anschließend über Johans bestehendes Menü in dieselbe App integrieren. Keine extra Schachoberfläche und keine separaten Versionen pro Brett.
+- Upstream-Updates über fixierte Commits und separat gehaltene Android-Adapter. Reproduzierbaren Build erst dann als einfacher Ein-Klick-Workflow abnehmen, wenn auch Prüfung und kontrolliertes Aktualisieren der Ressourcen dazugehören.

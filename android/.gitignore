@@ -1,0 +1,48 @@
+# The repository's Python-oriented src/ rule would hide the Android project.
+!/app/src/
+
+# Android build output and local configuration.
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+Testbuilds/
+Tests/Pruefberichte/
+
+# Prepared build inputs from Dirk's developer ZIP, kept locally. Regenerate
+# or obtain matching inputs before building from a fresh checkout.
+/app/src/main/jniLibs/
+/app/src/main/assets/picochess-core.payload
+/app/src/main/assets/picochess-core.payload-*-backup
+/app/src/main/assets/picochess-core.popup-tmp
+/app/src/main/assets/retro/mame-support.zip
+/packaging/wheels/*.whl
+
+# Private test audio and artwork media from the handoff.
+/packaging/narrator/**/*.ogg
+/Tests/**/*.png
+# Independent OEX experiments are retained locally for reference.
+/handoff/OEX sources/
+
+# DOS runtime (js-dos, Pyodide, python-chess) and its packed payload. These
+# third-party files are part of the APK. No DOS programs are in either place.
+/app/src/main/assets/dos-browser.payload
+/dos-browser/pyodide/
+/dos-browser/python-chess.zip
+/dos-browser/dos-runtime/fflate.js
+/dos-browser/dos-runtime/emulators.js
+/dos-browser/dos-runtime/wdosbox.*
+/dos-browser/dos-runtime/wlibzip.*
+
+# Optional Novag Robot recordings; the app runs without them.
+/app/src/main/assets/retro/novag-mechanical/*.wav
+
+# Additional local-only developer and media inputs.
+/Stimmen für den Bau/
+/Tests/EngineShortcutEvidence/
+/Johan-Update.log
+/Sicherung vor */
+/packaging/narrator/**/*.mp3

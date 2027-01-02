@@ -1,0 +1,443 @@
+--- a/mainloop.py
++++ b/mainloop.py
+@@ -2519,6 +2519,8 @@
+             self.state.done_move = chess.Move.null()
+             game_end = self.state.check_game_state()
+             game_generation = self.state.game_generation
++            if not game_end:
++                await self._publish_committed_engine_material()
+             if game_end:
+                 await self.update_elo(game_end.result)
+                 self.state.legal_fens = []
+@@ -2645,6 +2647,8 @@
+ 
+             game_end = self.state.check_game_state()
+             game_generation = self.state.game_generation
++            if not game_end:
++                await self._publish_committed_engine_material()
+             if game_end:
+                 if self.state.interaction_mode == Mode.ENGINE_MATCH:
+                     logger.info("REMOTE match completed at local terminal position")
+@@ -3291,12 +3295,22 @@
+                                         self.state.user_move_revision, self.state.done_computer_fen,
+                                     ))
+ 
++                        live_ply = live_game.ply()
++
++                        def finish_current():
++                            # Ein begonnenes Zwiegespraech darf die Antwort des Gegners ueberdauern, sonst nichts.
++                            return (live_game is self.state.game and generation==self.state.game_generation
++                                    and live_ply<=self.state.game.ply()<=live_ply+1
++                                    and not self.online_mode() and getattr(self.state.interaction_mode,"name","") != "EXTERNAL"
++                                    and not self.state.takeback_active and not self.state.automatic_takeback)
++
+                         clip = PILOT.proposal(
+                             snapshot, ((generation, id(live_game)), live_game.ply(), user_move_revision),
+                             still_current, any(isinstance(m, Message.PICOTUTOR_MSG)
+                                                for m, _ in pending_picotutor_msgs),
+                             opening=opening_info, standard_start=pilot_early,
+                             first_move=live_game.move_stack[0].uci() if live_game.move_stack else None,
++                            finish_current=finish_current,
+                         )
+                         if clip:
+                             pending_picotutor_msgs.append((clip, None))
+@@ -3540,12 +3554,83 @@
+             await DisplayMsg.show(message)
+         return opening_handled
+ 
++    def _material_feedback(self, user_move_owner=None, *, strong=False):
++        if not self.pico_talker or not narrator_prefs()[0]:return None
++        game=self.state.game
++        generation=self.state.game_generation
++        revision=self.state.user_move_revision
++        fen=self.state.get_fen()
++        def current():
++            return (game is self.state.game and generation==self.state.game_generation
++                    and revision==self.state.user_move_revision and fen==self.state.get_fen()
++                    and self.state.game_started and bool(game.move_stack)
++                    and self.state.interaction_mode in (Mode.NORMAL,Mode.BRAIN,Mode.TRAINING)
++                    and self.state.variant=="chess" and not self.state.position_mode
++                    and not self.online_mode() and not self.pgn_mode()
++                    and not self.state.takeback_active and not self.state.automatic_takeback
++                    and not self.state.done_computer_fen and not self.state.game_declared
++                    and not game.is_game_over()
++                    and (user_move_owner is None or user_move_task_matches_position(
++                        *user_move_owner,self.state.game,self.state.get_fen(),
++                        self.state.user_move_revision,self.state.done_computer_fen)))
++        if not current():return None
++        return PILOT.material_proposal(game,((generation,id(game)),game.ply(),revision),current,strong=strong)
++
++    async def _publish_committed_engine_material(self):
++        # Called after real display publication and board commit, never on a
++        # computer move merely offered for physical execution.
++        clip=self._material_feedback()
++        if clip and clip.still_current():await self.pico_talker.add_to_queue(clip.released())
++
+     async def _deliver_picotutor_messages(
+         self,
+         pending_messages: list[tuple[Message | Clip, float | None]],
+         user_move_owner: tuple[chess.Move, str, int] | None = None,
+     ) -> None:
+         """Send queued feedback while its user move still owns the position."""
++        if user_move_owner is not None:
++            # Existing analyzed/tactical feedback has first priority; this
++            # independent fallback also works with Tutor and Watcher disabled.
++            mark=next((str(getattr(m,"eval_str","")) for m,_ in pending_messages
++                       if str(getattr(m,"eval_str","")) in ("??","?")),"")
++            strong=any(isinstance(m,Clip) for m,_ in pending_messages) or bool(mark and narrator_prefs()[1])
++            strong=strong or should_auto_takeback_mame_blunder(self.state.interaction_mode,self.emulation_mode(),mark,self.state.last_move==user_move_owner[0])
++            material_clip=self._material_feedback(user_move_owner,strong=strong)
++            if material_clip:pending_messages.append((material_clip,None))
++        # Supplemental Narrator fallback on the actual committed user-move delivery seam.
++        # Authoritative Tutor '?'/'??' at High is not randomized. Other neutral fillers retain rate.
++        if (user_move_owner is not None and narrator_prefs()[0]
++                and not any(isinstance(m,Clip) for m,_ in pending_messages)
++                and not self.online_mode() and not self.pgn_mode()
++                and self.state.interaction_mode in (Mode.NORMAL,Mode.BRAIN,Mode.TRAINING)
++                and self.state.variant=="chess" and not self.state.game.is_game_over()):
++            generic_game=self.state.game
++            generic_generation=self.state.game_generation
++            generic_mark=next((str(getattr(m,"eval_str","")) for m,_ in pending_messages if str(getattr(m,"eval_str","")) in ("??","?")),"")
++            def generic_current():
++                return (generic_game is self.state.game and generic_generation==self.state.game_generation
++                        and not self.online_mode() and not self.pgn_mode()
++                        and self.state.interaction_mode in (Mode.NORMAL,Mode.BRAIN,Mode.TRAINING)
++                        and not self.state.takeback_active and not self.state.automatic_takeback
++                        and not should_auto_takeback_mame_blunder(self.state.interaction_mode,self.emulation_mode(),generic_mark,self.state.last_move==user_move_owner[0])
++                        and not self.state.game.is_game_over()
++                        and user_move_task_matches_position(*user_move_owner,self.state.game,self.state.get_fen(),
++                                                             self.state.user_move_revision,self.state.done_computer_fen))
++            generic_ply=generic_game.ply()
++            def generic_finish():
++                # Ein begonnenes Zwiegespraech darf die Antwort des Gegners ueberdauern, sonst nichts.
++                return (generic_game is self.state.game and generic_generation==self.state.game_generation
++                        and generic_ply<=self.state.game.ply()<=generic_ply+1
++                        and not self.online_mode() and getattr(self.state.interaction_mode,"name","") != "EXTERNAL"
++                        and not self.state.takeback_active and not self.state.automatic_takeback)
++            if generic_current():
++                generic_clip=PILOT.generic_confirmed_proposal(((generic_generation,id(generic_game)),generic_game.ply(),user_move_owner[2]),generic_current,mark=generic_mark,finish_current=generic_finish)
++                if generic_clip:
++                    logger.info("Narrator confirmed move reaction topic=%s ply=%s mark=%s",generic_clip.category,generic_game.ply(),generic_mark)
++                    pending_messages.append((generic_clip,None))
++                elif generic_mark:
++                    logger.info("Narrator confirmed mark=%s ply=%s, no eligible new clip",generic_mark,generic_game.ply())
++
+         if not pending_messages:
+             return
+         for message, delay in pending_messages:
+@@ -6446,7 +6531,7 @@
+                             and fresh_game.ply()==0 and not self.online_mode() and not self.pgn_mode()
+                             and getattr(self.state.interaction_mode,"name","") != "EXTERNAL")
+                 if self.pico_talker and start_current():
+-                    clip=PILOT.start_proposal(((fresh_generation,id(fresh_game)),0,self.state.user_move_revision),start_current)
++                    clip=PILOT.start_proposal(((fresh_generation,id(fresh_game)),0,self.state.user_move_revision),start_current,explicit_new_game=bool(newgame))
+                     if clip:await self.pico_talker.add_to_queue(clip.released())
+                 if "no_player" not in self.opp_user and "no_user" not in self.own_user:
+                     await self.switch_online()
+@@ -7480,6 +7565,8 @@
+ 
+                             game_end = self.state.check_game_state()
+                             game_generation = self.state.game_generation
++                            if not game_end:
++                                await self._publish_committed_engine_material()
+                             if game_end:
+                                 await self.update_elo(game_end.result)
+                                 self.state.legal_fens = []
+--- a/picotalker.py
++++ b/picotalker.py
+@@ -60,6 +60,7 @@
+ SOX_PLAY_TIMEOUT = 12.0
+ SOX_PLAY_KILL_TIMEOUT = 1.0
+ REPLAYGAIN_TRACK_GAIN_RE = re.compile(rb"REPLAYGAIN_TRACK_GAIN=([+-]?\d+(?:\.\d+)?)\s*dB", re.IGNORECASE)
++REPLAYGAIN_TRACK_PEAK_RE = re.compile(rb"REPLAYGAIN_TRACK_PEAK=(\d+(?:\.\d+)?)", re.IGNORECASE)
+ WHITE_WIN_RESULTS = frozenset(
+     {
+         GameResult.WIN_WHITE,
+@@ -297,8 +298,14 @@
+                         continue
+                     voice_file = clip.path
+                     logger.info("Narrator playback start topic=%s", clip.category)
++                    if clip.parts:
++                        from dialogue_sequence import android_sequence
++                        await android_sequence(self,clip,narrator_prefs)
++                        continue
+                     from commentator_audio import web_player
+-                    await web_player(self,clip,narrator_prefs)
++                    from narrator_text import send_selected, voice_prefs
++                    if await send_selected(self,clip,narrator_prefs):
++                        await web_player(self,clip,lambda:voice_prefs(narrator_prefs))
+                     continue
+                 # Audio routing scenarios:
+                 # 1) web-audio-backend-remote disabled: local native/sox playback only.
+@@ -358,11 +365,30 @@
+         else:
+             mime_type = "application/octet-stream"
+         try:
+-            encoded = base64.b64encode(Path(voice_file).read_bytes()).decode("ascii")
++            data = Path(voice_file).read_bytes()
++            encoded = base64.b64encode(data).decode("ascii")
+         except OSError as os_exc:
+             logger.debug("web audio encode failed for %s: %s", voice_file, os_exc)
+             return None
+-        return {"mime_type": mime_type, "base64": encoded, "rate": speed_factor}
++        clip = {"mime_type": mime_type, "base64": encoded, "rate": speed_factor}
++        # Vorbis ReplayGain is not universally honored by HTML audio decoding.
++        # Native PCM applies the same track gain separately; don't alter samples.
++        if suffix == ".ogg":
++            match = REPLAYGAIN_TRACK_GAIN_RE.search(data)
++            if match:
++                try:
++                    db = float(match.group(1).decode("ascii"))
++                    if -60 <= db <= 24:
++                        gain = 10 ** (db / 20)
++                        peak_match = REPLAYGAIN_TRACK_PEAK_RE.search(data)
++                        peak = float(peak_match.group(1).decode("ascii")) if peak_match else None
++                        if peak is not None and 0 < peak <= 16:
++                            gain = min(gain, 1.0 / peak)
++                            clip["peak"] = peak
++                        clip["gain"], clip["gain_db"] = gain, db
++                except (ValueError, OverflowError):
++                    pass
++        return clip
+ 
+     def _sound_cache_get(self, key):
+         entry = self.sound_cache.get(key)
+--- a/server.py
++++ b/server.py
+@@ -1304,6 +1304,16 @@
+             self.write({"success": False, "error": "This system action is available only on Linux"})
+             return
+ 
++        if action == "narrator_audio_ack":
++            # Only the on-device Android WebView may complete an already-pending
++            # random Narrator pair token. This action never issues chess commands.
++            from dialogue_sequence import acknowledge
++            try:local=ipaddress.ip_address(self.request.remote_ip).is_loopback
++            except ValueError:local=False
++            if not local:
++                self.set_status(403);return
++            ok=acknowledge(self.get_argument("tag",""),self.get_argument("status",""))
++            self.write({"success":bool(ok)});return
+         if action == "broadcast":
+             if not await _require_auth_if_remote(self, "Broadcast"):
+                 return
+@@ -2899,15 +2909,19 @@
+         ]
+         self.set_header("Content-Type", "application/json")
+         for key, default, help_text in (
+-                ("narrator-voice", "off", "On-device game commentary: Nicole, HAL, Dmitri, Maurice, Yasser, John or Danny. Watcher analysis must stay enabled."),
+-                ("narrator-watcher-voice", "off", "Automatic Watcher announcements alongside Nicole, HAL, Dmitri, Maurice, Yasser, John or Danny: off (default) or on. Ignored when Narrator is off. Does not disable analysis or requested Coach advice."),
++                ("narrator-voice", "off", "On-device game commentary: Nicole, HAL, Dmitri, Maurice, Yasser, John, Danny, Yasser & John, or Danny & Nicole. Watcher analysis must stay enabled."),
++                ("narrator-watcher-voice", "off", "Automatic Watcher announcements alongside Nicole, HAL, Dmitri, Maurice, Yasser, John, Danny, Yasser & John, or Danny & Nicole: off (default) or on. Ignored when Narrator is off. Does not disable analysis or requested Coach advice."),
+                 ("narrator-long-comments", "off", "Permit longer reviewed idle remarks; ordinary voice unchanged."),
++                ("narrator-output", "voice", "Narrator output: voice, text, or both. Normal move and Tutor speech unaffected."),
+                 ("narrator-frequency", "medium", "Narrator commentary frequency: low, medium (default), or high. Important chess events are still announced.")):
+             row = next((row for row in payload if row["key"] == key), None)
+             if row is None:
+                 payload.append({"key": key, "value": default, "enabled": True, "help": help_text})
+             else:
+                 row["help"] = help_text
++                if key == "narrator-output":
++                    value = str(row["value"]).strip().lower()
++                    row["value"] = value if value in ("voice", "text", "both") else default
+                 if key == "narrator-frequency":
+                     value = str(row["value"]).strip().lower()
+                     row["value"] = value if value in ("low", "medium", "high") else default
+--- a/web/picoweb/static/js/app.js
++++ b/web/picoweb/static/js/app.js
+@@ -141,6 +141,80 @@
+ var backendAudioPlaying = false;
+ var backendAudioElement = null;
+ var backendNarratorId = null;
++var backendAudioContext = null;
++var backendAudioGraph = null;
++
++// Keep normal HTML media playback, including playbackRate/pitch and OS volume.
++// Attenuation needs no WebAudio context. Amplification needs a GainNode.
++function releaseBackendAudioGraph(element) {
++    if (!backendAudioGraph || backendAudioGraph.element !== element) return;
++    try { backendAudioGraph.source.disconnect(); } catch (_) {}
++    try { backendAudioGraph.node.disconnect(); } catch (_) {}
++    backendAudioGraph = null;
++}
++
++function audioClipGain(clip) {
++    if (typeof clip.gain !== 'number' || !Number.isFinite(clip.gain)) return 1;
++    var gain = Math.max(0, Math.min(16, clip.gain));
++    if (typeof clip.peak === 'number' && Number.isFinite(clip.peak) && clip.peak > 0) {
++        gain = Math.min(gain, 1 / clip.peak);
++    }
++    return gain;
++}
++
++async function prepareBackendAudioGain(element, clip) {
++    var gain = audioClipGain(clip);
++    if (gain <= 1) {
++        element.volume = gain;
++        return;
++    }
++    var Context = window.AudioContext || window.webkitAudioContext;
++    if (!Context) return;  // never create a muted-but-connected media element
++    try {
++        if (!backendAudioContext || backendAudioContext.state === 'closed') backendAudioContext = new Context();
++        var context = backendAudioContext;
++        // A paused or unavailable context must never stall the speech queue.
++        if (context.state !== 'running') {
++            await Promise.race([context.resume(), new Promise(function (_, reject) {
++                setTimeout(function () { reject(new Error('Audio context resume timeout')); }, 1500);
++            })]);
++        }
++        if (backendAudioElement !== element || context.state !== 'running') return;
++        // Guard positive gain using actual decoded PCM, not blindly trusting metadata.
++        var raw = Uint8Array.from(atob(clip.base64), function (c) { return c.charCodeAt(0); });
++        var pcm = await Promise.race([context.decodeAudioData(raw.buffer), new Promise(function (_, reject) {
++            setTimeout(function () { reject(new Error('Audio decode timeout')); }, 1500);
++        })]);
++        if (backendAudioElement !== element) return;
++        var peak = 0;
++        for (var c = 0; c < pcm.numberOfChannels; c++) {
++            var samples = pcm.getChannelData(c);
++            for (var i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(samples[i]));
++        }
++        if (peak > 0) gain = Math.min(gain, 1 / peak);
++        if (gain <= 1) { element.volume = gain; return; }
++        var node = context.createGain();
++        node.gain.value = gain;
++        node.connect(context.destination);
++        var source;
++        try {
++            source = context.createMediaElementSource(element);
++            source.connect(node);
++        } catch (error) {
++            node.disconnect();
++            if (source) {
++                // A media source now owns element routing; revert safely to direct context.
++                try { source.connect(context.destination); } catch (_) {}
++                backendAudioGraph = {element: element, source: source, node: node};
++            }
++            return;
++        }
++        backendAudioGraph = {element: element, source: source, node: node};
++    } catch (_) {
++        // Preserve the clip and queue if context/decoding unavailable.
++        element.volume = 1;
++    }
++}
+ 
+ function isCurrentAudioMuted() {
+     if (webAudioMode === "backend") {
+@@ -180,17 +254,25 @@
+     }
+ }
+ 
++function ackNarratorPair(clip,status) {
++    if (clip && clip.narrator_group && clip.narrator_id && isPicoChessAndroidAudio()) {
++        fetch('/channel',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'narrator_audio_ack',tag:clip.narrator_id,status:status})}).catch(()=>{});
++    }
++}
+ function stopBackendAudioPlayback() {
++    backendAudioQueue.forEach(c=>ackNarratorPair(c,'cancelled'));
++    if(backendAudioElement)ackNarratorPair(backendAudioElement._narratorPair,'cancelled');
+     backendAudioQueue = [];
+     backendAudioPlaying = false;
+     if (backendAudioElement) {
++        releaseBackendAudioGraph(backendAudioElement);
+         backendAudioElement.pause();
+         backendAudioElement.src = "";
+         backendAudioElement = null;
+     }
+ }
+ 
+-function playNextBackendAudio() {
++async function playNextBackendAudio() {
+     if (picoAndroidAppPaused) return;
+     if (webAudioMode !== "backend" || backendAudioMuted || backendAudioPlaying || backendAudioQueue.length === 0) {
+         return;
+@@ -208,41 +290,51 @@
+         backendAudioElement.playbackRate = clip.rate;
+     }
+     var element = backendAudioElement;
+-    function done() {
++    element._narratorPair=clip.narrator_group ? clip : null;
++    function done(status) {
+         if (backendAudioElement !== element) return;
++        ackNarratorPair(clip,status);
++        releaseBackendAudioGraph(element);
+         backendAudioPlaying = false;
+         backendAudioElement = null;
+         backendNarratorId = null;
+         playNextBackendAudio();
+     }
+-    element.onended = done;
+-    element.onerror = done;
+-    var playPromise = backendAudioElement.play();
++    element.onended = function(){done("ended");};
++    element.onerror = function(){done("error");};
++    // Only positive gains await setup; cancellation or pause may occur while decoding.
++    if (audioClipGain(clip) > 1) await prepareBackendAudioGain(element, clip);
++    else element.volume = audioClipGain(clip);
++    if (backendAudioElement !== element) return;
++    var playPromise = element.play();
+     if (playPromise && typeof playPromise.catch === "function") {
+         playPromise.catch(function () {
+-            done();
++            done("error");
+         });
+     }
+ }
+ 
+ function cancelBackendNarrator(id) {
+     if (!id) return;
++    backendAudioQueue.forEach(c=>{if(c&&c.narrator_id===id)ackNarratorPair(c,'cancelled');});
+     backendAudioQueue = backendAudioQueue.filter(function (c) { return !c || c.narrator_id !== id; });
+     if (backendNarratorId !== id || !backendAudioElement) return;
+     var element = backendAudioElement;
++    ackNarratorPair(element._narratorPair,'cancelled');
+     backendAudioElement = null;
+     backendNarratorId = null;
+     backendAudioPlaying = false;
+     element.onended = element.onerror = null;
++    releaseBackendAudioGraph(element);
+     element.pause();
+     element.src = "";
+     playNextBackendAudio();
+ }
+ function queueBackendAudio(clip) {
+     if (clip && clip.narrator_cancel) { cancelBackendNarrator(clip.narrator_cancel); return; }
+-    if (picoAndroidAppPaused) return;
++    if (picoAndroidAppPaused) {ackNarratorPair(clip,'cancelled');return;}
+     if (webAudioMode !== "backend" || backendAudioMuted) {
+-        return;
++        ackNarratorPair(clip,'cancelled');return;
+     }
+     backendAudioQueue.push(clip);
+     playNextBackendAudio();
+--- a/web/picoweb/templates/settings.html
++++ b/web/picoweb/templates/settings.html
+@@ -282,13 +282,16 @@
+                 return ["on", "off"];
+             }
+             if (normalized === "narrator-voice") {
+-                return ["off", "nicole", "hal", "dmitri", "maurice", "yasser", "zugaddict", "danny"];
++                return ["off", "nicole", "hal", "dmitri", "maurice", "yasser", "zugaddict", "danny", "duo_yasser_john", "duo_danny_nicole"];
+             }
+             if (normalized === "narrator-watcher-voice") {
+                 return ["off", "on"];
+             }
+             if (normalized === "narrator-long-comments") {
+                 return ["off", "on"];
++            }
++            if (normalized === "narrator-output") {
++                return ["voice", "text", "both"];
+             }
+             if (normalized === "narrator-frequency") {
+                 return ["low", "medium", "high"];
+@@ -461,7 +464,7 @@
+                 options.forEach(function (optionValue) {
+                     var option = document.createElement("option");
+                     option.value = optionValue;
+-                    option.textContent = optionValue;
++                    option.textContent = entry.key === "narrator-voice" && optionValue === "duo_yasser_john" ? "Yasser & John" : entry.key === "narrator-voice" && optionValue === "duo_danny_nicole" ? "Danny & Nicole" : optionValue;
+                     valueInput.appendChild(option);
+                 });
+                 valueInput.value = (entry.value || "").trim().toLowerCase();

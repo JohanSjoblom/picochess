@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "rom_directory_seen": false,
+  "chessengine_plugin_candidate": false,
+  "profiles": [
+    {
+      "id": "mame/amsterd",
+      "machine": "amsterd",
+      "title": "Mephisto Amsterdam 1985",
+      "manifest": {
+        "media": [
+          "amsterd"
+        ],
+        "parents": [],
+        "unknown": [],
+        "software_lists": []
+      },
+      "direct_rom_candidate": false,
+      "media_not_seen_by_name": [
+        "amsterd"
+      ],
+      "artwork_candidate": false,
+      "interface_candidate": false,
+      "state": "inspection_only"
+    },
+    {
+      "id": "mame/dallas16",
+      "machine": "dallas16",
+      "title": "Mephisto Dallas 1986",
+      "manifest": {
+        "media": [
+          "dallas16",
+          "dallas32"
+        ],
+        "parents": [
+          "dallas32"
+        ],
+        "unknown": [],
+        "software_lists": []
+      },
+      "direct_rom_candidate": false,
+      "media_not_seen_by_name": [
+        "dallas16",
+        "dallas32"
+      ],
+      "artwork_candidate": false,
+      "interface_candidate": false,
+      "state": "inspection_only"
+    },
+    {
+      "id": "mame/mm4",
+      "machine": "mm4",
+      "title": "Mephisto MM IV 1987",
+      "manifest": {
+        "media": [
+          "mm4"
+        ],
+        "parents": [],
+        "unknown": [],
+        "software_lists": [
+          "mephisto_mm4"
+        ]
+      },
+      "direct_rom_candidate": false,
+      "media_not_seen_by_name": [
+        "mm4"
+      ],
+      "artwork_candidate": false,
+      "interface_candidate": false,
+      "state": "inspection_only"
+    },
+    {
+      "id": "mame/mm5",
+      "machine": "mm5",
+      "title": "Mephisto MM V 1990",
+      "manifest": {
+        "media": [
+          "mm5"
+        ],
+        "parents": [],
+        "unknown": [],
+        "software_lists": [
+          "mephisto_mm5"
+        ]
+      },
+      "direct_rom_candidate": false,
+      "media_not_seen_by_name": [
+        "mm5"
+      ],
+      "artwork_candidate": false,
+      "interface_candidate": false,
+      "state": "inspection_only"
+    },
+    {
+      "id": "mame/rebel5",
+      "machine": "rebel5",
+      "title": "Mephisto Rebel 5.0 1986",
+      "manifest": {
+        "media": [
+          "rebel5"
+        ],
+        "parents": [],
+        "unknown": [],
+        "software_lists": []
+      },
+      "direct_rom_candidate": false,
+      "media_not_seen_by_name": [
+        "rebel5"
+      ],
+      "artwork_candidate": false,
+      "interface_candidate": false,
+      "state": "inspection_only"
+    },
+    {
+      "id": "mame/roma32",
+      "machine": "roma32",
+      "title": "Mephisto Roma 1987",
+      "manifest": {
+        "media": [
+          "roma32"
+        ],
+        "parents": [],
+        "unknown": [],
+        "software_lists": []
+      },
+      "direct_rom_candidate": false,
+      "media_not_seen_by_name": [
+        "roma32"
+      ],
+      "artwork_candidate": false,
+      "interface_candidate": false,
+      "state": "inspection_only"
+    }
+  ],
+  "skipped_sections": [],
+  "transport": "unverified"
+}

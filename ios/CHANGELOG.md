@@ -1,3 +1,9 @@
+## 0.20.120 – direct E-board selection and automatic restart
+
+- The original System > EBoard menu and footer shortcut show the actual supported browser transports and active board. Selecting a board no longer opens a second board-type selector; Evo WLAN still requests its IPv4 address.
+- A confirmed change of board type restarts PicoChess once automatically. Ordinary cold starts, cancelled changes and connection failures preserve the normal start and recovery controls.
+- Built on the same core c97c6c1; no native iOS wrapper or private assets are included.
+
 ## 0.20.119 – paper artwork recovery
 
 - A stalled automatic paper-engine presentation cannot hold a finished best move indefinitely; intentional manual Step replay remains user-paced while its artwork is responsive.

@@ -358,16 +358,34 @@
       status.addEventListener('click',openEboardMenu);
       status.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openEboardMenu();}});
     }
-    // The original list has no WLAN board: add the Evo (needs its IP address) to that same list.
+    // Browser/native: preserve the original System > EBoard navigation and styling.
+    // Replace only this submenu's tiles with real supported transports. No INI action.
     const list=byId('ovl-sys-sub-content');
-    if(list&&parent!==window&&typeof parent.picoBrowserOpenBoardSettings==='function'){
-      new MutationObserver(()=>{
+    if(list&&parent!==window&&typeof parent.picoBrowserNativeBoardInfo==='function'){
+      const renderNativeBoardTiles=(force=false)=>{
         const grid=list.querySelector('.pico-sub-tile-grid');
-        if(!grid||grid.querySelector('[data-pwa-evo]')||![...grid.children].some(b=>b.textContent==='Certabo'))return;
-        const tile=document.createElement('button');tile.type='button';tile.className=[...grid.children].find(b=>b.textContent==='Certabo').className;tile.dataset.pwaEvo='1';tile.textContent='Chessnut Evo WLAN';
-        tile.addEventListener('click',()=>parent.picoBrowserOpenBoardSettings());
-        const empty=grid.querySelector('.pico-empty-tile');if(empty)empty.replaceWith(tile);else grid.appendChild(tile);
-      }).observe(list,{childList:true,subtree:true});
+        if(!grid||grid.dataset.nativeBoardGrid&&!force)return;
+        // Exact original EBoard category has DGT and Certabo labels; unrelated grids are untouched.
+        const labels=[...grid.children].map(b=>b.textContent.trim());
+        if(!grid.dataset.nativeBoardGrid&&(!labels.includes('DGT')||!labels.includes('Certabo')))return;
+        const info=parent.picoBrowserNativeBoardInfo();
+        grid.dataset.nativeBoardGrid='1';
+        const tiles=info.options.map(item=>{
+          const tile=document.createElement('button');tile.type='button';
+          tile.className='pico-sub-tile'+(info.current===item.mode?' selected':'');
+          tile.dataset.nativeBoardMode=item.mode;
+          tile.setAttribute('aria-pressed',String(info.current===item.mode));
+          const label=document.createElement('span');label.className='pico-sub-tile-label';label.textContent=item.label;tile.appendChild(label);
+          if(item.sub){const sub=document.createElement('span');sub.className='pico-sub-tile-sub';sub.textContent=item.sub;tile.appendChild(sub)}
+          if(item.disabled){tile.disabled=true;tile.style.opacity='0.45';}
+          else tile.addEventListener('click',async()=>{await parent.picoBrowserNativeBoardSelect(item.mode);if(grid.isConnected)renderNativeBoardTiles(true);});
+          return tile;
+        });
+        while(tiles.length<9){const tile=document.createElement('button');tile.className='pico-sub-tile pico-empty-tile';tile.setAttribute('aria-hidden','true');tile.tabIndex=-1;tiles.push(tile);}
+        grid.replaceChildren(...tiles);
+      };
+      new MutationObserver(()=>renderNativeBoardTiles()).observe(list,{childList:true,subtree:true});
+      renderNativeBoardTiles();
     }
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(install,0),{once:true});

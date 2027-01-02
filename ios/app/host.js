@@ -969,41 +969,128 @@ $('overlayPage')?.addEventListener('click',turnArtworkPage);
 if($('restart'))$('restart').hidden=PICO_CONFIG.showRestartControl!==true;
 $('restart')?.addEventListener('click',()=>{if(confirm('Restart PicoChess? The current test game will be lost.'))location.reload()});
 window.addEventListener('resize',()=>{if(visible)artwork(true)});
-// Board selection is an ordinary local preference, independent of engine selection.
-const BOARD_MODE_KEY='pico.board.mode.direct-wss'; // Do not auto-reuse former relay selection.
+// The original PicoChess E-Board tiles are the only board-type selector.
+// Browser/PWA transport boundary; the optional Evo WLAN helper is independent.
+const BOARD_MODE_KEY='pico.board.mode.direct-wss';
+const BOARD_LABELS={'screen':'No E-Board (Screenboard)','evo-wifi':'Chessnut Evo WLAN'};
+const boardModes=['screen','evo-wifi'];
 let savedBoardMode='screen',savedBoardIP='';
-try{savedBoardMode=localStorage.getItem(BOARD_MODE_KEY)==='evo-wifi'?'evo-wifi':'screen';savedBoardIP=localStorage.getItem('pico.evo.ip')||'';}catch{}
-function rememberBoard(mode,ip){savedBoardMode=mode;if(ip)savedBoardIP=ip;try{localStorage.setItem(BOARD_MODE_KEY,savedBoardMode);if(savedBoardIP)localStorage.setItem('pico.evo.ip',savedBoardIP);}catch{}}
+try{const stored=localStorage.getItem(BOARD_MODE_KEY);if(boardModes.includes(stored))savedBoardMode=stored;savedBoardIP=localStorage.getItem('pico.evo.ip')||'';}catch{}
+function updateBoardStart(){
+ const text=$('boardSetupSelected'),reset=$('boardSetupReset');
+ if(text)text.textContent='E-Board: '+BOARD_LABELS[savedBoardMode];
+ if(reset)reset.hidden=savedBoardMode==='screen';
+}
+function rememberBoard(mode,ip){
+ savedBoardMode=mode;if(ip)savedBoardIP=ip;
+ try{localStorage.setItem(BOARD_MODE_KEY,savedBoardMode);if(savedBoardIP)localStorage.setItem('pico.evo.ip',savedBoardIP);}catch{}
+ updateBoardStart();
+}
 function selectedBoard(){return savedBoardMode;}
-function showEvoStatus(message){$('evoLive').textContent=message;$('boardDialogStatus').textContent=message;updateBoardDialog(false);}
+updateBoardStart();
+function boardIsOnline(){return !!boardBridge&&!boardBridge.closed&&boardBridge.online===true;}
+function showBoardStatus(message){
+ const status=$('evoLive');if(status){status.textContent=message;status.hidden=!message;}
+ const stop=$('evoStop');if(stop){stop.textContent='Disconnect E-Board';stop.hidden=!boardIsOnline();}
+}
+function showEvoStatus(message){showBoardStatus(message);}
 async function connectEvo(host,leds=true,run=false){
  if(!host)throw Error('Enter the Evo WSS helper IPv4 address (port 8889).');
  const fresh=new DirectPicoEvoBridge(host,m=>request('board_receive',JSON.stringify(m)),showEvoStatus,leds,'wss');
  boardBridge=fresh;
- try{await fresh.connect();rememberBoard('evo-wifi',host);$('boardDialogIP').value=host;$('evoLive').hidden=false;$('evoStop').hidden=false;if(run)fresh.run();}
+ try{await fresh.connect();rememberBoard('evo-wifi',host);if(run)fresh.run();showBoardStatus('Chessnut Evo WLAN connected');}
  catch(e){await fresh.close();boardBridge=null;throw e;}
 }
-function updateBoardDialog(setStatus=true){
- const mode=$('boardDialogMode').value,live=boardBridge?.protocol==='chessnut-evo-wifi'&&!boardBridge.closed;
- $('boardDialogEvo').hidden=mode!=='evo-wifi';$('boardDialogDisconnect').hidden=!(coreBoardMode==='evo-wifi'&&live);$('boardDialogDisconnect').disabled=boardBusy;
- $('boardDialogApply').disabled=boardBusy||coreBoardMode==='development';
- if(coreBoardMode==='development'){$('boardDialogApply').textContent='Restart required';$('boardDialogHint').textContent='A diagnostic board is in use. Restart PicoChess to return to a regular board.';}
- else if(core&&mode!==coreBoardMode){$('boardDialogApply').textContent='Save selection & restart';$('boardDialogHint').textContent='Changing board type requires restarting PicoChess. Save the current game before continuing.';}
- else if(mode==='evo-wifi'){ $('boardDialogApply').textContent=live?'Reconnect':'Connect';$('boardDialogHint').textContent='Connecting or reconnecting the same board type keeps the current game.';}
- else{$('boardDialogApply').textContent='Done';$('boardDialogHint').textContent='Play using the on-screen board.';}
- if(setStatus)$('boardDialogStatus').textContent=coreBoardMode==='evo-wifi'?($('evoLive').textContent||'Chessnut Evo disconnected'):'No E-Board (Screenboard)';
-}
-window.picoBrowserOpenBoardSettings=()=>{const dialog=$('boardDialog');$('boardDialogMode').value=coreBoardMode==='evo-wifi'?'evo-wifi':coreBoardMode==='screen'?'screen':selectedBoard();$('boardDialogIP').value=savedBoardIP;updateBoardDialog();if(!dialog.open)dialog.showModal();};
-$('boardDialogMode').onchange=()=>updateBoardDialog(false);
-$('boardDialogCancel').onclick=()=>$('boardDialog').close();
-async function disconnectEvo(){if(boardBusy||boardBridge?.protocol!=='chessnut-evo-wifi'||boardBridge.closed)return;boardBusy=true;updateBoardDialog(false);try{await boardBridge.close();}finally{boardBusy=false;$('evoStop').hidden=true;updateBoardDialog(false);}}
-$('evoStop').onclick=disconnectEvo;$('boardDialogDisconnect').onclick=disconnectEvo;
-$('boardDialogApply').onclick=async()=>{
- if(boardBusy)return;const mode=$('boardDialogMode').value,ip=$('boardDialogIP').value.trim();
- if(mode==='evo-wifi'){try{socketURL(ip,'wss')}catch(e){$('boardDialogStatus').textContent=e.message;return;}}
- if(core&&mode!==coreBoardMode){if(!confirm('Restart PicoChess with the selected board? Save the current game first.'))return;rememberBoard(mode,ip);if(boardBridge?.protocol==='chessnut-evo-wifi')await boardBridge.close();location.reload();return;}
- if(!core){rememberBoard(mode,ip);$('boardDialog').close();return;}
- if(mode==='screen'){$('boardDialog').close();return;}
- boardBusy=true;updateBoardDialog(false);try{if(boardBridge?.protocol==='chessnut-evo-wifi'&&!boardBridge.closed)await boardBridge.close();await connectEvo(ip,true,true);$('boardDialogStatus').textContent='Connecting to Chessnut Evo…';}catch(e){$('boardDialogStatus').textContent=e.message;notifyError(e.message);}finally{boardBusy=false;updateBoardDialog(false);}
+// Selected tile always represents the actual transport, never an old generic INI field.
+window.picoBrowserNativeBoardInfo=()=>{
+ const options=boardModes.map(mode=>({mode,label:BOARD_LABELS[mode]}));
+ if(boardIsOnline())options.push({mode:'disconnect',label:'Disconnect E-Board'});
+ return {current:coreBoardMode||selectedBoard(),options};
 };
-window.addEventListener('pagehide',()=>{if(boardBridge?.protocol==='chessnut-evo-wifi')boardBridge.close();});
+async function disconnectSelectedBoard(){
+ if(boardBusy||!boardBridge||boardBridge.closed)return false;
+ boardBusy=true;
+ try{await boardBridge.close();showBoardStatus('E-Board disconnected');return true;}
+ finally{boardBusy=false;}
+}
+window.picoBrowserNativeBoardSelect=async mode=>{
+ if(boardBusy||startupBusy)return false;
+ if(mode==='disconnect')return disconnectSelectedBoard();
+ if(!boardModes.includes(mode))return false;
+ let ip=savedBoardIP;
+ if(mode==='evo-wifi'){
+  const input=prompt('Chessnut Evo WSS helper IPv4 address (port 8889)',ip);
+  if(input===null)return false;
+  ip=input.trim();
+  try{socketURL(ip,'wss')}catch(e){notifyError(e.message);return false;}
+ }
+ if(core&&mode!==coreBoardMode){
+  if(!confirm('Restart PicoChess with '+BOARD_LABELS[mode]+'? Save the current game first.'))return false;
+  boardBusy=true;
+  try{if(boardBridge&&!boardBridge.closed)await boardBridge.close();requestBoardRestart(mode,ip);return true;}
+  finally{boardBusy=false;}
+ }
+ if(!core){rememberBoard(mode,ip);return true;}
+ if(mode==='screen')return true;
+ if(boardIsOnline()&&!confirm('Reconnect '+BOARD_LABELS[mode]+'? The current game will be kept.'))return false;
+ boardBusy=true;
+ try{
+  if(boardBridge&&!boardBridge.closed)await boardBridge.close();
+  await connectEvo(ip,true,true);
+  return true;
+ }catch(e){showBoardStatus(e.message);notifyError(e.message);return false;}
+ finally{boardBusy=false;}
+};
+// A failed or unavailable board must not leave the start screen in a dead end.
+// This is a recovery action, not an additional type selector.
+if($('boardSetupReset'))$('boardSetupReset').onclick=()=>{
+ if(core||startupBusy||boardBusy||$('start').disabled)return;
+ rememberBoard('screen','');$('start').click();
+};
+if($('evoStop'))$('evoStop').onclick=disconnectSelectedBoard;
+window.addEventListener('pagehide',()=>{if(boardBridge)boardBridge.close();});
+
+// A confirmed board change owns exactly one automatic reboot. Normal cold starts
+// and ordinary reloads still show the package/start page.
+const BOARD_RESTART_KEY='pico.board.restart.once.v1';
+function requestBoardRestart(mode,ip){
+ rememberBoard(mode,ip);
+ try{sessionStorage.setItem(BOARD_RESTART_KEY,JSON.stringify({mode,at:Date.now()}));}
+ catch(e){log('Cannot store automatic board restart: '+e.message);}
+ location.reload();
+}
+function consumeBoardRestart(){
+ let marker=null;
+ try{
+  const raw=sessionStorage.getItem(BOARD_RESTART_KEY);
+  sessionStorage.removeItem(BOARD_RESTART_KEY); // consume even invalid/expired markers
+  if(raw)marker=JSON.parse(raw);
+ }catch{return false;}
+ return !!(marker&&boardModes.includes(marker.mode)&&marker.mode===selectedBoard()&&
+  Number.isFinite(marker.at)&&Date.now()-marker.at>=0&&Date.now()-marker.at<120000);
+}
+async function resumeConfirmedBoardRestart(){
+ if(!consumeBoardRestart())return false;
+ const body=document.body;
+ body.classList.add('board-restarting');
+ $('status').textContent='Restarting PicoChess…';
+ let deadline=Date.now()+20000;
+ try{
+  // Wait for the real engine catalog and lifecycle gate; never bypass the
+  // existing start handler, asset setup, session lock or board handshake.
+  while($('start').disabled&&!core&&!startupBusy&&Date.now()<deadline)await new Promise(r=>setTimeout(r,100));
+  if(core||startupBusy){body.classList.remove('board-restarting');return false;}
+  if($('start').disabled)throw Error('Automatic restart is waiting for assets. Tap Start PicoChess to retry.');
+  $('start').click();
+  // Keep the package screen hidden only while genuinely restarting. A failed
+  // connection exposes the normal retry and No E-Board recovery immediately.
+  const timer=setInterval(()=>{
+   if(body.classList.contains('started')||(!startupBusy&&!core)){
+    clearInterval(timer);body.classList.remove('board-restarting');
+   }
+  },150);
+  return true;
+ }catch(e){body.classList.remove('board-restarting');notifyError(e.message);return false;}
+}
+// Called at the end of the board host, after element and handler setup.
+void resumeConfirmedBoardRestart();

@@ -640,6 +640,10 @@ class DgtDisplay(DisplayMsg):
             self.dgtmenu.set_dgt_fen(fen)
             await Observable.fire(Event.FEN(fen=fen))
             return
+        if raw and session is not None and session.active is False and session.handler:
+            if session.handler.local_restore_fen and await session.handler.restore_local_board(fen):
+                self._reset_artwork_lift()
+                return
         logger.debug("DGT-Fen [%s]", fen)
         artwork_lift_return = self._track_artwork_lift(fen, raw, message.timestamp)
         if fen == self.dgtmenu.get_dgt_fen() and not artwork_lift_return:

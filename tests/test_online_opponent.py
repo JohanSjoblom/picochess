@@ -2,13 +2,15 @@ import asyncio
 import json
 import tempfile
 import unittest
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
+
+import chess
 
 from tornado.testing import AsyncHTTPTestCase, gen_test
 from tornado.web import Application
 from tornado.websocket import websocket_connect
 
-from dgt.api import Event
+from dgt.api import Event, Message
 from dgt.util import EBoard, Mode, PlayMode
 from opponent.session import Session
 from opponent.socket import OpponentSocket
@@ -278,6 +280,75 @@ class TestLocalReturn(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(state.last_legal_fens, [])
                 self.main.start_fen_timer.assert_not_called()
                 state.picotutor.set_position.assert_not_awaited()
+
+    async def test_physical_return_waits_for_local_board_before_accepting_moves(self):
+        from dgt.display import DgtDisplay
+        from tests.test_dgt_display import DummyMenu, DummyTranslate
+        from timecontrol import TimeControl
+        from utilities import msgdisplay_devices
+
+        menu = DummyMenu()
+        menu.opponents = self.handler.session
+        display = DgtDisplay(DummyTranslate(), menu, TimeControl(), asyncio.get_running_loop())
+        self.addCleanup(msgdisplay_devices.remove, display)
+        display.play_mode = PlayMode.USER_WHITE
+        self.handler.menu.get_dgt_fen.side_effect = menu.get_dgt_fen
+        self.handler.menu.set_dgt_fen.side_effect = menu.set_dgt_fen
+        game = self.state.game
+        game.push_uci("e2e4")
+        previous = game.board_fen()
+        game.push_uci("e7e5")
+        self.state.picotutor.board = game.copy()
+        online = game.copy()
+        online.push_uci("g1f3")
+
+        async def scan(fen):
+            await display._process_fen(Message.DGT_FEN(fen=fen, raw=True))
+
+        with patch("dgt.display.Observable.fire", new_callable=AsyncMock) as fire:
+            await self.handler.control("enter", {})
+            await scan(online.board_fen())
+            await self.handler.control("leave", {})
+            self.handler.text.assert_awaited_with("Set pieces")
+            fire.reset_mock()
+            for fen in (online.board_fen(), previous, chess.STARTING_BOARD_FEN, game.board_fen()):
+                await scan(fen)
+            fire.assert_not_awaited()
+            self.handler.text.assert_awaited_with("Normal")
+            self.assertEqual(menu.get_dgt_fen(), game.board_fen())
+            await scan(online.board_fen())
+            fire.assert_awaited_once()
+            self.assertEqual(fire.await_args.args[0].fen, online.board_fen())
+
+            await self.handler.control("enter", {})
+            await scan(game.board_fen())
+            await self.handler.control("leave", {})
+            fire.reset_mock()
+            await scan(online.board_fen())
+            fire.assert_awaited_once()
+
+    async def test_switch_sides_guards_setup_but_allows_external_during_search(self):
+        from timecontrol import TimeControl
+
+        self.state.time_control = TimeControl()
+        self.main.engine = Mock()
+        self.main.engine.is_waiting.return_value = True
+
+        async def during_setup():
+            with self.assertRaises(ValueError):
+                await self.handler.control("enter", {})
+
+        async def during_search(msg):
+            self.assertEqual(self.state.play_mode, PlayMode.USER_BLACK)
+            await self.handler.control("enter", {})
+
+        self.main.get_rid_of_engine_move = during_setup
+        self.main.think.side_effect = during_search
+        await self.main.process_main_events(Event.SWITCH_SIDES())
+        self.assertTrue(self.handler.session.active)
+        self.assertEqual(self.handler.local_transitions, 0)
+        await self.handler.control("leave", {})
+        self.assertEqual(self.state.play_mode, PlayMode.USER_WHITE)
 
     async def test_takeback_blocks_external_until_tutor_has_popped(self):
         started, resume = asyncio.Event(), asyncio.Event()

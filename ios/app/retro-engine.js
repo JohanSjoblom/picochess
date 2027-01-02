@@ -14,7 +14,7 @@ class LocalRetroEngine {
   // Preserve the configured default if the user has not selected a view yet.
   this.viewStorageKey='pico.mame.view.v1.'+driver;
   if(artworkEnabled)try{const saved=localStorage.getItem(this.viewStorageKey);if(saved&&saved.length<=200&&!/[\r\n\0]/.test(saved))this.defaultView=saved}catch{}
-  this.boardBusy=false;this.boardLast=null;this.boardState=null;this.launchArgs=launchArgs;this.roms=roms;this.art=art;this.artworkEnabled=!!artworkEnabled;this.soundEnabled=!!soundEnabled;this.requiresRenderClock=requiresRenderClock===true;
+  this.addon=this.addon||null;this.boardBusy=false;this.boardLast=null;this.boardState=null;this.launchArgs=launchArgs;this.roms=roms;this.art=art;this.artworkEnabled=!!artworkEnabled;this.soundEnabled=!!soundEnabled;this.requiresRenderClock=requiresRenderClock===true;
   const f=document.createElement('iframe');f.src='./retro-runtime/engine.html';f.title='Local '+driver+' emulation';f.setAttribute('aria-hidden','true');f.tabIndex=-1;
   this.frame=f;this.layout(this.visible);document.body.appendChild(f);if(this.boardBridge&&this.artworkEnabled)this.boardTimer=setInterval(()=>this.publishBoard(),160);
  }
@@ -65,7 +65,7 @@ class LocalRetroEngine {
   if(d.type==='retro-frame-ready'){
    if(this.started)return;
    const transfer=Object.values(this.roms);if(this.art)transfer.push(this.art);
-   this.frame.contentWindow.postMessage({type:'retro-boot',driver:this.driver,roms:this.roms,art:this.art,artworkEnabled:this.artworkEnabled,launchArgs:this.launchArgs,soundEnabled:this.soundEnabled,requiresRenderClock:this.requiresRenderClock,visible:this.visible,defaultView:this.defaultView,boardBridge:this.boardBridge},location.origin,transfer);
+   this.frame.contentWindow.postMessage({type:'retro-boot',driver:this.driver,roms:this.roms,art:this.art,artworkEnabled:this.artworkEnabled,launchArgs:this.launchArgs,soundEnabled:this.soundEnabled,requiresRenderClock:this.requiresRenderClock,visible:this.visible,defaultView:this.defaultView,boardBridge:this.boardBridge,addon:this.addon},location.origin,transfer);
    this.roms=null;this.art=null;this.started=true;for(const line of this.commands)this.send(line);this.commands=[];
   }else if(d.type==='retro-frame-request')this.scheduleFrame(d.id);
   else if(d.type==='retro-frame-cancel')this.cancelFrame(d.id);
@@ -84,9 +84,9 @@ class LocalRetroEngine {
    const detail=typeof d.detail==='string'&&d.detail?d.detail:(typeof d.message==='string'&&d.message!=='[object Object]'?d.message:'');
    this.onError('MAME '+this.driver+': '+(labels[d.code]||labels.runtime)+(detail?(' ('+detail+')'):''));
   }
-  else if(d.type==='retro-warning'&&d.code==='mechanical-audio'){
-   const de=(window.picoBrowserLanguage?.()||String(navigator.language||'en').toLowerCase().split('-')[0])==='de';
-   const message=de?'Novag: Mechanikgeräusche vorübergehend nicht verfügbar. Das Spiel und Artwork funktionieren weiterhin.':'Novag: mechanical audio temporarily unavailable. The game and artwork remain playable.';
+  else if(d.type==='retro-warning'&&d.code==='addon'){
+   const language=window.picoBrowserLanguage?.()||String(navigator.language||'en').toLowerCase().split('-')[0];
+   const message=d.message?.[language]||d.message?.en||'Machine add-on temporarily unavailable.';
    (this.onWarning||this.onStatus)(message+(typeof d.detail==='string'&&d.detail?(' ('+d.detail.slice(0,200)+')'):''));
   }
   else if(d.type==='retro-board-intent')this.boardIntent(d.request);

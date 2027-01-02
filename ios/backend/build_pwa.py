@@ -97,8 +97,9 @@ def main():
     for name in INPUTS:
         src = a.inputs / name
         (shutil.copytree if src.is_dir() else shutil.copyfile)(src, www / name)
+    # The ZIP library and the optional emulator belong to the DOS package.
     for rel in input_manifest["startup_assets"]:
-        dst=www/rel
+        dst=www/"packages/dos/runtime"/rel.removeprefix("dos-runtime/")
         dst.parent.mkdir(parents=True,exist_ok=True)
         if dst.exists():
             if dst.read_bytes()!=(a.inputs/rel).read_bytes():sys.exit("Conflicting pinned startup runtime: "+rel)
@@ -156,11 +157,13 @@ def main():
         if a.with_library:
             catalog.append(e)
             continue
-        if e["kind"] == "wasm" and not engine_asset(e["worker"]):
+        if e.get("engineInView"):
+            # The engine lives in its own view; it needs the optional emulator.
+            if not (www / "packages/dos/runtime/wdosbox.wasm").is_file():
+                continue
+        elif e["kind"] == "wasm" and not engine_asset(e["worker"]):
             continue
         if e["kind"] == "retro" and not (www / "retro-runtime/mmchess.js").is_file():
-            continue
-        if e["kind"] == "dos" and not (www / "dos-runtime/wdosbox.wasm").is_file():
             continue
         if e["kind"] == "python" and e.get("id") != "pgn_engine":
             continue  # optional historical engines come from the home server

@@ -314,6 +314,7 @@
         const artwork=button('pwaArtworkShortcut','Show engine artwork',
           '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m3 17 6-5 4 3 3-4 5 5"/>',
           () => { if (!hostToggle.disabled) hostToggle.click(); });
+        group.prepend(artwork); // used often: always the first quick control from the left
         const sync=()=>{artwork.hidden=hostToggle.disabled; artwork.disabled=hostToggle.disabled;};
         new MutationObserver(sync).observe(hostToggle,{attributes:true,attributeFilter:['disabled']});
         sync();
@@ -336,12 +337,37 @@
       if(parent!==window&&typeof parent.picoBrowserSubscribe==='function')parent.picoBrowserSubscribe(msg=>{if(['SystemInfo','Header','EngineReady','Engine'].includes(msg.event)){refresh();setTimeout(refresh,450);setTimeout(refresh,1100);}});
       const refreshTimer=setInterval(()=>{if(!document.hidden)refresh()},2000);window.addEventListener('pagehide',()=>clearInterval(refreshTimer),{once:true});refresh();schedule();
     }
-    // Preserve original status and battery; expose the PWA's real board settings.
+    // Preserve original status and battery; open the original System > EBoard menu.
     const status=footer.querySelector('.footer-board-status');
-    if(status&&parent!==window&&typeof parent.picoBrowserOpenBoardSettings==='function'){
+    const byId=id=>document.getElementById(id);
+    const openEboardMenu=()=>{
+      const menu=byId('picoMenuBtn'),system=byId('ovl-system');if(!menu||!system)return;
+      menu.click();system.click();
+      // The category list is paged: follow "Next" until the original EBoard tile shows.
+      for(let page=0;page<6;page++){
+        const tiles=[...byId('ovl-sys-cat-grid').querySelectorAll('button')];
+        const tile=tiles.find(b=>b.textContent.includes('🎲'));
+        if(tile){tile.click();return;}
+        const next=tiles.find(b=>/[►▶]/.test(b.textContent));
+        if(!next)return;
+        next.click();
+      }
+    };
+    if(status){
       status.title='Electronic board settings';status.setAttribute('role','button');status.tabIndex=0;status.style.cursor='pointer';
-      status.addEventListener('click',()=>parent.picoBrowserOpenBoardSettings());
-      status.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();parent.picoBrowserOpenBoardSettings();}});
+      status.addEventListener('click',openEboardMenu);
+      status.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openEboardMenu();}});
+    }
+    // The original list has no WLAN board: add the Evo (needs its IP address) to that same list.
+    const list=byId('ovl-sys-sub-content');
+    if(list&&parent!==window&&typeof parent.picoBrowserOpenBoardSettings==='function'){
+      new MutationObserver(()=>{
+        const grid=list.querySelector('.pico-sub-tile-grid');
+        if(!grid||grid.querySelector('[data-pwa-evo]')||![...grid.children].some(b=>b.textContent==='Certabo'))return;
+        const tile=document.createElement('button');tile.type='button';tile.className=[...grid.children].find(b=>b.textContent==='Certabo').className;tile.dataset.pwaEvo='1';tile.textContent='Chessnut Evo WLAN';
+        tile.addEventListener('click',()=>parent.picoBrowserOpenBoardSettings());
+        const empty=grid.querySelector('.pico-empty-tile');if(empty)empty.replaceWith(tile);else grid.appendChild(tile);
+      }).observe(list,{childList:true,subtree:true});
     }
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(install,0),{once:true});

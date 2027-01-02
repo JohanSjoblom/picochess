@@ -1,3 +1,32 @@
+## 0.20.119 – paper artwork recovery
+
+- A stalled automatic paper-engine presentation cannot hold a finished best move indefinitely; intentional manual Step replay remains user-paced while its artwork is responsive.
+- Switching to a MAME engine always starts a new game, as in the shared core. The app no longer changes this when the switch fails.
+- Interim core-fix registration rejects mixed old/new and duplicate anchors instead of silently accepting partial upstream integration.
+
+## 0.20.118 – steady artwork board, core pull requests
+
+- The packed core also applies the open core pull requests #706 (node limit) and #707 (analysis on the old position) until the shared core has them.
+- The Pionier artwork keeps its 64 squares and only updates the changed ones; a moved piece slides instead of the board flickering.
+
+## 0.20.114 – artwork button first
+
+- The footer shows the artwork button as the first quick control from the left, before sound and board colours.
+
+## 0.20.112 – the engine decides when it moves
+
+- The application no longer delays an engine's move for an artwork. An engine that wants its presentation to finish first waits itself, before it sends bestmove.
+
+## 0.20.111 – E-board shortcut in the footer
+
+- Tapping the board status in the footer opens the original System > EBoard menu. The Chessnut Evo WLAN board is added to that list and opens its address dialog.
+
+## 0.20.110 – engines separated from the application
+
+- The application no longer contains code for a particular engine. It speaks UCI and offers generic helpers for an artwork view, an engine page, a machine add-on and user-owned program files.
+- Everything engine specific now lives in its own package under `app/packages/` and is referenced by the engine catalogue: Pionier, Cray Blitz, the animated scene of Pico Battle Chess, the original DOS programs, the Python engine families and the mechanical sounds of the Novag Robot Adversary.
+- Build: the DOS ZIP library and the optional emulator are placed inside the DOS package. The layout of the build inputs is unchanged.
+
 ## 0.20.67 – updates from older installed releases complete again
 
 - Fix the update from releases up to 0.20.52, whose page stayed at "is being prepared. Please wait…" with Reload disabled. Those pages only offer Reload once the new service worker controls them, so the new worker now activates at once when, and only when, the running worker is such an older release. Reload itself stays manual. Newer releases keep the coordinated waiting handover.
@@ -13,7 +42,6 @@ Updates and offline use
 
 Engines and play
 - Limit the waiting time for engine start-up, Stop and timed searches. Infinite analysis, depth and node searches stay unlimited. Report crashed engines.
-- Keep the running game and clock when a switch to another MAME engine fails. If the old machine cannot restore the position, save the game as a separate recovery PGN.
 - Allow Mephisto MM V up to 12 seconds for a forced move. Wait for Super Mondial B to be ready before its level is set.
 - PGN Replay: stay at the end of the game on repeated requests, and recognize its final position.
 
@@ -33,7 +61,7 @@ Files, games and settings
 - Decode Ogg Vorbis voices on iPads without native support, with a bundled decoder (see vendor/VOICE-DECODER-NOTICES.txt).
 
 Build
-- `backend/core_fixes.py` now also carries the Mephisto MM V, MAME fallback and artwork gesture fixes for the packed core. The shared core files are unchanged.
+- `backend/core_fixes.py` now also carries the Mephisto MM V and artwork gesture fixes for the packed core. The shared core files are unchanged.
 - Require pinned build inputs and identify the app by the core archives it runs.
 - Remove PGN presets that need files outside this repository.
 

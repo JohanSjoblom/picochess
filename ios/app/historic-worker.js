@@ -47,10 +47,15 @@ async function boot(channel,key){try{
  py.FS.writeFile('/home/pyodide/'+entry.pythonSource,new Uint8Array(await verifiedSource(entry,key)));
  const adapter=await fetch('./historic/adapter.py');if(!adapter.ok)throw Error('Missing engine transport');
  py.FS.writeFile('/home/pyodide/adapter.py',await adapter.text());
+ if(!/^[_a-zA-Z0-9]+$/.test(entry.adapter||''))throw Error('Invalid engine adapter');
+ for(const name of ['adapter_base','host_'+entry.adapter]){
+  const r=await fetch('./packages/python/'+name+'.py');if(!r.ok)throw Error('Missing engine family package');
+  py.FS.writeFile('/home/pyodide/'+name+'.py',await r.text());
+ }
  const verifiedModules=new Set();
  for(const module of entry.supportModules||[]){
   if(!module||!/^[_a-zA-Z0-9]+\.py$/.test(module.name)||!/^([a-f0-9]{64})$/.test(module.sha256)||module.name==='adapter.py'||module.name===entry.pythonSource)throw Error('Invalid registered engine support module');
-  const r=await fetch('./historic/'+module.name);if(!r.ok)throw Error('Missing registered engine support module');
+  const r=await fetch('./packages/python/'+module.name);if(!r.ok)throw Error('Missing registered engine support module');
   const bytes=await r.arrayBuffer();if(await supportModuleDigest(bytes)!==module.sha256)throw Error('Engine support module checksum mismatch');
   py.FS.writeFile('/home/pyodide/'+module.name,new Uint8Array(bytes));verifiedModules.add(module.name);
  }

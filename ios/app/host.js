@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 window.picoBrowserBuildVersion=()=>document.querySelector('meta[name="pico-ios-build"]')?.content||'';
 window.picoBrowserLanguage=()=>{try{const p=JSON.parse(loadPreferences()).language;if(p?.enabled&&typeof p.value==='string')return p.value.toLowerCase();}catch{}return String(navigator.language||'en').toLowerCase().split('-')[0];};
-let core,seq=0,pending=new Map(),engines=new Map(),retro,battle,heritage,visible=false,catalog=[];
+let core,seq=0,pending=new Map(),engines=new Map(),retro,packageView,heritage,visible=false,catalog=[];
 const retroAssets=new Map();
 let retiredMameArtwork=null,mameRestoreBlocked=false;
 const listeners=new Set();
@@ -40,7 +40,7 @@ function noteUciCommand(record,command){const line=command.trim();if(line==='uci
 function stopCore(message){
  clearTimeout(coreStartupTimer);coreStartupTimer=null;const old=core;core=null;old?.terminate();
  if(pgnAudioChannel!==null)clearPgnAudio(pgnAudioChannel);for(const r of engines.values()){clearUciTimers(r);try{r.w.terminate()}catch{}}engines.clear();
- try{retro?.dispose();}catch{}try{battle?.dispose();}catch{}try{heritage?.dispose();}catch{}retro=battle=heritage=null;visible=false;retiredMameArtwork=null;mameRestoreBlocked=false;if($('mameRestoreNotice'))$('mameRestoreNotice').hidden=true;
+ try{retro?.dispose();}catch{}try{packageView?.dispose();}catch{}try{heritage?.dispose();}catch{}retro=packageView=heritage=null;visible=false;retiredMameArtwork=null;mameRestoreBlocked=false;if($('mameRestoreNotice'))$('mameRestoreNotice').hidden=true;
  for(const [id,p] of pending){clearTimeout(p.timer);p.reject(Error(message));}pending.clear();
  try{boardBridge?.close();}catch{}boardBridge=null;coreBoardMode=null;startupBusy=false;freeSessionLock();
  $('artworkPanel').hidden=true;$('artworkControls').hidden=true;$('ui').hidden=true;document.body.classList.remove('started');catalogLoaded=false;
@@ -126,8 +126,8 @@ window.picoBrowserSyncRetroAudio=()=>{
  const session=retro;
  if(session?.mameArtworkEntry&&session.soundEnabled===true&&!session.disposed&&!localAudioMuted()&&!document.hidden)session.syncSound();
 };
-const viewerServices=PicoViewerRegistry.createHostServices({getView:()=>battle,isMuted:localAudioMuted,preferNative:()=>window.picoBrowserPreferNative?.(),key:()=>privateKey(),log,notifyError});
-window.picoBrowserSetAudioMuted=muted=>{localAudioMuteOverride=!!muted;try{localStorage.setItem(AUDIO_MUTE_KEY,String(localAudioMuteOverride))}catch{}if(pgnVoice)pgnVoice.muted=localAudioMuteOverride;if(localAudioMuteOverride)for(const service of viewerServices)service.stop?.();battle?.syncSound();retro?.syncSound?.();};
+const viewerServices=[PicoPackages.audioService];
+window.picoBrowserSetAudioMuted=muted=>{localAudioMuteOverride=!!muted;try{localStorage.setItem(AUDIO_MUTE_KEY,String(localAudioMuteOverride))}catch{}if(pgnVoice)pgnVoice.muted=localAudioMuteOverride;if(localAudioMuteOverride)for(const service of viewerServices)service.stop?.();packageView?.syncSound();retro?.syncSound?.();};
 window.picoBrowserNarratorAck=(id,status)=>{if(core)core.postMessage({type:'narrator-ack',id,status})};
 window.picoBrowserAudioError=e=>{const message=String(e?.message||e);audioFailures.push(message);if(audioFailures.length>10)audioFailures.shift();log('Audio: '+message);notifyError('Audio: '+message+' — tap the speaker button or restart the app.');};
 function timeout(p,ms){return Promise.race([p,new Promise((_,reject)=>setTimeout(()=>reject(Error('Audio activation timed out')),ms))]);}
@@ -212,11 +212,11 @@ window.picoBrowserUnlockAudio=(gesture=false)=>{
   requestMediaSession();
   for(const service of viewerServices)service.prime?.();
   if(!nativeVoice){nativeVoice=new Audio(silentWave());nativeVoice.preload='auto';nativeVoice.playsInline=true;nativeVoice.hidden=true;document.body.appendChild(nativeVoice);nativeVoice.play().catch(e=>log('Native audio activation: '+e.message));}
-  if(C&&!sharedAudioContext){sharedAudioContext=new C();sharedAudioGain=sharedAudioContext.createGain();sharedAudioGain.gain.value=window.picoBrowserVoiceVolume();sharedAudioGain.connect(sharedAudioContext.destination);sharedAudioContext.addEventListener('statechange',()=>{log('Audio context: '+sharedAudioContext.state);if(isDosEngine(retro))retro.syncSound?.();});}
+  if(C&&!sharedAudioContext){sharedAudioContext=new C();sharedAudioGain=sharedAudioContext.createGain();sharedAudioGain.gain.value=window.picoBrowserVoiceVolume();sharedAudioGain.connect(sharedAudioContext.destination);sharedAudioContext.addEventListener('statechange',()=>{log('Audio context: '+sharedAudioContext.state);packageView?.syncSound();});}
   if(sharedAudioContext){try{const n=sharedAudioContext.createBufferSource();n.buffer=sharedAudioContext.createBuffer(1,1,sharedAudioContext.sampleRate);n.connect(sharedAudioGain);n.start();audioWarm=true;}catch(e){log('Audio warm-up: '+e.message);}}
  }
  if(!sharedAudioContext)return Promise.reject(Error('Audio needs a real tap'));
- return (sharedAudioContext.state==='running'?Promise.resolve():timeout(sharedAudioContext.resume(),1800)).then(()=>{if(isDosEngine(retro))retro.syncSound?.();});
+ return (sharedAudioContext.state==='running'?Promise.resolve():timeout(sharedAudioContext.resume(),1800)).then(()=>{packageView?.syncSound();});
 };
 window.picoBrowserAudioDevice=()=>({context:sharedAudioContext,gain:sharedAudioGain});
 window.picoBrowserNativeClip=()=>nativeVoice;
@@ -237,45 +237,10 @@ window.picoBrowserOpenSettings=async()=>{
 };
 window.picoBrowserCloseSettings=()=>{$('settingsFrame')?.remove();};
 
-function bindDosAudio(session){
- let ci=null,context=null,gain=null,playing=false,next=0,frames=0,nonSilent=0,dropped=0;
- const sources=new Set();
- const allowed=()=>retro===session&&!session.disposed&&!!ci&&!document.hidden&&!localAudioMuted()&&context?.state==='running';
- function clear(){for(const src of sources){try{src.stop();src.disconnect()}catch{}}sources.clear();next=0;}
- function sync(){
-  const device=window.picoBrowserAudioDevice?.();
-  if(device?.context!==context){
-   clear();if(gain)try{gain.disconnect()}catch{};context=device?.context||null;gain=context?.createGain()||null;
-   if(gain){gain.gain.value=0;gain.connect(context.destination);}
-  }
-  const enabled=allowed()&&!!gain;
-  if(enabled!==playing){playing=enabled;if(gain)gain.gain.setValueAtTime(enabled?1:0,context.currentTime);
-   if(enabled){try{ci.unmute()}catch{playing=false;clear();}}
-   else{try{ci?.mute()}catch{};clear();}
-  }
- }
- session.syncSound=sync;
- session.onAudioReady=fresh=>{
-  clear();try{ci?.mute()}catch{};playing=false;ci=fresh;
-  if(gain&&context)gain.gain.setValueAtTime(0,context.currentTime);
-  if(!ci){if(gain)try{gain.disconnect()}catch{};gain=null;context=null;}
-  else sync();
- };
- session.onAudioFrame=(samples,rate)=>{
-  if(!playing||!allowed()||!(samples instanceof Float32Array)||samples.length<1||samples.length>16384||!Number.isFinite(rate)||rate<8000||rate>96000)return;
-  const now=context.currentTime;
-  if(next>now+.18){dropped++;return;}
-  const buffer=context.createBuffer(1,samples.length,rate);buffer.copyToChannel(samples,0);
-  const source=context.createBufferSource();source.buffer=buffer;source.connect(gain);const start=Math.max(now+.015,next);next=start+buffer.duration;
-  sources.add(source);source.onended=()=>{sources.delete(source);source.disconnect()};source.start(start);frames++;if(samples.some(x=>Math.abs(x)>1e-5))nonSilent++;
- };
- session.audioReport=()=>({playing,frames,nonSilent,dropped,queued:sources.size,context:context?.state||'not started'});
-}
-document.addEventListener('visibilitychange',()=>{if(isDosEngine(retro))retro.syncSound?.()});
-window.addEventListener('pagehide',()=>{if(isDosEngine(retro))retro.onAudioReady?.(null)});
+document.addEventListener('visibilitychange',()=>packageView?.syncSound());
 for(const type of ['touchend','click'])document.addEventListener(type,e=>{
  if(!e.isTrusted)return;
- if(isDosEngine(retro)&&!localAudioMuted()&&sharedAudioContext?.state!=='running')window.picoBrowserUnlockAudio(true).then(()=>retro?.syncSound?.()).catch(()=>{});
+ if(packageView?.usesAppAudio&&!localAudioMuted()&&sharedAudioContext?.state!=='running')window.picoBrowserUnlockAudio(true).then(()=>packageView?.syncSound()).catch(()=>{});
  else window.picoBrowserSyncRetroAudio();
 },{capture:true,passive:true});
 // Own engine artwork is always page 1; the historical information is page 2.
@@ -321,7 +286,7 @@ function setArtworkOption(record,line){
  return !advertised;
 }
 function gestureArtworkAllowed(record,art){
- if(art===retro&&retro)return true; // Existing native MAME/DOS route owns its gesture contract.
+ if(art===retro&&retro||art?.ownsGestures)return true; // Emulated machines own their gesture contract.
  if(!record)return false;
  const offered=record.nativeOptionTypes?.get("overlay");
  if(offered&&offered!=="check")return false;
@@ -329,14 +294,13 @@ function gestureArtworkAllowed(record,art){
  return false; // Historical profiles explicitly declare their Overlay preference.
 }
 function refreshInteractive(record,channel){
- const art=battle;if(!art||art.channel!==channel||!record.viewer)return;
+ const art=packageView;if(!art||art.channel!==channel||!record.viewer)return;
  const enabled=explicitArtwork(record);
  if(art.artworkEnabled!==enabled){
   const wasCurrent=currentArtwork()===art, wasVisible=visible;
   if(wasCurrent&&wasVisible)artwork(false);
   if(!enabled){
-   art.show(false);art.frame?.remove();art.frame=null;art.ready=false;
-   clearInterval(art.timer);art.timer=null;
+   art.release();
   }
   art.artworkEnabled=enabled;historyPage=false;
   if(enabled){art.autoOpened=false;if(wasVisible){heritage?.show(false);artwork(true);}}
@@ -344,10 +308,10 @@ function refreshInteractive(record,channel){
  }
  const current=currentArtwork();$('artToggle').disabled=!(current?.artworkEnabled&&current?.metrics?.viewReady);
 }
-function activeBattle(){return battle?.artworkEnabled===true?battle:null;}
-function hasHistoryPage(){const active=activeBattle();return !!active&&!!heritage&&active.channel===heritage.channel;}
-function currentArtwork(){return historyPage&&hasHistoryPage()?heritage:activeBattle()||retro||heritage;}
-function artworkPager(){const b=$('overlayPage');if(!b)return;b.hidden=!(visible&&hasHistoryPage());const dock=hasHistoryPage()||currentArtwork()?.dockBack===true;$('artworkControls').dataset.dockBack=dock?'1':'0';$('artHost').style.height=dock?'calc(100% - 46px - env(safe-area-inset-bottom,0px))':'100%';if(hasHistoryPage()&&battle.frame)battle.frame.style.display=historyPage?'none':'block';const de=window.picoHeritageLanguage==='de';b.textContent=historyPage?(de?'‹ Engine-Grafik':'‹ Engine Artwork'):(de?'Geschichte ›':'History ›');}
+function activeViewer(){return packageView?.artworkEnabled===true?packageView:null;}
+function hasHistoryPage(){const active=activeViewer();return !!active&&!!heritage&&active.channel===heritage.channel;}
+function currentArtwork(){return historyPage&&hasHistoryPage()?heritage:activeViewer()||retro||heritage;}
+function artworkPager(){const b=$('overlayPage');if(!b)return;b.hidden=!(visible&&hasHistoryPage());const dock=hasHistoryPage()||currentArtwork()?.dockBack===true;$('artworkControls').dataset.dockBack=dock?'1':'0';$('artHost').style.height=dock?'calc(100% - 46px - env(safe-area-inset-bottom,0px))':'100%';if(hasHistoryPage()&&packageView.frame)packageView.frame.style.display=historyPage?'none':'block';const de=window.picoHeritageLanguage==='de';b.textContent=historyPage?(de?'‹ Engine-Grafik':'‹ Engine Artwork'):(de?'Geschichte ›':'History ›');}
 async function artworkLanguage(){try{const s=await window.picoBrowserSnapshot();if(s?.language)window.picoHeritageLanguage=s.language;}catch{}artworkPager();}
 async function turnArtworkPage(){if(!visible||!hasHistoryPage())return;currentArtwork().show(false);historyPage=!historyPage;artwork(true);}
 // MAME art is a separate readiness path: the selected original core must
@@ -372,9 +336,9 @@ function maybeAutoOpenMame(session){
  if(!visible)artwork(true);
 }
 // Historical and other interactive viewers retain their independent per-load policy.
-async function autoOpenArtwork(channel){const art=currentArtwork();if(!art||art===retro||art.channel!==channel||art.autoOpened||!(art===heritage||art===activeBattle()||hasHistoryPage())||!document.body.classList.contains('started'))return;art.autoOpened=true;await artworkLanguage();if(currentArtwork()===art&&!visible)artwork(true);}
+async function autoOpenArtwork(channel){const art=currentArtwork();if(!art||art===retro||art.ownsGestures||art.channel!==channel||art.autoOpened||!(art===heritage||art===activeViewer()||hasHistoryPage())||!document.body.classList.contains('started'))return;art.autoOpened=true;await artworkLanguage();if(currentArtwork()===art&&!visible)artwork(true);}
 function closeHeritage(channel){if(heritage?.channel!==channel)return;if(currentArtwork()===heritage)artwork(false);heritage.dispose();heritage=null;if(!currentArtwork()){$("artToggle").disabled=true;$("artNext").disabled=true;$("overlayNext").hidden=false;}}
-function createHeritage(record,channel){const entry=record.entry;if(heritage)closeHeritage(heritage.channel);heritage=new PicoHeritageArtwork(channel,entry,()=>coreBoardMode==='screen'&&!boardBridge&&!$('virtualBoard').checked,()=>currentArtwork()===heritage&&heritage?.channel===channel,()=>{if(currentArtwork()===heritage&&heritage?.channel===channel){log('Heritage artwork unavailable; original game unchanged');artwork(false);}});if(!activeBattle()&&!retro)$('artToggle').disabled=false;}
+function createHeritage(record,channel){const entry=record.entry;if(heritage)closeHeritage(heritage.channel);heritage=new PicoHeritageArtwork(channel,entry,()=>coreBoardMode==='screen'&&!boardBridge&&!$('virtualBoard').checked,()=>currentArtwork()===heritage&&heritage?.channel===channel,()=>{if(currentArtwork()===heritage&&heritage?.channel===channel){log('Heritage artwork unavailable; original game unchanged');artwork(false);}});if(!activeViewer()&&!retro)$('artToggle').disabled=false;}
 function refreshOptInHistory(record,channel){
  if(!historyRequiresOptIn(record?.entry))return;
  if(!historyArtworkAllowed(record)){closeHeritage(channel);return;}
@@ -391,11 +355,11 @@ function artwork(show){
  if(owner!==artworkVisibleOwner){artworkVisibleOwner=owner;artworkVisibilitySerial++;if(show&&art===retro&&art.missingPreferredArtwork)warnMissingRetroArtwork(art.missingPreferredArtwork);}
  art.show(show);request('artwork_visible',show,artworkVisibilitySerial).catch(e=>log(e.message));$('artToggle').textContent=show?'Hide artwork':'Show artwork';
  if(show)artworkLanguage();else historyPage=false;artworkPager();
- const canCycle=show&&!!art.metrics?.viewCycle;$('artNext').disabled=!canCycle;$('overlayNext').disabled=!canCycle;$('overlayNext').hidden=!canCycle&&(!!battle||!!heritage||isDosEngine(art));
+ const canCycle=show&&!!art.metrics?.viewCycle;$('artNext').disabled=!canCycle;$('overlayNext').disabled=!canCycle;$('overlayNext').hidden=!canCycle&&(!!packageView||!!heritage);
 }
-function closeBattle(channel){
- if(battle?.channel!==channel)return;
- artwork(false);battle.dispose();battle=null;visible=false;
+function closeViewer(channel){
+ if(packageView?.channel!==channel)return;
+ artwork(false);packageView.dispose();packageView=null;visible=false;
  $('artToggle').disabled=!(currentArtwork()?.artworkEnabled&&currentArtwork()?.metrics?.viewReady);$('artNext').disabled=true;$('overlayNext').hidden=false;
 }
 async function mountOriginal(){const r=await request('http','GET','/','');if(r.status!==200)throw Error('Original view failed: '+r.status);
@@ -449,7 +413,8 @@ async function storedAsset(name,value){
 // Only declared legacy aliases with the exact current content hash may be
 // migrated. A cached historical ROM must not be re-downloaded just because
 // its storage key was renamed; old keys are retained for predecessor builds.
-async function exactLegacyBytes(keys,expected,size=null){if(!expected)return null;for(const key of new Set(keys||[])){if(!key)continue;try{const bytes=await storedAsset(key);if(bytes instanceof ArrayBuffer&&(!Number.isFinite(size)||bytes.byteLength===size)&&await dosDigest(bytes)===expected)return bytes;}catch{}}return null;}
+const fileDigest=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
+async function exactLegacyBytes(keys,expected,size=null){if(!expected)return null;for(const key of new Set(keys||[])){if(!key)continue;try{const bytes=await storedAsset(key);if(bytes instanceof ArrayBuffer&&(!Number.isFinite(size)||bytes.byteLength===size)&&await fileDigest(bytes)===expected)return bytes;}catch{}}return null;}
 function legacyRomKeysFor(sha){const keys=new Set();if(sha)for(const e of catalog)for(const [name,key] of Object.entries(e.legacyRomKeys||{}))if(e.romDigests?.[name]===sha&&typeof key==='string')keys.add(key);return [...keys];}
 async function obtainAsset(name,endpoint,expected,legacyKeys=[]){
  const valid=async data=>!expected||Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('')===expected;
@@ -459,7 +424,6 @@ async function obtainAsset(name,endpoint,expected,legacyKeys=[]){
  const key=privateKey();if(!key||(startupBusy&&!previewPaired))return null;
  try{const response=await fetch(endpoint,{headers:{Authorization:'Bearer '+key},cache:'no-store'});if(!response.ok)throw Error('Private asset unavailable ('+response.status+')');const bytes=await response.arrayBuffer();if(!await valid(bytes))throw Error('Private asset checksum mismatch');try{await storedAsset(name,bytes)}catch(e){log('Local asset storage unavailable: '+e.message)}return bytes}catch(e){log(e.message);return null}
 }
-window.picoDOSArtworkReport=()=>isDosEngine(retro)?{id:retro.privateDosId,ready:retro.metrics?.viewReady,shown:!!retro.visible,fen:retro.fen,frames:retro.count,dims:retro.dims,started:retro.started,syncing:retro.syncing,syncFailed:retro.syncFailed,audio:retro.audioReport?.()}:null;
 function rememberPairing(){
  const keyInput=$('privateKey');if(keyInput?.value){const key=keyInput.value.trim();if(/^[A-Za-z0-9_-]{40,64}$/.test(key)){installPrivateKey(key);keyInput.value='';}}
 }
@@ -473,7 +437,7 @@ async function prepareOfflineReadiness(){
  const verify=async([path,e])=>{
   const ownPath='/private-preview/'+path;
   if(own.has(ownPath)){const bytes=await PicoOwn.get(ownPath);return bytes instanceof ArrayBuffer&&bytes.byteLength>0;}
-  if(!checks.has(e.sha256))checks.set(e.sha256,(async()=>{const bytes=await storedAsset('preview:'+e.sha256);return bytes instanceof ArrayBuffer&&bytes.byteLength===e.size&&await dosDigest(bytes)===e.sha256;})().catch(()=>false));
+  if(!checks.has(e.sha256))checks.set(e.sha256,(async()=>{const bytes=await storedAsset('preview:'+e.sha256);return bytes instanceof ArrayBuffer&&bytes.byteLength===e.size&&await fileDigest(bytes)===e.sha256;})().catch(()=>false));
   return checks.get(e.sha256);
  };
  const allValid=async list=>{if(!list.length||!navigator.serviceWorker?.controller)return false;for(const e of list){if(!await verify(e))return false;}return true;};
@@ -555,20 +519,19 @@ async function assetsFor(entry,manual=false,artworkEnabled=false){
    roms[name]=bytes;
   }
   const art=artworkEnabled&&entry.artworkArchive?((entry.own===true&&entry.ownArtworkPath?await PicoOwn.get(entry.ownArtworkPath):null)||await obtainAsset(entry.artworkDigest?'art:sha256:'+entry.artworkDigest:'art:'+entry.artworkArchive,'/private-mame/artwork/'+entry.artworkArchive,entry.artworkDigest)):null;
-  // The explicitly selected Novag artwork carries only four original PCM
-  // samples. Cache them by exact digest on a paired manual start; an unavailable
-  // sample never disables the engine or its artwork. The audio provider reports
-  // an actual playback/load failure separately when sound is enabled.
-  if(manual&&artworkEnabled&&art&&entry.driver==='robotadv'&&previewPaired){
+  // Optional samples of a machine add-on: cache them by exact digest on a paired
+  // manual start. A missing sample never disables the engine or its artwork.
+  const addonFiles=entry.machineAddon?.samples||[];
+  if(manual&&artworkEnabled&&art&&addonFiles.length&&previewPaired){
    try{
     const index=await previewManifest();
-    await Promise.all(['motor','lift','grip','release'].map(async name=>{
-     const path='retro-robotadv-sound/'+name+'.wav',meta=index[path];
-     if(!meta?.sha256)throw Error('Missing Novag sample index: '+name);
+    await Promise.all(addonFiles.map(async path=>{
+     const meta=index[path];
+     if(!meta?.sha256)throw Error('Missing sample index: '+path);
      const bytes=await obtainAsset('preview:'+meta.sha256,'/private-preview/'+path,meta.sha256);
-     if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==meta.size||await dosDigest(bytes)!==meta.sha256)throw Error('Novag sample unavailable: '+name);
+     if(!(bytes instanceof ArrayBuffer)||bytes.byteLength!==meta.size||await fileDigest(bytes)!==meta.sha256)throw Error('Sample unavailable: '+path);
     }));
-   }catch(e){log('Novag offline mechanical samples: '+String(e?.message||e));}
+   }catch(e){log('Machine add-on offline samples: '+String(e?.message||e));}
   }
   if(artworkEnabled&&entry.artworkArchive&&!art)warnMissingRetroArtwork(entry.name);
   if($('assetStatus'))$('assetStatus').textContent=entry.name+(art?' ROM and artwork ready':' ROM ready (no external artwork)');
@@ -579,7 +542,7 @@ async function assetsFor(entry,manual=false,artworkEnabled=false){
  try{return await task}catch(e){retroAssets.delete(cacheId);throw e;}
 }
 let offlineAbort=null,packRemovalBusy=false,startupBusy=false,updateLocked=false,catalogLoaded=false;
-const mutationBusy=()=>!!(offlineAbort||dosBatchPromise||packRemovalBusy||startupBusy||updateLocked||core);
+const mutationBusy=()=>!!(offlineAbort||packRemovalBusy||startupBusy||updateLocked||core);
 function refreshLifecycleControls(){
  if($('start'))$('start').disabled=!catalogLoaded||mutationBusy();
  if($('ownFiles'))$('ownFiles').disabled=mutationBusy();
@@ -590,7 +553,7 @@ window.picoBrowserSetUpdateLock=value=>{updateLocked=!!value;refreshPackSelectio
 const PACK_GROUPS=Object.freeze(Object.fromEntries(PICO_CONFIG.packs.map(p=>[p.id,p])));
 const PACK_REST=PICO_CONFIG.packs.find(p=>p.rest).id;
 const packId=id=>PACK_GROUPS[id]?id:PACK_REST;
-const PACK_DOS=packId('keepDos'),PACK_MEDIA=packId('keepOther');
+const PACK_MEDIA=packId('keepOther');
 for(const p of PICO_CONFIG.packs){
  if(p.section)$('enginePackSelections').append(Object.assign(document.createElement('h3'),{textContent:p.section}));
  const row=document.createElement('label'),box=Object.assign(document.createElement('input'),{type:'checkbox',id:p.id,checked:!!p.required,disabled:!!p.required});
@@ -610,7 +573,7 @@ function renderEngineChoices(){
  for(const e of entries){const label=e.menuGroup||(e.heritageCard?'Historical / '+(e.manufacturer||'Other'):e.category==='retro'?'Retro / MAME':e.category==='modern'?(e.manufacturer||'Other Modern Engines'):e.manufacturer||'Special Engines');if(!groups.has(label)){const g=document.createElement('optgroup');g.label=label;groups.set(label,g)}groups.get(label).append(new Option(e.name,e.id))}
  $('engine').replaceChildren(...groups.values());try{const saved=JSON.parse(loadPreferences()).engine;if(saved?.enabled){const match=entries.find(e=>String(saved.value).endsWith('/'+e.file));if(match){$('engine').value=match.id;return}}}catch{}if(entries.some(e=>e.id===prior))$('engine').value=prior;else $('engine').value=roleEngine('default-opponent')?.id||entries[0]?.id||'';
 }
-window.picoBrowserUpdateBusy=()=>!!(offlineAbort||dosBatchPromise||packRemovalBusy||startupBusy);
+window.picoBrowserUpdateBusy=()=>!!(offlineAbort||packRemovalBusy||startupBusy);
 function eligibleEnginePacks(){return [...($('enginePackSelections')?.querySelectorAll('input[type="checkbox"]')||[])].filter(e=>!e.matches(':disabled')&&!e.closest('[hidden],[aria-hidden="true"],[aria-disabled="true"]')&&e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible');}
 function selectedPackIds(){return new Set(eligibleEnginePacks().filter(e=>e.checked).map(e=>e.id));}
 function refreshPackSelection(){const choices=eligibleEnginePacks(),count=choices.filter(e=>e.checked).length,busy=mutationBusy();if($('packSelectionCount'))$('packSelectionCount').textContent=`${count} of ${choices.length} selected`;if($('selectAllPacks'))$('selectAllPacks').disabled=busy||choices.length===0||count===choices.length;if($('clearPackSelection'))$('clearPackSelection').disabled=busy||count===0;if($('removeSelectedPacks'))$('removeSelectedPacks').disabled=busy||count===0;if($('prepareOffline'))$('prepareOffline').disabled=busy||count===0;refreshLifecycleControls();}
@@ -629,7 +592,7 @@ async function packStatusExpected(keys,{background=false}={}){
  const fetchJson=async url=>{const r=await fetch(url);if(!r.ok)throw Error('Pack metadata unavailable');return r.json();};
  for(const e of catalog){if(e.own)continue;const id=packGroupFor(e);if(e.kind==='python'&&!e.pgnAudioSync&&!e.privatePreview)add(id,{key:'historic:'+e.id+':'+e.sourceDigest,sha256:e.sourceDigest,url:'/private-historic/'+e.pythonSource,label:e.name});if(e.kind==='retro'){for(const name of e.romArchives){const sha=e.romDigests?.[name];add(id,{key:'rom:sha256:'+sha,sha256:sha,url:'/private-mame/roms/'+name,legacyKeys:legacyRomKeysFor(sha),label:e.name+' ROM'});}if(e.artworkArchive){const sha=e.artworkDigest;add(id,{key:'art:sha256:'+sha,sha256:sha,url:'/private-mame/artwork/'+e.artworkArchive,label:e.name+' artwork'});}}}
  for(const [path,e] of Object.entries(await previewManifest())){if(e.packageOmitted===true)continue;const mapped=e.packageOwners;if(!Array.isArray(mapped)||!mapped.length)throw Error('Unassigned engine asset: '+path);for(const id of new Set(mapped))add(id,{key:'preview:'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-preview/'+path,label:path});}
- const dos=await dosManifest();for(const [id,a] of Object.entries(dosPackAdapters)){const e=dos[id];if(e)add('keepDos',{key:a.key,sha256:e.sha256,size:e.size,dos:true,label:dosRegistry[id].name});}
+ for(const e of catalog)if(e.userFile?.sha256&&!e.own)add(packGroupFor(e),{key:e.userFile.key,sha256:e.userFile.sha256,size:e.userFile.size,url:e.userFile.url,label:e.name});
  for(const [id,e] of Object.entries(await fetchJson('./private-books.json')))add('keepBooks',{key:'book:'+e.name+':'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-books/'+e.name,label:e.name,bookName:e.name});
  for(const [id,e] of Object.entries(await fetchJson('./private-voices.json')))add('keepVoices',{key:'voice:'+id+':'+e.sha256,sha256:e.sha256,size:e.size,url:'/private-voices/'+e.name,legacyUrls:(e.legacyNames||[]).map(n=>'/private-voices/'+n),legacyVersions:(e.legacyVersions||[]).map(v=>({key:'voice:'+id+':'+v.sha256,sha256:v.sha256,size:v.size})),label:id,voiceId:id});
  for(const e of FULL_ASSETS){for(const owner of e.owners||[])add(owner.group,{...e,label:owner.label,cache:true});}
@@ -644,7 +607,7 @@ async function validPackBytes(e,keys){
  // verify the managed package separately so custom/older versions never
  // masquerade as a complete current official download.
  if(own&&!e.voiceId)return {valid:true,length:0,own:true,official:false};
- const verify=async(data,entry)=>data instanceof ArrayBuffer&&(!Number.isFinite(entry.size)||data.byteLength===entry.size)&&await dosDigest(data)===entry.sha256;
+ const verify=async(data,entry)=>data instanceof ArrayBuffer&&(!Number.isFinite(entry.size)||data.byteLength===entry.size)&&await fileDigest(data)===entry.sha256;
  try{let data;if(e.cache){for(const name of await caches.keys()){const r=await (await caches.open(name)).match(e.key.slice(6));if(r?.ok){data=await r.arrayBuffer();if(await verify(data,e))return {valid:true,length:data.byteLength,official:true,own};}}}
  else if(keys.has(e.key)){data=await storedAsset(e.key);if(await verify(data,e))return {valid:true,length:data.byteLength,official:true,own};}}catch{}
  if(own)return {valid:true,length:0,own:true,official:false};
@@ -670,9 +633,9 @@ async function refreshOfflinePackStatus(){
 }
 window.picoOfflinePackStatusRefresh=refreshOfflinePackStatus;
 async function saveOfflineAsset(job,signal){
- let bytes=null;try{bytes=await storedAsset(job.key)}catch{}if(bytes instanceof ArrayBuffer&&(!Number.isFinite(job.size)||bytes.byteLength===job.size)&&await dosDigest(bytes)===job.sha256)return;
+ let bytes=null;try{bytes=await storedAsset(job.key)}catch{}if(bytes instanceof ArrayBuffer&&(!Number.isFinite(job.size)||bytes.byteLength===job.size)&&await fileDigest(bytes)===job.sha256)return;
  const legacy=await exactLegacyBytes((job.legacyKeys||[]).filter(key=>key!==job.key),job.sha256,job.size);if(legacy){try{await storedAsset(job.key,legacy)}catch(e){log('Legacy asset verified; canonical cache key could not be stored: '+e.message)}return;}
- const key=privateKey();if(!key)throw Error('Open your private Home Server first.');const r=await fetch(job.url,{headers:{Authorization:'Bearer '+key},cache:'no-store',signal});if(!r.ok)throw Error(job.label+' unavailable ('+r.status+')');bytes=await r.arrayBuffer();if((Number.isFinite(job.size)&&bytes.byteLength!==job.size)||await dosDigest(bytes)!==job.sha256)throw Error(job.label+' checksum mismatch');await storedAsset(job.key,bytes);
+ const key=privateKey();if(!key)throw Error('Open your private Home Server first.');const r=await fetch(job.url,{headers:{Authorization:'Bearer '+key},cache:'no-store',signal});if(!r.ok)throw Error(job.label+' unavailable ('+r.status+')');bytes=await r.arrayBuffer();if((Number.isFinite(job.size)&&bytes.byteLength!==job.size)||await fileDigest(bytes)!==job.sha256)throw Error(job.label+' checksum mismatch');await storedAsset(job.key,bytes);
 }
 async function removeExactCachePath(key){const path=key.slice(6);if(!FULL_ASSETS.some(e=>e.key===key))throw Error('Refusing to remove core application cache');for(const n of await caches.keys())if((n.startsWith('pico-ios-release-')||n.startsWith('pico-original-preview-'))&&n.endsWith('::'+encodeURIComponent(new URL('./',location.href).href)))await (await caches.open(n)).delete(path);}
 async function saveFullAsset(e,signal){if((await validPackBytes(e,new Set())).valid)return;await removeExactCachePath(e.key);await navigator.serviceWorker.ready;if(!navigator.serviceWorker.controller)throw Error('Application cache is not ready yet; please try again.');const r=await fetch(e.key.slice(6),{cache:'no-store',signal});if(!r.ok)throw Error('Stockfish download failed.');try{await r.body?.cancel()}catch{}if(!(await validPackBytes(e,new Set())).valid)throw Error('Stockfish checksum/cache mismatch');}
@@ -681,11 +644,10 @@ $('prepareOffline')?.addEventListener('click',async()=>{
  const controller=new AbortController();offlineAbort=controller;++packStatusGeneration;for(const id of selected)packBadge(id,'Downloading…','checking');$('cancelOffline').disabled=false;refreshPackSelection();
  const progress=$('offlineProgress');try{
   if(!await acquireSessionLock())throw Error('PicoChess is running or changing packages in another window. Close it before downloading packs.');
-  const keys=await packStoredKeys(),{groups}=await packStatusExpected(keys),jobs=new Map();let dos=false,media=false;
-  for(const id of selected){for(const e of groups.get(id).values()){if(e.dos)dos=true;else if(e.media)media=true;else jobs.set(e.key,e);}if(id===PACK_MEDIA&&privateKey()&&catalog.some(e=>e.pgnAudioSync===true))media=true;}
+  const keys=await packStoredKeys(),{groups}=await packStatusExpected(keys),jobs=new Map();let media=false;
+  for(const id of selected){for(const e of groups.get(id).values()){if(e.media)media=true;else jobs.set(e.key,e);}if(id===PACK_MEDIA&&privateKey()&&catalog.some(e=>e.pgnAudioSync===true))media=true;}
   if(navigator.storage?.persist)try{await navigator.storage.persist()}catch{}
   let i=0;for(const job of jobs.values()){if(controller.signal.aborted)throw new DOMException('Cancelled','AbortError');progress.textContent=`${++i} / ${jobs.size} — ${job.label}`;if(job.cache)await saveFullAsset(job,controller.signal);else await saveOfflineAsset(job,controller.signal);}
-  if(dos)await installDosPack(null,controller.signal,msg=>progress.textContent=msg);
   if(media)await PrivateMedia.prepare(['pgn_games','pgn_audio','pgn_indexes','battle'],privateKey(),{signal:controller.signal,progress:(done,total,group,name)=>{progress.textContent=done+' / '+total+' — Local media '+(name||'saved')}});
   if(controller.signal.aborted)throw new DOMException('Cancelled','AbortError');const next=new Set([...removedPacks].filter(id=>!selected.has(id)));writeRemovedPacks(next);renderEngineChoices();progress.textContent='Selected packs are saved and enabled on this device. Offline use is ready.';
  }catch(e){progress.textContent=e.name==='AbortError'||e.message==='Cancelled'?'Cancelled. Already saved items are retained.':String(e.message||e);log(progress.textContent)}
@@ -710,7 +672,6 @@ async function removeSelectedPacks(){
   // partly removed engine. IDB deletion is a single atomic transaction.
   writeRemovedPacks(next);stateWritten=true;try{await deletePackIdb(idb);}catch(e){writeRemovedPacks(previous);stateWritten=false;throw e;}
   let cacheFailures=0;for(const key of cache)try{await removeExactCachePath(key)}catch{cacheFailures++;}
-  if(selected.has(PACK_DOS))for(const a of Object.values(dosPackAdapters))a.remember(null);
   renderEngineChoices();progress.textContent=`${[...selected].some(id=>PACK_GROUPS[id].engine)?'Selected engine packs removed from the menu.':'Selected download resources removed.'} ${idb.length} saved files removed; shared/active files retained (${retained}).`+(cacheFailures?' Some optional cached files could not be removed.':'');return true;
  }catch(e){if(stateWritten)renderEngineChoices();progress.textContent='Removal not completed: '+String(e.message||e);return false;}
  finally{freeSessionLock();packRemovalBusy=false;refreshPackSelection();refreshOfflinePackStatus()}
@@ -743,7 +704,7 @@ async function ecCurrentKeep(){
  const [version,index,cat]=await Promise.all([fetchBytes('./version.json'),fetchBytes('./private-preview-index.json'),fetchBytes('./engine-catalog.json')]);
  const decode=b=>JSON.parse(new TextDecoder().decode(b));let checkedVersion,checkedIndex,checkedCatalog;
  try{checkedVersion=decode(version);checkedIndex=decode(index);checkedCatalog=decode(cat);}catch{throw Error(ecText('Die Serverdaten für die Altlastenprüfung sind ungültig. Kein Löschen.','The Home Server cleanup data is invalid. Nothing removed.'));}
- if(checkedVersion?.version!==engineCleanupEvidence.version||await dosDigest(index)!==engineCleanupEvidence.index_sha256||await dosDigest(cat)!==engineCleanupEvidence.catalog_sha256)throw Error(ecText('Server- oder Katalogversion passt nicht zur geprüften Altlastenliste. Kein Löschen.','Server or catalog version differs from the checked obsolete-file list. Nothing removed.'));
+ if(checkedVersion?.version!==engineCleanupEvidence.version||await fileDigest(index)!==engineCleanupEvidence.index_sha256||await fileDigest(cat)!==engineCleanupEvidence.catalog_sha256)throw Error(ecText('Server- oder Katalogversion passt nicht zur geprüften Altlastenliste. Kein Löschen.','Server or catalog version differs from the checked obsolete-file list. Nothing removed.'));
  const keep=new Set([...Object.values(checkedIndex).map(e=>'preview:'+e.sha256),...engineCleanupEvidence.extra_current_preview_sha256.map(h=>'preview:'+h)]);
  for(const e of checkedCatalog)if(e.kind==='python'&&!e.pgnAudioSync&&!e.privatePreview&&e.sourceDigest)keep.add('historic:'+e.id+':'+e.sourceDigest);
  return keep;
@@ -764,7 +725,7 @@ async function ecInventory(){
   if(typeof key!=='string'||(!key.startsWith('preview:')&&!key.startsWith('historic:'))||keep.has(key))continue;
   if(!Object.prototype.hasOwnProperty.call(engineCleanupEvidence.candidates,key)){unknown++;continue;}
   const e=engineCleanupEvidence.candidates[key],data=await ecLocalRead(()=>storedAsset(key));
-  if(!(data instanceof ArrayBuffer)||data.byteLength>150*1024*1024||(Number.isInteger(e.size)&&data.byteLength!==e.size)||await dosDigest(data)!==e.sha256){invalid++;continue;}
+  if(!(data instanceof ArrayBuffer)||data.byteLength>150*1024*1024||(Number.isInteger(e.size)&&data.byteLength!==e.size)||await fileDigest(data)!==e.sha256){invalid++;continue;}
   victims.push({key,size:data.byteLength,sha256:e.sha256,label:e.label});
  }
  victims.sort((a,b)=>a.key.localeCompare(b.key));
@@ -805,7 +766,7 @@ async function ecDeleteAtomic(victims){
   const next=()=>{if(index>=victims.length)return;const e=victims[index++],req=store.get(e.key);req.onsuccess=()=>{
    const x=req.result;if(!(x instanceof ArrayBuffer)||x.byteLength!==e.size||!/^([a-f0-9]{64})$/.test(e.sha256)){abort('Storage changed during confirmation; check again');return;}
    let digest=null,failed=false;const deadline=Date.now()+15000;
-   Promise.resolve().then(()=>dosDigest(x)).then(value=>{digest=value;},()=>{failed=true;});
+   Promise.resolve().then(()=>fileDigest(x)).then(value=>{digest=value;},()=>{failed=true;});
    const keepAlive=()=>{const pending=store.getKey(e.key);pending.onsuccess=()=>{
     if(failed||Date.now()>deadline){abort('Storage verification did not finish; check again');return;}
     if(digest===null){keepAlive();return;}
@@ -830,11 +791,10 @@ ecApply.addEventListener('click',()=>ecLock(async()=>{
 refreshPackSelection();
 async function refreshOwnSummary(){
  const paths=await PicoOwn.paths(),count=p=>paths.filter(x=>x.startsWith(p)).length,engines=(await PicoOwn.catalog()).length;
- const parts=[[engines,'engines'],[count('/private-mame/roms/'),'ROM sets'],[count('/private-mame/artwork/'),'artworks'],[count('/private-books/'),'books'],[count('/private-voices/'),'voices'],[count('/private-preview/narrator/'),'Narrator voices'],[count('/private-historic/'),'historical engines'],[count('/private-pgn/'),'PGN files'],[count('/private-battle/'),'Battle Chess sounds']].filter(([n])=>n).map(([n,t])=>n+' '+t);
+ const parts=[[engines,'engines'],[count('/private-mame/roms/'),'ROM sets'],[count('/private-mame/artwork/'),'artworks'],[count('/private-books/'),'books'],[count('/private-voices/'),'voices'],[count('/private-preview/narrator/'),'Narrator voices'],[count('/private-historic/'),'historical engines'],[count('/private-pgn/'),'PGN files'],[count('/private-packageView/'),'Battle Chess sounds']].filter(([n])=>n).map(([n,t])=>n+' '+t);
  $('ownSummary').textContent=paths.length||engines?'Own versions on this device: '+(parts.join(', ')||paths.length+' files')+'.':'';$('ownRemove').hidden=!paths.length&&!engines;
 }
-const ownDos=()=>window.fflate?Object.fromEntries(Object.entries(dosRegistry).map(([id,h])=>[id,h.importFile])):{};
-async function importOwnFiles(files){
+const userFileImports=()=>Object.fromEntries(catalog.filter(e=>e.userFile).map(e=>[e.userFile.id,{program:e.userFile.program,save:async blob=>storedAsset(e.userFile.key,await blob.arrayBuffer())}]));async function importOwnFiles(files){
  if(!files.length||mutationBusy())return null;
  const controller=new AbortController(),status=$('ownStatus');offlineAbort=controller;++packStatusGeneration;$('ownCancel').disabled=false;$('ownFiles').disabled=true;$('start').disabled=true;refreshPackSelection();
  try{
@@ -844,14 +804,14 @@ async function importOwnFiles(files){
   const {groups,owners}=await packStatusExpected(new Set()),known=new Map();for(const items of groups.values())for(const e of items.values())if(e.url)known.set(e.url,e);
   // One file can serve several engines: the pack list has it once, the pack file under every path.
   for(const [path,e] of Object.entries(await previewManifest()))known.set('/private-preview/'+path,{key:'preview:'+e.sha256,sha256:e.sha256});
-  const {done,skipped,affectedPaths}=await PicoImport.importFiles([...files],{catalog,expected:p=>known.get(p),voices:await json('./private-voices.json'),narrator:await json('./narrator-packs.json'),dos:ownDos(),save:storedAsset},m=>status.textContent=m,controller.signal);
-  const names={roms:'ROM sets',artwork:'artworks',engines:'engines',assets:'engine files',books:'books',voices:'voices',narrator:'Narrator voices',historic:'historical engines',pgn:'PGN files',sounds:'sounds',dos:'DOS programs'};
+  const {done,skipped,affectedPaths}=await PicoImport.importFiles([...files],{catalog,expected:p=>known.get(p),voices:await json('./private-voices.json'),narrator:await json('./narrator-packs.json'),programs:userFileImports(),save:storedAsset},m=>status.textContent=m,controller.signal);
+  const names={roms:'ROM sets',artwork:'artworks',engines:'engines',assets:'engine files',books:'books',voices:'voices',narrator:'Narrator voices',historic:'historical engines',pgn:'PGN files',sounds:'sounds',programs:'original programs'};
   const text=Object.entries(names).filter(([k])=>done[k]).map(([k,n])=>done[k]+' '+n).join(', ');
   status.textContent=(text?'Loaded: '+text+'.':'Nothing was loaded.')+(skipped.length?' Not loaded: '+skipped.slice(0,6).map(s=>s.name+' ('+s.why+')').join('; ')+(skipped.length>6?' and '+(skipped.length-6)+' more.':'.'):'');
   // A pack that was removed from the menu before comes back with its files.
   const entries=await fetch('./engine-catalog.json').then(r=>r.json());catalog=[...entries,...await PicoOwn.catalog()];
   const affected=new Set();for(const path of affectedPaths||[]){const e=known.get(path);for(const id of owners.get(e?.key)||[])affected.add(id);}
-  if(done.dos)affected.add(PACK_DOS);if(done.pgn)affected.add(PACK_MEDIA);
+  if(done.programs)for(const e of catalog)if(e.userFile)affected.add(packGroupFor(e));if(done.pgn)affected.add(PACK_MEDIA);
   if(affected.size)writeRemovedPacks(new Set([...removedPacks].filter(id=>!affected.has(id))));
 
   retroAssets.clear();renderEngineChoices();return {done,skipped};
@@ -896,7 +856,7 @@ $('start').onclick=async()=>{
  await pairPrivatePreview();
  if(!previewPaired){$('status').textContent='Checking downloaded engine packages…';await prepareOfflineReadiness();}
  const chosen=catalog.find(e=>e.id===$('engine').value);
- try{if(chosen?.kind==='dos'){const d=dosAdapterFor(chosen);if(!d)throw Error('Unsupported registered DOS provider');await ensureDosLocal(d.assetId,undefined,previewPaired);}if(chosen?.kind==='retro'){const p=JSON.parse(loadPreferences()).rdisplay;const enabled=!!p?.enabled&&/^(true|on|1|yes)$/i.test(String(p.value));await assetsFor(chosen,true,enabled)}}catch(e){$('status').textContent=e.message;notifyError(e.message);$('start').disabled=false;startupBusy=false;freeSessionLock();refreshPackSelection();return;}
+ try{if(chosen?.kind==='retro'){const p=JSON.parse(loadPreferences()).rdisplay;const enabled=!!p?.enabled&&/^(true|on|1|yes)$/i.test(String(p.value));await assetsFor(chosen,true,enabled)}}catch(e){$('status').textContent=e.message;notifyError(e.message);$('start').disabled=false;startupBusy=false;freeSessionLock();refreshPackSelection();return;}
 
  $('status').textContent='Starting original PicoChess…';
  const wantsEvo=selectedBoard()==='evo-wifi'&&!$('bridgeTest').checked&&!$('virtualBoard').checked;
@@ -922,7 +882,7 @@ $('start').onclick=async()=>{
   if(d.type==='engine-open'){
    const entry=catalog.find(e=>d.exe.endsWith('/'+e.file)||(e.kind==='retro'&&d.exe.endsWith('/'+e.file+'_art')));
    const artworkEnabled=entry?.kind==='retro'&&d.exe.endsWith('/'+entry.file+'_art');
-   let failed=false,openedRecord=null;const fail=message=>{if(failed||core!==instance||(openedRecord&&engines.get(d.channel)!==openedRecord))return;failed=true;log(message);if(startupBusy&&entry?.kind==='retro'&&entry.id===$('engine').value&&!document.body.classList.contains('started')){stopCore(message);return;}notifyError(message);const current=engines.get(d.channel);if(current){clearUciTimers(current);try{current.w.terminate()}catch{}engines.delete(d.channel);closeBattle(d.channel);closeHeritage(d.channel);}instance.postMessage({type:'uci-exit',channel:d.channel,code:1});};
+   let failed=false,openedRecord=null;const fail=message=>{if(failed||core!==instance||(openedRecord&&engines.get(d.channel)!==openedRecord))return;failed=true;log(message);if(startupBusy&&entry?.kind==='retro'&&entry.id===$('engine').value&&!document.body.classList.contains('started')){stopCore(message);return;}notifyError(message);const current=engines.get(d.channel);if(current){clearUciTimers(current);try{current.w.terminate()}catch{}engines.delete(d.channel);closeViewer(d.channel);closeHeritage(d.channel);}instance.postMessage({type:'uci-exit',channel:d.channel,code:1});};
    const line=line=>{if(core!==instance||failed)return;const record=engines.get(d.channel);noteUciLine(record,line);const overlay=line.trim().match(/^option name Overlay type check default (true|false)$/i);
      if(record&&overlay&&!record.viewer)record.gestureOverlay=overlay[1].toLowerCase()==='true';
      for(const output of artworkUciLine(record,line))core.postMessage({type:'uci-line',channel:d.channel,line:output});
@@ -937,18 +897,6 @@ $('start').onclick=async()=>{
      else if(line.trim()==='uciok')autoOpenArtwork(d.channel);
    };
    if(!entry||!enabledPackEngine(entry)){fail('Unavailable engine '+d.exe);return;}
-   if(entry.kind==='dos'){
-    if(retro){fail('An existing emulator session is still active');return;}
-    const dos=dosAdapterFor(entry);if(!dos){fail('Unknown registered DOS provider');return;}const factory=dos.factory;
-    const session=factory.create(line,log,message=>{
-       if(retro===session){session.dispose();retro=null;$('artworkPanel').hidden=true;$('artworkControls').hidden=true;$('artToggle').disabled=true;$('artNext').disabled=true;visible=false;}
-       notifyError(message);fail(message);
-    });
-    retro=session;session.channel=d.channel;session.privateDosId=dos.assetId;bindDosAudio(session);
-    session.onMetrics=metrics=>{if(retro===session){if(session.syncFailed&&visible)artwork(false);$('artToggle').disabled=!metrics.viewReady;$('artNext').disabled=true;$('overlayNext').disabled=true;$('overlayNext').hidden=true;}};
-    try{await ensureDosLocal(dos.assetId,undefined,!startupBusy||previewPaired);if(retro!==session||session.disposed)return;await session.start()}catch(e){if(retro===session){session.dispose();retro=null;}notifyError(e.message);fail(e.message);}
-    return;
-   }
    if(entry.kind==='retro'){
     if(retro){fail('An existing retro session is still active');return;}
     const session=new LocalRetroEngine(output=>{line(output);if(output.trim()==='uciok'||output.trim()==='readyok'){session.uciArtworkReady=true;maybeAutoOpenMame(session);}},log,message=>{
@@ -963,44 +911,33 @@ $('start').onclick=async()=>{
      // Keep the locally cached source bytes intact even though postMessage
      // transfers this particular session's buffers.
      const roms=Object.fromEntries(Object.entries(assets.roms).map(([name,value])=>[name,value.slice(0)]));
-     await session.start(entry.driver,roms,assets.art?.slice(0)||null,artworkEnabled,entry.launchArgs||[],d.retroSound===true,entry.requiresRenderClock===true);retroAssets.clear();
+     session.addon=entry.machineAddon||null;await session.start(entry.driver,roms,assets.art?.slice(0)||null,artworkEnabled,entry.launchArgs||[],d.retroSound===true,entry.requiresRenderClock===true);retroAssets.clear();
      $('artToggle').disabled=true;
     }catch(e){if(retro===session){session.dispose();retro=null;}notifyError(e.message);fail(e.message);}
     return;
    }
    if(entry.privatePreview&&!previewPaired&&!offlineAvailable(entry)){const message=entry.name+' needs its optional offline engine package or the paired Home Server connection.';notifyError(message);fail(message);return;}
-   const viewer=PicoViewerRegistry.resolve(entry);
-   const workerFactory=PicoViewerRegistry.resolveWorker(entry);
-   if(entry.workerProtocol&&!workerFactory){fail('Engine package worker protocol is not installed');return;}
-   let w;try{w=viewer?.worker?viewer.worker(entry):workerFactory?workerFactory(entry):new Worker('./'+entry.worker);}catch(e){fail('Unable to start '+entry.name+': '+String(e?.message||e));return;}
-   const record={w,entry,viewer,nativeOptions:new Set(),artworkOptions:{},gestureOverlay:entry.viewerProtocol?false:undefined,searchEpoch:0,uciTimers:new Map(),searchOutstanding:false,fail};openedRecord=record;engines.set(d.channel,record);
+   const viewer=entry.view?{create:PicoPackages.create,replaceExisting:true}:null;
+   let w;try{w=entry.engineInView?PicoPackages.viewEngine():entry.engineFrame?PicoPackages.frameEngine(entry):new Worker('./'+entry.worker);}catch(e){fail('Unable to start '+entry.name+': '+String(e?.message||e));return;}
+   const record={w,entry,viewer:entry.engineInView?null:viewer,nativeOptions:new Set(),artworkOptions:{},gestureOverlay:entry.view?false:undefined,searchEpoch:0,uciTimers:new Map(),searchOutstanding:false,fail};openedRecord=record;engines.set(d.channel,record);
    if(viewer){
-     if(battle&&(viewer.replaceExisting||battle.channel!==d.channel))closeBattle(battle.channel);
+     if(packageView&&(viewer.replaceExisting||packageView.channel!==d.channel))closeViewer(packageView.channel);
      const canMove=()=>coreBoardMode==='screen'&&!boardBridge&&!$('virtualBoard').checked;
      const modeChanged=()=>{const wasVisible=visible;historyPage=false;if(wasVisible){heritage?.show(false);artwork(true);}else autoOpenArtwork(d.channel);$('artToggle').disabled=!(currentArtwork()?.metrics?.viewReady);};
-     battle=viewer.create({entry,channel:d.channel,worker:w,canMove,log,modeChanged});battle.nativeAudioCapability=viewer.nativeAudio===true;
-     $('artToggle').disabled=viewer.initialToggleEnabled!==true;
+     packageView=viewer.create({entry,channel:d.channel,worker:w,canMove,log,modeChanged});
+     $('artToggle').disabled=entry.viewToggleInitial!==true;
    }
    if(entry.heritageCard&&heritage)closeHeritage(heritage.channel); // wait for explicit UCI options
-   w.onmessage=e=>{if(core!==instance||failed||engines.get(d.channel)!==record)return;if(e.data?.type==='engine-error'&&e.data.fatal===true){fail(String(e.data.message||'Engine failed'));return;}if(typeof e.data==='string')for(const output of e.data.split('\n'))noteUciLine(record,output);else if(e.data?.type==='line')noteUciLine(record,e.data.line);if(entry.kind==='python'){if(e.data.type==='line'&&e.data.channel===entry.id){if(battle?.channel===d.channel){
-     const epoch=record.searchEpoch,trace=battle.pendingTrace;
-     const isCurrent=()=>engines.get(d.channel)===record&&record.searchEpoch===epoch;
-     const verify=async()=>{const snapshot=await picoBrowserRequest('snapshot',true);const move=e.data.line.trim().split(/\s+/)[1];return isCurrent()&&trace?.fen===snapshot.fen&&trace?.result?.bestmove===move&&snapshot.legal_moves?.includes(move)===true&&!snapshot.display_pending&&!snapshot.pending_move&&!snapshot.pending_fen;};
-     const go=record.searchCommand||'',used=performance.now()-(record.searchStarted||performance.now()),side=trace?.fen?.split(' ')[1];
-     const mt=go.match(/\bmovetime (\d+)/),remaining=Number(go.match(side==='w'?/\bwtime (\d+)/:/\bbtime (\d+)/)?.[1]||0);
-     const timed=/\b(?:wtime|btime|movetime)\b/.test(go),noClock=/\b(?:depth|nodes) \d+\b/.test(go)&&!timed,knownSide=side==='w'||side==='b';
-     const independentMax=Number(entry.presentationNoClockMaxMs);
-     const deadlineMs=!knownSide||/\b(?:infinite|ponder)\b/.test(go)?0:mt?Math.max(0,Number(mt[1])-used-300):timed&&remaining>0?Math.min(35000,remaining-used-5000,Math.floor(remaining*.20)):noClock&&Number.isFinite(independentMax)&&independentMax>0?Math.min(35000,independentMax):0;
-     if(PicoViewerRegistry.routeLine(viewer,battle,entry,e.data.line,line,{isCurrent,verify,deadlineMs}))return;
+   w.onmessage=e=>{if(core!==instance||failed||engines.get(d.channel)!==record)return;if(e.data?.type==='engine-error'&&e.data.fatal===true){fail(String(e.data.message||'Engine failed'));return;}if(typeof e.data==='string')for(const output of e.data.split('\n'))noteUciLine(record,output);else if(e.data?.type==='line')noteUciLine(record,e.data.line);if(entry.kind==='python'){if(e.data.type==='line'&&e.data.channel===entry.id){if(packageView?.channel===d.channel){
+     if(packageView.line(e.data.line))return;
     }if(entry.pgnAudioSync===true&&!e.data.sync&&e.data.line.startsWith('bestmove '))pgnAudioQueue.then(()=>{if(engines.get(d.channel)?.w===w)line(e.data.line)});else line(e.data.line);}else if(e.data.type==='pgn-audio')pgnAudio(d.channel,e.data.action,e.data.file,e.data,w);else if(e.data.type==='error')fail(e.data.message);}else String(e.data).split('\n').filter(Boolean).forEach(text=>{if(typeof entry.uciDisplayName==='string'&&text.startsWith('id name '))text='id name '+entry.uciDisplayName;line(text);});};
    w.onerror=e=>{if(core===instance&&engines.get(d.channel)===record)fail(e.message||'Engine worker failed');};w.onmessageerror=()=>{if(core===instance&&engines.get(d.channel)===record)fail('Engine worker sent an unreadable message.');};return;
   }
   if(d.type==='engine-command'){if(retro?.channel===d.channel){
      if(d.line.trim()==='quit'){rememberRetiredMame(retro);artwork(false);retro.dispose();retro=null;$('artToggle').disabled=true;$('artNext').disabled=true;core.postMessage({type:'uci-exit',channel:d.channel,code:0});}
      else retro.send(d.line);
-   }else {const record=engines.get(d.channel);if(record){if(d.line.trim()==='quit'){clearUciTimers(record);clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);record.w.terminate();engines.delete(d.channel);core.postMessage({type:'uci-exit',channel:d.channel,code:0});}else {const shadow=setArtworkOption(record,d.line);
+   }else {const record=engines.get(d.channel);if(record){if(d.line.trim()==='quit'){clearUciTimers(record);clearPgnAudio(d.channel);closeViewer(d.channel);closeHeritage(d.channel);record.w.terminate();engines.delete(d.channel);core.postMessage({type:'uci-exit',channel:d.channel,code:0});}else {const shadow=setArtworkOption(record,d.line);
       if(/^(?:position(?: |$)|ucinewgame$|go(?: |$))/.test(d.line.trim()))record.searchEpoch++;
-      if(/^go(?: |$)/.test(d.line.trim())){record.searchCommand=d.line.trim();record.searchStarted=performance.now();}
       const canonical=/^setoption name Show Artwork value true$/i.test(d.line.trim());
       const explicitCanonical=record.artworkOptions?.["show artwork"]===true&&record.artworkOptions.overlay===true;
       const search=/^go(?: |$)/.test(d.line);
@@ -1011,9 +948,9 @@ $('start').onclick=async()=>{
       // Show Artwork immediately; legacy aliases wait for ready/go.
       if(historyArtworkAllowed(record)&&(search||explicitCanonical||(!record.viewer&&canonical)))refreshOptInHistory(record,d.channel);
       if(search||explicitCanonical||(!record.viewer&&canonical))autoOpenArtwork(d.channel);
-      if(battle?.channel===d.channel)record.viewer?.command?.(battle,d.line,record);
+      if(packageView?.channel===d.channel)packageView.command(d.line,record);
       if(!shadow){try{noteUciCommand(record,d.line);record.w.postMessage(record.entry.kind==='python'?{channel:record.entry.id,line:d.line,key:privateKey(),files:d.files}:d.line);}catch(e){record.fail('Engine command could not be sent: '+String(e?.message||e));}}}}}return;}
-  if(d.type==='engine-close'){if(retro?.channel===d.channel){rememberRetiredMame(retro);artwork(false);retro.dispose();retro=null;$('artToggle').disabled=true;$('artNext').disabled=true;}else{clearPgnAudio(d.channel);closeBattle(d.channel);closeHeritage(d.channel);const r=engines.get(d.channel);clearUciTimers(r);r?.w.terminate();engines.delete(d.channel);}core.postMessage({type:'uci-exit',channel:d.channel,code:0});return;}
+  if(d.type==='engine-close'){if(retro?.channel===d.channel){rememberRetiredMame(retro);artwork(false);retro.dispose();retro=null;$('artToggle').disabled=true;$('artNext').disabled=true;}else{clearPgnAudio(d.channel);closeViewer(d.channel);closeHeritage(d.channel);const r=engines.get(d.channel);clearUciTimers(r);r?.w.terminate();engines.delete(d.channel);}core.postMessage({type:'uci-exit',channel:d.channel,code:0});return;}
   if(d.type==='web-event'){heritage?.onEvent(d.event);if(d.event.event==='BrowserBoardOutput'&&boardBridge){const msg=d.event.message;if(msg.type==='virtual-transport-ready')boardBridge.run();else boardBridge.send(msg);}if(d.event.event==='WebAudio')audioEvents++;if(d.event.event==='WebAudio'&&!audioStreamReady){if(initialAudio.length<32)initialAudio.push(d.event);return;}if(d.event.event==='BrowserMameRecoveryError'){notifyError(window.picoBrowserLanguage()==='de'?'PGN-Rettungskopie konnte nicht automatisch erstellt werden. Bitte Partie vor dem Schließen über Partie speichern sichern.':'The recovery PGN could not be created automatically. Please use Save Game before closing.');return;}if(d.event.event==='BrowserMameRestoreState'){mameRestoreBlocked=d.event.blocked===true;if(mameRestoreBlocked){if(currentArtwork()===retro&&visible)artwork(false);const de=window.picoBrowserLanguage()==='de';const msg=de?'Dieses Retro-Gerät kann die bisherige Partie nach dem fehlgeschlagenen Wechsel nicht wiederherstellen. Partie und Stellung sind erhalten. Eine separate PGN-Rettungskopie wird erstellt. Bitte eine andere Engine oder Neues Spiel wählen; die Rettungskopie kann heruntergeladen werden.':'This retro machine cannot restore the previous game after the failed switch. The game and position are preserved. A separate recovery PGN is being prepared. Choose another engine or start a new game; the recovery copy can be downloaded.';let box=$('mameRestoreNotice');if(!box){box=document.createElement('div');box.id='mameRestoreNotice';box.setAttribute('role','alert');box.style.cssText='position:fixed;left:8px;right:8px;top:max(8px,env(safe-area-inset-top,0px));z-index:205;background:#fff2c4;color:#442b00;border:1px solid #aa6700;border-radius:8px;padding:8px;box-shadow:0 2px 6px #0005;font-size:14px;pointer-events:none;';document.body.appendChild(box);}box.textContent=msg;const recover=Object.assign(document.createElement('button'),{type:'button',textContent:de?'PGN retten':'Recover PGN'});recover.style.cssText='display:block;margin:6px 0 0;min-height:44px;pointer-events:auto;background:#fff;color:#442b00;border:1px solid #aa6700;border-radius:6px;padding:4px 10px';recover.onclick=()=>showArchiveRecovery().catch(e=>notifyError('Archive recovery unavailable: '+String(e.message||e)));box.append(recover);box.hidden=false;log(msg);}else if($('mameRestoreNotice'))$('mameRestoreNotice').hidden=true;return;}if(d.event.event==='BrowserMameArtworkReady'){const art=retro,file=String(d.event.file||'');if(art?.mameArtworkEntry&&(file===art.mameArtworkEntry||file.endsWith('/'+art.mameArtworkEntry)))readyMameArtwork(art,d.event.reason);return;}if(d.event.event==='BrowserShowArtwork'){const art=currentArtwork();if(art?.mameArtworkEntry&&art.artworkEnabled&&!art.metrics?.viewReady){art.manualForegroundRequested=true;maybeAutoOpenMame(art);}else artwork(true);return;}if(d.event.event==='BrowserToggleArtwork'){const art=currentArtwork(),record=engines.get(art?.channel);if(coreBoardMode!=='screen'&&art?.artworkEnabled!==false&&art?.metrics?.viewReady&&gestureArtworkAllowed(record,art))artwork(!visible);return;}for(const listener of listeners)listener(d.event);return;}
   if(d.type==='ready'){clearTimeout(coreStartupTimer);coreStartupTimer=null;try{await mountOriginal();if(core!==instance)return;$('status').textContent='Original kernel + original web interface';document.body.classList.add('started');{const art=currentArtwork();if(art?.mameArtworkEntry)readyMameArtwork(art,'startup');else if(art&&art!==retro)autoOpenArtwork(art.channel);}log('Startup completed in '+((performance.now()-startAt)/1000).toFixed(1)+' s');}catch(e){if(core===instance)stopCore('Unable to build the PicoChess interface: '+e.message);}finally{startupBusy=false;refreshPackSelection();}return;}
   if(d.type==='response'){const p=pending.get(d.id);if(!p)return;pending.delete(d.id);clearTimeout(p.timer);d.error?p.reject(Error(d.error)):p.resolve(d.result);return;}

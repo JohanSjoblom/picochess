@@ -88,7 +88,7 @@ async function readEntry(file,e,signal=null){
 
 /* what: {catalog, expected(path)->{key,sha256}|undefined, voices, narrator, books, dos:{id:importFile}, save(key,bytes)} */
 async function importFiles(files,what,report=()=>{},signal=null){
- const done={roms:0,artwork:0,engines:0,assets:0,books:0,voices:0,narrator:0,historic:0,pgn:0,sounds:0,dos:0,files:0},skipped=[],committedCandidates=[],engines=[],affectedPaths=new Set();
+ const done={roms:0,artwork:0,engines:0,assets:0,books:0,voices:0,narrator:0,historic:0,pgn:0,sounds:0,programs:0,files:0},skipped=[],committedCandidates=[],engines=[],affectedPaths=new Set();
  const retro=what.catalog.filter(e=>e.kind==='retro');
  const skip=(name,why)=>skipped.push({name,why});
  const stop=()=>{if(signal?.aborted)throw new DOMException('Cancelled','AbortError');};
@@ -146,8 +146,8 @@ async function importFiles(files,what,report=()=>{},signal=null){
    const path='/private-voices/'+(what.voices[id]?.name||'own-'+id.replace(':','-')+'.zip');await scope.PicoOwn.put(path,{voice:id,files:out});affectedPaths.add(path);done.voices++;done.files+=clips.length;}
   return true;
  }
- const DOS_EXE={'KAISSA.EXE':'kaissa-dos-original','FRITZ.EXE':'fritz1-dos-original','GAMBIT.EXE':'gambit-dos-original','CHESS.EXE':'battle88-dos-original','BC4000.EXE':'battle4000-dos-original','CM.EXE':'chessmaster3000-dos-original'};
- async function dos(id,blob,name){if(!what.dos[id])return skip(name,'DOS programs are not part of this build');try{await what.dos[id](blob);done.dos++;done.files++;}catch(e){skip(name,String(e.message||e));}}
+ const programs=what.programs||{};
+ async function program(id,blob,name){if(!programs[id])return skip(name,'this program is not part of this build');try{await programs[id].save(blob);done.programs++;done.files++;}catch(e){skip(name,String(e.message||e));}}
 
  // An engine is a folder with engine.json. Folders between Retro/Modern/Special and the engine become its group.
  async function engineFolder(file,category,folder,list,groupPath){
@@ -213,7 +213,7 @@ async function importFiles(files,what,report=()=>{},signal=null){
    else if(has('historic')&&ext(n)==='py')job=b=>historic(n,b);
    else if(pgn)job=b=>media(pgn,n,b);
    else if(has('battle')&&(ext(n)==='wav'||n==='index.json')&&safe(n))job=b=>put('sounds','/private-battle/samples/'+n,b);
-   else if(ext(n)==='zip'&&what.dos[n.slice(0,-4)])job=b=>dos(n.slice(0,-4),new Blob([b]),n);
+   else if(ext(n)==='zip'&&programs[n.slice(0,-4)])job=b=>program(n.slice(0,-4),new Blob([b]),n);
    else if(privatePath)job=b=>put('assets',privatePath,b);
    if(!job)continue;
    used=true;report(`${i+1} / ${list.length}: ${n}`);
@@ -235,8 +235,8 @@ async function importFiles(files,what,report=()=>{},signal=null){
   const lay=names.some(n=>ext(n)==='lay'),known=n=>retro.some(e=>e.romArchives.includes(n.toLowerCase()));
   if(lay)return art(name,await file.arrayBuffer());
   if(Object.values(what.narrator).some(e=>base(e.path)===name))return narrator(name,await file.arrayBuffer());
-  const inside=new Set(names.map(n=>base(n).toUpperCase())),exe=Object.keys(DOS_EXE).find(n=>inside.has(n));
-  if(exe&&!names.some(n=>base(n)==='engine.json'||/(^|\/)(roms|artwork|dos|books|voices|narrator|historic|engine)\//i.test(n)))return dos(DOS_EXE[exe],file,name);
+  const inside=new Set(names.map(n=>base(n).toUpperCase())),found=Object.keys(programs).find(id=>inside.has(programs[id].program));
+  if(found&&!names.some(n=>base(n)==='engine.json'||/(^|\/)(roms|artwork|dos|books|voices|narrator|historic|engine)\//i.test(n)))return program(found,file,name);
   if(known(name)&&!names.some(n=>ext(n)==='zip'))return rom(name,await file.arrayBuffer());
   if(await pack(file,list))return;
   if(await voiceZip(name,file,list)!==false)return;

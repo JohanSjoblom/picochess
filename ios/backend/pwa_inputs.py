@@ -102,17 +102,16 @@ def verify_selected(www,catalog,manifest,with_library=False):
                     raise RuntimeError('Unexpected neutral PGN profile options '+label)
             if json.loads((www/'pgn-catalog.json').read_text())!={'games':[],'audio':[]}:
                 raise RuntimeError('Private PGN media forbidden in neutral build')
-        elif k in ('wasm','python','retro','dos'):
+        elif e.get('engineInView') and not with_library:
+            for rel in (*STARTUP_ASSETS,*OPTIONAL_DOS):
+                if not (www/'packages/dos/runtime'/rel.removeprefix('dos-runtime/')).is_file():raise RuntimeError('Incomplete DOS runtime')
+        elif k in ('wasm','python','retro'):
             # No inference from catalogue presence. An explicit external
             # asset plan is required for library variants. Such entries aren't
             # declared offline until device package or user-owned files exist.
             if k=='retro' and not with_library:
                 for rel in ('retro-runtime/mmchess.js','retro-runtime/mmchess.wasm'):
                     if not (www/rel).is_file():raise RuntimeError('Incomplete MAME runtime')
-                continue
-            if k=='dos' and not with_library:
-                for rel in (*STARTUP_ASSETS,*OPTIONAL_DOS,worker):
-                    if not isinstance(rel,str) or not (www/safe(rel)).is_file():raise RuntimeError('Incomplete DOS runtime')
                 continue
             eplan=extern.get(e['id'])
             if not with_library or not isinstance(eplan,list) or not eplan:raise RuntimeError('Missing explicit library asset plan for '+e['id'])

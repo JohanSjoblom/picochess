@@ -16,12 +16,28 @@ and, if you want, your own library: engine packs, MAME ROMs and artwork,
 opening books, voices and PGN audio. The iPad stores what you download.
 Nothing from such a library is in this repository.
 
+## Engine packages
+
+The application knows no particular engine. It handles an engine through UCI and
+these optional fields of `app/engine-catalog.json`:
+
+| Field | Meaning |
+| --- | --- |
+| `view` | Page of a package that draws the artwork of this engine (`package-view.js`) |
+| `engineFrame` | Page of a package that provides the engine itself (`package-engine.js`) |
+| `engineInView` | Engine and artwork are the same program inside the view |
+| `machineAddon` | Script that the MAME bridge loads for one machine |
+| `userFile` | Original program file that the user imports for this engine |
+
+New engine specific code belongs into `app/packages/<name>/`, never into the
+application files.
+
 ## The core stays Johan's
 
 `backend/build_pwa.py` takes the core, the templates, the web client, the
 standard voice and Stockfish Lite from this repository when it builds the app.
 The packed core files are byte-identical to this repository, except for interim
-fixes in `mainloop.py`, `uci/engine.py` and `app.js`. They are
+fixes in `mainloop.py`, `uci/engine.py`, `configuration.py` and `app.js`. They are
 listed in `backend/core_fixes.py`, change the packed copy only and can go once the
 shared core has its own solution. The Narrator changes to
 `mainloop.py`, `picotalker.py`, `picotutor.py`, `settings.html` and `app.js` are
@@ -38,6 +54,7 @@ to current Engine Info when there are no levels. The portable
 | Directory | Purpose |
 | --- | --- |
 | `app/` | Browser adapters: Python start-up, engine transport, audio, storage, boards, service worker |
+| `app/packages/` | One folder per special engine or machine: artwork view, adapter, add-on |
 | `packaging/narrator/` | Narrator modules and the patch for the core |
 | `retro-runtime/` | MAME bridge, Lua plugins, patches and build notes for the WebAssembly build |
 | `backend/` | Build script and list of packed core files |

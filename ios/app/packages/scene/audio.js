@@ -1,0 +1,11 @@
+'use strict';
+window.picoBrowserPrimeBattleNative=()=>{if(battle.artworkEnabled&&pico.preferNative())pico.samples.prime();};
+window.picoBattleSoundEnabled=()=>battle.shown&&!pico.isMuted();
+window.picoBattleNativePlay=(name,opts,gain,fallback)=>pico.preferNative()?pico.samples.play(name,opts,gain,fallback):0;
+window.picoBattleNativeStop=()=>pico.samples.stop();
+window.picoBattleNativeReport=()=>pico.samples.report();
+window.picoBattleFetchSample=async name=>{const bytes=await pico.media('battle',name);if(pico.preferNative())pico.samples.save(name,bytes);return new Response(bytes,{headers:{'Content-Type':pico.mediaMime('battle',name)}});};
+window.picoBattleViewerReady=win=>battle.viewerReady(win);
+window.picoBattleMove=uci=>battle.move(uci).catch(e=>pico.error(e.message));
+window.picoBattleReport=(where,message)=>log('Battle artwork '+where+': '+message);
+window.picoBattleArtworkReport=()=>({shown:battle.shown,ready:battle.ready,last:battle.last,scene:battle.frame?.contentWindow?.battlechess?.state(),render:battle.frame?.contentWindow?.battlechess?.info(),audio:battle.frame?.contentWindow?.picoBattleAudioReport?.()});

@@ -3039,12 +3039,12 @@
                     btn.classList.add('selected');
                 }
                 btn.addEventListener('click', function() {
+                    listEl.querySelectorAll('.pico-picker-item').forEach(function(el) { el.classList.remove('selected'); });
+                    btn.classList.add('selected');
                     if (eng.levels && eng.levels.length && _levelsNeedOwnPage()) {
                         navigateTo(function() { _showLevelPage(eng); });
                         return;
                     }
-                    listEl.querySelectorAll('.pico-picker-item').forEach(function(el) { el.classList.remove('selected'); });
-                    btn.classList.add('selected');
                     populateLevels(eng.file, eng.levels);
                 });
                 row.appendChild(btn);
@@ -3094,7 +3094,8 @@
                         existing.add(id);
                     } else {
                         var row = star.closest('.pico-engine-picker-row');
-                        if (row.querySelector('.selected')) {
+                        // An open level page stays, even if its own engine leaves the list
+                        if (row.querySelector('.selected') && !_engLevelPageFile) {
                             document.getElementById('ovl-level-col').style.display = 'none';
                             document.getElementById('ovl-level-list').innerHTML = '';
                         }

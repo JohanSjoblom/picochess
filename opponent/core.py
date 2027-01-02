@@ -24,6 +24,7 @@ class ExternalOpponent:
         self.menu = self.state.dgtmenu
         self.physical = main.board_type != EBoard.NOEBOARD
         self.previous_clock = None
+        self.local_restore_fen = None
         self.local_transitions = 0
         self.restore_menu_mode = False
         self.clock_menu = ClockMenu(self)
@@ -101,13 +102,35 @@ class ExternalOpponent:
         await self.main.resume_local_game()
         self.menu.set_mode(Mode.NORMAL)
         self.menu.enter_top_menu()
-        self.menu.set_dgt_fen("")
+        self.local_restore_fen = None
+        if self.physical:
+            target = self.state.get_board_fen()
+            if self.menu.get_dgt_fen() != target:
+                self.local_restore_fen = target
+        else:
+            self.menu.set_dgt_fen("")
         s.snapshot = None
         s.correct = False
         s.active = False
         self.main.shared["event_api"].suspended = False
         self.main.shared["external_changed"]()
-        await self.text("Normal")
+        await self.text("Set pieces" if self.local_restore_fen else "Normal")
+
+    async def restore_local_board(self, fen):
+        """Consume physical setup scans before DGT maps them to moves or commands."""
+        target = self.local_restore_fen
+        if not target:
+            return False
+        if (self.state.interaction_mode != Mode.NORMAL or self.state.get_board_fen() != target
+                or self.state.set_position_ack_target_fen):
+            # A local mode change or position setup has superseded this restore.
+            self.local_restore_fen = None
+            return False
+        self.menu.set_dgt_fen(fen)
+        if fen == target:
+            self.local_restore_fen = None
+            await self.text("Normal")
+        return True
 
     async def control(self, command, data):
         async with self.session.lock:

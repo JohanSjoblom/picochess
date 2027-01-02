@@ -127,9 +127,12 @@ observers disabled throughout play and recovery. The physical start-position
 and takeback rules below apply to local play.
 
 Reject External entry during a local mode transition or a physical or explicit
-takeback. Keep entry available during an ordinary playing search. Wait for the
+takeback. Keep entry available during an ordinary playing search, including
+after Switch Sides has handed the turn to the engine. Wait for the
 first platform snapshot before exposing a turn or accepting online moves.
-On return to Normal preserve the local position and history. After cancelling
+On return to Normal preserve the local position and history. If the physical
+board differs, consume correction scans before DGT move and command mapping
+until the local placement is restored. After cancelling
 a local search, rebuild legal placements and assign the user the side to move
 as in `set_wait_state()`. Check Tutor position and move history before resuming
 analysis through `tutor_analysis_enabled_for_current_mode()`.

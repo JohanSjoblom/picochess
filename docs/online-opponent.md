@@ -61,6 +61,10 @@ was thinking after you played 1.e4, you now have Black to move. Switch sides
 to ask the engine to play Black instead. The online colour has no effect on
 this choice. A completed local game stays finished.
 
+If the clock shows **Set pieces** on return, restore the local position on
+the physical board. Wait for **Normal** before playing the next move.
+Intermediate placements during restoration do not change the local game.
+
 ## Architecture and ownership
 
 An engine answers a request to calculate a move. An online platform can assign

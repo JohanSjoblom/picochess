@@ -31,7 +31,7 @@ import gc
 import logging
 import math
 import traceback
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from typing import Any
 import asyncio
@@ -5513,11 +5513,12 @@ class MainLoop:
                 Event.SET_INTERACTION_MODE, Event.READ_GAME, Event.NEW_GAME, Event.NEW_ENGINE,
                 Event.SETUP_POSITION, Event.RESTORE_POSITION_CHECKPOINT, Event.SWITCH_SIDES, Event.TAKE_BACK,
             )):
-                with external.local_transition():
-                    return await self._process_local_event(event)
+                with ExitStack() as transition:
+                    transition.enter_context(external.local_transition())
+                    return await self._process_local_event(event, transition)
         return await self._process_local_event(event)
 
-    async def _process_local_event(self, event):
+    async def _process_local_event(self, event, transition=None):
         if (
             not isinstance(event, Event.CLOCK_TIME)
             and not isinstance(event, Event.NEW_DEPTH)
@@ -6768,6 +6769,10 @@ class MainLoop:
                     # for a stale result from the pre-new-game search.
                     self.state.newgame_happened = False
                     self.state.time_control.reset_start_time()
+                    # The side change is complete. External may cancel this search
+                    # just like a search started by a user move.
+                    if transition is not None and self.state.interaction_mode == Mode.NORMAL:
+                        transition.close()
                     await self.think(msg)  # PLAY_MODE
                 else:
                     await DisplayMsg.show(msg)  # PLAY_MODE
